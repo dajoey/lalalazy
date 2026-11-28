@@ -1,4 +1,11 @@
-﻿## v0.2.8.26 (2026-11-16) [testing]
+﻿## v0.2.8.27 (2026-11-28) [testing]
+### Changed
+- A market pull the server accepted but whose market slot still read occupied right after the pull (the game's market data updating a moment late) now logs at debug level instead of warning. The pull itself succeeded and is treated as done; the next board pass corrects any stale slot state exactly as before, so only the log line changed (AutoMarket/AutoMarketService.cs, ApplyPullResult).
+### Notes
+- Untried build: tested offline, not yet in the game.
+- Testing channel only; the production channel is unchanged.
+
+## v0.2.8.26 (2026-11-16) [testing]
 ### Fixed
 - The buttons drawn on the retainer list and the retainer sale list (Auto Pinch, Auto Market, Sweep to Bags, and Running with Stop while a run goes) no longer cover the window's close button or the venture count beside it (issue #12). They are now laid out from the right and kept clear of the window's close, help and settings buttons and of the game's own text and icons in that corner, so wider buttons extend left over empty header space instead (MarketAutomation.cs, ImGuiSetup and KeepClear; AutoMarket/OverlayPlacement.cs).
 ### Notes
