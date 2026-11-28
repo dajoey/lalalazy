@@ -857,9 +857,9 @@ internal static unsafe class AutoMarketService
     }
     if (!slotCleared)
     {
-      // PullOutcome.Classify(rc: 0, slotCleared: false) == AcceptedWithLag - the single
-      // classification lives in the pinned contract, not in this executor.
-      Svc.Log.Warning($"[LMC] {PullOutcome.LagLine(op.ItemId, op.HQ, op.Quantity, 6 * 250)}");
+      // Accepted-with-lag is an expected, handled condition (rc=0, treated as pulled, the
+      // next pass heals stale slot state) - expected conditions log at Debug, not Warning.
+      Svc.Log.Debug($"[LMC] {PullOutcome.LagLine(op.ItemId, op.HQ, op.Quantity, 6 * 250)}");
       return true;
     }
 

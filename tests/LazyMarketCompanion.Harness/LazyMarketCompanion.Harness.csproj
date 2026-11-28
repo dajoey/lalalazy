@@ -73,6 +73,7 @@
     <Compile Include="OverlayPlacementCases.cs" />
     <Compile Include="PinchKeyCases.cs" />
     <Compile Include="MannequinCases.cs" />
+    <Compile Include="PullCases.cs" />
     <Compile Include="Program.cs" />
   </ItemGroup>
   <ItemGroup>
