@@ -1,0 +1,1863 @@
+Unhandled native exception occurred at kernelbase.dll+D197
+Code: E0434352
+Dump at: Z:\home\dajoey\.xlcore\logs\dalamud_appcrash_20261112_215414_373_6260.dmp
+System Time: 2026-11-13 02:54:15.4297066 +00:00
+CPU Vendor: AuthenticAMD
+CPU Brand: AMD Ryzen 7 9800X3D 8-Core Processor           
+BIOS Vendor: American Megatrends International, LLC.
+BIOS Version: 1.A0
+BIOS Release Date: 03/17/2025
+Base Board Manufacturer: Micro-Star International Co., Ltd.
+Base Board Product: X670E GAMING PLUS WIFI (MS-7E16)
+Central Processor Identifier: AMD64 Family 26 Model 68 Stepping 0
+Central Processor Update Revision: 
+GPU Desc: AMD Radeon RX 9070 XT (RADV GFX1201)
+GPU Desc: AMD Ryzen 7 9800X3D 8-Core Processor (RADV RAPHAEL_MENDOCINO)
+
+Exception Info #0
+Address: E0434352
+Flags: 1
+Address: 6FFFFFBBD197
+Parameters: FFFFFFFF80131622, 0, 0, 0, 6FFFFDEB0000
+Thread: 0x1878
+Call Stack
+{
+  [0]	kernelbase.dll+D197
+  [1]	coreclr.dll+8F53D
+  [2]	coreclr.dll+8E756
+  [3]	coreclr.dll+145D7A
+  [4]	coreclr.dll+3590FA
+  [5]	ntdll.dll+FB51
+  [6]	ntdll.dll+37FE5
+  [7]	ntdll.dll+37C1F
+  [8]	coreclr.dll+357E43
+  [9]	coreclr.dll+35910A
+  [10]	ntdll.dll+FAB4
+  [11]	ntdll.dll+4760A
+  [12]	ntdll.dll+49F36
+  [13]	ntdll.dll+FC70
+  [14]	kernelbase.dll+D197
+  [15]	coreclr.dll+1919CB
+  [16]	coreclr.dll+191FC2
+  [17]	coreclr.dll+19175B
+  [18]	ffxiv_dx11.exe+6ABC6E
+  [19]	ffxiv_dx11.exe+78792D
+  [20]	ffxiv_dx11.exe+D3F9F
+  [21]	ffxiv_dx11.exe+60E2D
+  [22]	ffxiv_dx11.exe+610F3
+  [23]	ffxiv_dx11.exe+D1C90
+  [24]	ILStubClass.IL_STUB_PInvoke(FFXIVClientStructs.FFXIV.Client.System.Framework.Framework*)
+  [25]	ILStubClass.IL_STUB_ReversePInvoke(FFXIVClientStructs.FFXIV.Client.System.Framework.Framework*)
+  [26]	ffxiv_dx11.exe+5BBE5
+  [27]	ffxiv_dx11.exe+5F2A7
+  [28]	ffxiv_dx11.exe+1DA0C9E
+  [29]	kernel32.dll+14A99
+  [30]	ntdll.dll+FDB3
+}
+
+Registers
+{
+  RAX:	11C170 [coreclr.dll+0]
+  RBX:	11C570 [10000000000]
+  RCX:	11C130 [1E0434352]
+  RDX:	0
+  R8:	coreclr.dll+0 [300905A4D]
+  R9:	11C450 [coreclr.dll+0]
+  R10:	11C280 [6FFFA230EC78]
+  R11:	0
+  R12:	13A9FB0
+  R13:	0
+  R14:	11C4C0 [11C410]
+  R15:	6FFFA1CFE501 [C35D088948184D8B]
+  RSI:	11C4B0
+  RDI:	FFFFFF01
+  RBP:	0
+  RSP:	11C110 [11C130]
+  RIP:	kernelbase.dll+D197 [C3000000C8C48148]
+}
+
+Stack
+{
+  [RSP+0]	11C130 [1E0434352]
+  [RSP+8]	55FDEBF1B3
+  [RSP+10]	11C570 [10000000000]
+  [RSP+18]	6FFF000000FF
+  [RSP+20]	1E0434352 [63002000650067]
+  [RSP+28]	0
+  [RSP+30]	kernelbase.dll+D197 [C3000000C8C48148]
+  [RSP+38]	5
+  [RSP+40]	FFFFFFFF80131622
+  [RSP+48]	0
+  [RSP+50]	0
+  [RSP+58]	0
+  [RSP+60]	coreclr.dll+0 [300905A4D]
+  [RSP+68]	0
+  [RSP+70]	6FFFA1CFE59F [6E8D84D8D48D88B]
+  [RSP+78]	0
+}
+
+Modules
+{
+  264B0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Numerics.Vectors.dll	System.Numerics.Vectors file=v10.0.1426.52326 prod=v10.0.14.0
+  264C0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Text.Encoding.Extensions.dll	System.Text.Encoding.Extensions file=v10.0.1426.52326 prod=v10.0.14.0
+  264F0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Runtime.dll	System.Runtime file=v10.0.1426.52326 prod=v10.0.14.0
+  26500000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\Newtonsoft.Json.dll	Json.NET .NET 6.0 file=v13.0.4.30916 prod=v13.0.4.0
+  265C0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Threading.Thread.dll	System.Threading.Thread file=v10.0.1426.52326 prod=v10.0.14.0
+  265D0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Xml.ReaderWriter.dll	System.Xml.ReaderWriter file=v10.0.1426.52326 prod=v10.0.14.0
+  265E0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Reflection.Emit.ILGeneration.dll	System.Reflection.Emit.ILGeneration file=v10.0.1426.52326 prod=v10.0.14.0
+  265F0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Reflection.Emit.Lightweight.dll	System.Reflection.Emit.Lightweight file=v10.0.1426.52326 prod=v10.0.14.0
+  26600000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Reflection.Primitives.dll	System.Reflection.Primitives file=v10.0.1426.52326 prod=v10.0.14.0
+  26610000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\CheapLoc.dll	CheapLoc file=v1.1.8.0 prod=v1.0.0.0
+  26620000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\SQLitePCLRaw.batteries_v2.dll	SQLitePCLRaw.batteries_v2 file=v2.1.2.1721 prod=v2.1.2.0
+  26630000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\Serilog.Sinks.Async.dll	Serilog.Sinks.Async v2.1.0.0
+  26740000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\Serilog.dll	Serilog v4.3.0.0
+  26770000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\goatcorp.Reloaded.Hooks.dll	goatcorp.Reloaded.Hooks v4.2.2.0
+  26790000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\Serilog.Sinks.Console.dll	Serilog.Sinks.Console v6.1.1.0
+  267A0000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\Serilog.Sinks.File.dll	Serilog.Sinks.File v7.0.0.0
+  267B0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Diagnostics.Tracing.dll	System.Diagnostics.Tracing file=v10.0.1426.52326 prod=v10.0.14.0
+  267C0000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\SQLitePCLRaw.provider.e_sqlite3.dll	SQLitePCLRaw.provider.e_sqlite3 file=v2.1.2.1721 prod=v2.1.2.0
+  267D0000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\goatcorp.Reloaded.Memory.Buffers.dll	goatcorp.Reloaded.Memory.Buffers v2.1.0.0
+  267E0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\Microsoft.Win32.Primitives.dll	Microsoft.Win32.Primitives file=v10.0.1426.52326 prod=v10.0.14.0
+  267F0000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\SQLite-net.dll	SQLite-net Official .NET Standard Library v1.9.172.0
+  26810000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\netstandard.dll	netstandard file=v10.0.1426.52326 prod=v10.0.14.0
+  26830000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\SQLitePCLRaw.core.dll	SQLitePCLRaw.core file=v2.1.2.1721 prod=v2.1.2.0
+  26870000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Threading.Overlapped.dll	System.Threading.Overlapped file=v10.0.1426.52326 prod=v10.0.14.0
+  2C230000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Runtime.CompilerServices.Unsafe.dll	System.Runtime.CompilerServices.Unsafe file=v10.0.1426.52326 prod=v10.0.14.0
+  2C340000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\InteropGenerator.Runtime.dll	InteropGenerator.Runtime v1.0.0.0
+  2C360000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Threading.ThreadPool.dll	System.Threading.ThreadPool file=v10.0.1426.52326 prod=v10.0.14.0
+  2C370000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\Reloaded.Hooks.Definitions.dll	Reloaded.Hooks.Definitions v1.14.0.0
+  2C3A0000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\Reloaded.Memory.dll	Reloaded.Memory v7.0.0.0
+  2C3D0000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\Microsoft.Extensions.ObjectPool.dll	Microsoft.Extensions.ObjectPool file=v10.0.25.52411 prod=v10.0.0.0
+  2C610000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Runtime.Loader.dll	System.Runtime.Loader file=v10.0.1426.52326 prod=v10.0.14.0
+  2C650000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\Lumina.dll	Lumina v7.7.0.0
+  306B0000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\TerraFX.Interop.Windows.dll	TerraFX.Interop.Windows v10.0.26100.5
+  323D0000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\FFXIVClientStructs.dll	FFXIVClientStructs file=v7.57.0.9480 prod=v1.0.0.0
+  34140000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\Iced.dll	Iced v1.17.0.0
+  35010000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\Lumina.Excel.dll	Lumina.Excel v7.5.1.0
+  35290000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Runtime.Intrinsics.dll	System.Runtime.Intrinsics file=v10.0.1426.52326 prod=v10.0.14.0
+  354A0000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\System.Reactive.dll	System.Reactive file=v6.1.0.62682 prod=v6.1.0.0
+  36200000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\HexaGen.Runtime.dll	HexaGen.Runtime file=v1.1.0.0 prod=v1.0.0.0
+  37910000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Diagnostics.Contracts.dll	System.Diagnostics.Contracts file=v10.0.1426.52326 prod=v10.0.14.0
+  3EC50000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\BitFaster.Caching.dll	BitFaster.Caching v2.5.4.0
+  3FF80000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Runtime.Serialization.Xml.dll	System.Runtime.Serialization.Xml file=v10.0.1426.52326 prod=v10.0.14.0
+  3FFF0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Runtime.Serialization.Json.dll	System.Runtime.Serialization.Json file=v10.0.1426.52326 prod=v10.0.14.0
+  4F080000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\BCnEncoder.dll	BCnEncoder v2.2.1.0
+  4F0D0000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\CommunityToolkit.HighPerformance.dll	CommunityToolkit.HighPerformance v8.4.0.1
+  4F0F0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Xml.XDocument.dll	System.Xml.XDocument file=v10.0.1426.52326 prod=v10.0.14.0
+  4F100000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Xml.XmlSerializer.dll	System.Xml.XmlSerializer file=v10.0.1426.52326 prod=v10.0.14.0
+  4F110000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Xml.XPath.dll	System.Xml.XPath file=v10.0.1426.52326 prod=v10.0.14.0
+  61060000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.IO.dll	System.IO file=v10.0.1426.52326 prod=v10.0.14.0
+  63030000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Reflection.dll	System.Reflection file=v10.0.1426.52326 prod=v10.0.14.0
+  7FCA0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Runtime.Extensions.dll	System.Runtime.Extensions file=v10.0.1426.52326 prod=v10.0.14.0
+  9D070000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.WindowsDesktop.App\10.0.14\System.Drawing.dll	System.Drawing file=v10.0.1426.52326 prod=v10.0.14.0
+  AC5B0000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\Mono.Cecil.dll	Mono.Cecil v0.11.3.0
+  AC7F0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.WindowsDesktop.App\10.0.14\Accessibility.dll	Accessibility-version file=v10.0.1426.52326 prod=v10.0.14.0
+  D0E40000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.dll	System file=v10.0.1426.52326 prod=v10.0.14.0
+  D10B0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\mscorlib.dll	mscorlib file=v10.0.1426.52326 prod=v10.0.14.0
+  D1130000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Core.dll	System.Core file=v10.0.1426.52326 prod=v10.0.14.0
+  100600000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Private.CoreLib.dll	System.Private.CoreLib file=v10.0.1426.52326 prod=v0.0.0.0
+  101650000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\Dalamud.dll	Dalamud v15.0.4.0
+  101AB0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Runtime.InteropServices.dll	System.Runtime.InteropServices file=v10.0.1426.52326 prod=v10.0.14.0
+  101AD0000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\Dalamud.Common.dll	Dalamud.Common v1.0.0.0
+  101AE0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Runtime.Serialization.Formatters.dll	System.Runtime.Serialization.Formatters file=v10.0.1426.52326 prod=v10.0.14.0
+  101B00000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Collections.Concurrent.dll	System.Collections.Concurrent file=v10.0.1426.52326 prod=v10.0.14.0
+  101B40000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Diagnostics.TraceSource.dll	System.Diagnostics.TraceSource file=v10.0.1426.52326 prod=v10.0.14.0
+  101B60000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Linq.Expressions.dll	System.Linq.Expressions file=v10.0.1426.52326 prod=v10.0.14.0
+  101EE0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Collections.dll	System.Collections file=v10.0.1426.52326 prod=v10.0.14.0
+  101F30000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Runtime.Numerics.dll	System.Runtime.Numerics file=v10.0.1426.52326 prod=v10.0.14.0
+  101F90000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Private.Uri.dll	System.Private.Uri file=v10.0.1426.52326 prod=v0.0.0.0
+  101FD0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Linq.dll	System.Linq file=v10.0.1426.52326 prod=v10.0.14.0
+  102080000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.ComponentModel.TypeConverter.dll	System.ComponentModel.TypeConverter file=v10.0.1426.52326 prod=v10.0.14.0
+  102140000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Threading.dll	System.Threading file=v10.0.1426.52326 prod=v10.0.14.0
+  102160000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.ObjectModel.dll	System.ObjectModel file=v10.0.1426.52326 prod=v10.0.14.0
+  102180000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Runtime.Serialization.Primitives.dll	System.Runtime.Serialization.Primitives file=v10.0.1426.52326 prod=v10.0.14.0
+  102190000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Data.Common.dll	System.Data.Common file=v10.0.1426.52326 prod=v10.0.14.0
+  102440000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Private.Xml.dll	System.Private.Xml file=v10.0.1426.52326 prod=v0.0.0.0
+  102BB0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.ComponentModel.Primitives.dll	System.ComponentModel.Primitives file=v10.0.1426.52326 prod=v10.0.14.0
+  102BD0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.ComponentModel.dll	System.ComponentModel file=v10.0.1426.52326 prod=v10.0.14.0
+  102BE0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Memory.dll	System.Memory file=v10.0.1426.52326 prod=v10.0.14.0
+  102D10000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Diagnostics.DiagnosticSource.dll	System.Diagnostics.DiagnosticSource file=v10.0.1426.52326 prod=v10.0.14.0
+  102D90000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\Dalamud.Bindings.ImGui.dll	Dalamud.Bindings.ImGui v1.0.0.0
+  1030C0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Diagnostics.Process.dll	System.Diagnostics.Process file=v10.0.1426.52326 prod=v10.0.14.0
+  103110000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Collections.NonGeneric.dll	System.Collections.NonGeneric file=v10.0.1426.52326 prod=v10.0.14.0
+  103330000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\Microsoft.CSharp.dll	Microsoft.CSharp file=v10.0.1426.52326 prod=v10.0.14.0
+  103430000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Text.Encoding.CodePages.dll	System.Text.Encoding.CodePages file=v10.0.1426.52326 prod=v10.0.14.0
+  103530000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Text.Json.dll	System.Text.Json file=v10.0.1426.52326 prod=v10.0.14.0
+  103700000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Text.Encodings.Web.dll	System.Text.Encodings.Web file=v10.0.1426.52326 prod=v10.0.14.0
+  103720000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Drawing.Primitives.dll	System.Drawing.Primitives file=v10.0.1426.52326 prod=v10.0.14.0
+  103740000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Threading.Tasks.Parallel.dll	System.Threading.Tasks.Parallel file=v10.0.1426.52326 prod=v10.0.14.0
+  103760000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Collections.Immutable.dll	System.Collections.Immutable file=v10.0.1426.52326 prod=v10.0.14.0
+  103B50000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Text.RegularExpressions.dll	System.Text.RegularExpressions file=v10.0.1426.52326 prod=v10.0.14.0
+  104650000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Net.Primitives.dll	System.Net.Primitives file=v10.0.1426.52326 prod=v10.0.14.0
+  104690000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Net.Http.dll	System.Net.Http file=v10.0.1426.52326 prod=v10.0.14.0
+  104840000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Net.Sockets.dll	System.Net.Sockets file=v10.0.1426.52326 prod=v10.0.14.0
+  1048C0000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\Dalamud.Bindings.ImPlot.dll	Dalamud.Bindings.ImPlot v1.0.0.0
+  1051A0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\Microsoft.Win32.Registry.dll	Microsoft.Win32.Registry file=v10.0.1426.52326 prod=v10.0.14.0
+  1052C0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Net.Security.dll	System.Net.Security file=v10.0.1426.52326 prod=v10.0.14.0
+  105360000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Security.Cryptography.dll	System.Security.Cryptography file=v10.0.1426.52326 prod=v10.0.14.0
+  1055D0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Net.NameResolution.dll	System.Net.NameResolution file=v10.0.1426.52326 prod=v10.0.14.0
+  1056F0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Security.Principal.Windows.dll	System.Security.Principal.Windows file=v10.0.1426.52326 prod=v10.0.14.0
+  105720000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Security.Claims.dll	System.Security.Claims file=v10.0.1426.52326 prod=v10.0.14.0
+  105740000	C:\windows\system32\Normaliz.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  106A50000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.IO.Compression.dll	System.IO.Compression file=v10.0.1426.52326 prod=v10.0.14.0
+  1072C0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Diagnostics.FileVersionInfo.dll	System.Diagnostics.FileVersionInfo file=v10.0.1426.52326 prod=v10.0.14.0
+  1072D0000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\Dalamud.Bindings.ImGuizmo.dll	Dalamud.Bindings.ImGuizmo v1.0.0.0
+  1072F0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Threading.Channels.dll	System.Threading.Channels file=v10.0.1426.52326 prod=v10.0.14.0
+  107520000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Console.dll	System.Console file=v10.0.1426.52326 prod=v10.0.14.0
+  107550000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Formats.Asn1.dll	System.Formats.Asn1 file=v10.0.1426.52326 prod=v10.0.14.0
+  107590000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.IO.Pipes.dll	System.IO.Pipes file=v10.0.1426.52326 prod=v10.0.14.0
+  1075C0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Collections.Specialized.dll	System.Collections.Specialized file=v10.0.1426.52326 prod=v10.0.14.0
+  1075E0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.ComponentModel.EventBasedAsync.dll	System.ComponentModel.EventBasedAsync file=v10.0.1426.52326 prod=v10.0.14.0
+  1075F0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Diagnostics.TextWriterTraceListener.dll	System.Diagnostics.TextWriterTraceListener file=v10.0.1426.52326 prod=v10.0.14.0
+  107600000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.IO.Compression.ZipFile.dll	System.IO.Compression.ZipFile file=v10.0.1426.52326 prod=v10.0.14.0
+  107620000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.IO.FileSystem.DriveInfo.dll	System.IO.FileSystem.DriveInfo file=v10.0.1426.52326 prod=v10.0.14.0
+  107630000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.IO.FileSystem.Watcher.dll	System.IO.FileSystem.Watcher file=v10.0.1426.52326 prod=v10.0.14.0
+  107650000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.IO.IsolatedStorage.dll	System.IO.IsolatedStorage file=v10.0.1426.52326 prod=v10.0.14.0
+  107670000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Linq.Queryable.dll	System.Linq.Queryable file=v10.0.1426.52326 prod=v10.0.14.0
+  1076A0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Linq.Parallel.dll	System.Linq.Parallel file=v10.0.1426.52326 prod=v10.0.14.0
+  107760000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Net.Requests.dll	System.Net.Requests file=v10.0.1426.52326 prod=v10.0.14.0
+  1077C0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Net.HttpListener.dll	System.Net.HttpListener file=v10.0.1426.52326 prod=v10.0.14.0
+  107840000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Net.WebClient.dll	System.Net.WebClient file=v10.0.1426.52326 prod=v10.0.14.0
+  107870000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Net.WebHeaderCollection.dll	System.Net.WebHeaderCollection file=v10.0.1426.52326 prod=v10.0.14.0
+  107880000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Net.WebProxy.dll	System.Net.WebProxy file=v10.0.1426.52326 prod=v10.0.14.0
+  107890000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Net.Mail.dll	System.Net.Mail file=v10.0.1426.52326 prod=v10.0.14.0
+  107910000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Net.NetworkInformation.dll	System.Net.NetworkInformation file=v10.0.1426.52326 prod=v10.0.14.0
+  107940000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Net.Ping.dll	System.Net.Ping file=v10.0.1426.52326 prod=v10.0.14.0
+  107960000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Net.WebSockets.Client.dll	System.Net.WebSockets.Client file=v10.0.1426.52326 prod=v10.0.14.0
+  107980000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Net.WebSockets.dll	System.Net.WebSockets file=v10.0.1426.52326 prod=v10.0.14.0
+  1079C0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Reflection.DispatchProxy.dll	System.Reflection.DispatchProxy file=v10.0.1426.52326 prod=v10.0.14.0
+  1079D0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Reflection.Emit.dll	System.Reflection.Emit file=v10.0.1426.52326 prod=v10.0.14.0
+  107A20000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Resources.Writer.dll	System.Resources.Writer file=v10.0.1426.52326 prod=v10.0.14.0
+  107A30000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Runtime.CompilerServices.VisualC.dll	System.Runtime.CompilerServices.VisualC file=v10.0.1426.52326 prod=v10.0.14.0
+  107A40000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Transactions.Local.dll	System.Transactions.Local file=v10.0.1426.52326 prod=v10.0.14.0
+  107AE0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Web.HttpUtility.dll	System.Web.HttpUtility file=v10.0.1426.52326 prod=v10.0.14.0
+  107AF0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Xml.XPath.XDocument.dll	System.Xml.XPath.XDocument file=v10.0.1426.52326 prod=v10.0.14.0
+  107B00000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Security.AccessControl.dll	System.Security.AccessControl file=v10.0.1426.52326 prod=v10.0.14.0
+  107B40000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.IO.FileSystem.AccessControl.dll	System.IO.FileSystem.AccessControl file=v10.0.1426.52326 prod=v10.0.14.0
+  107B60000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Private.DataContractSerialization.dll	System.Private.DataContractSerialization file=v10.0.1426.52326 prod=v0.0.0.0
+  107D60000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Private.Xml.Linq.dll	System.Private.Xml.Linq file=v10.0.1426.52326 prod=v0.0.0.0
+  107DC0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.IO.Pipelines.dll	System.IO.Pipelines file=v10.0.1426.52326 prod=v10.0.14.0
+  107DF0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.ComponentModel.Annotations.dll	System.ComponentModel.Annotations file=v10.0.1426.52326 prod=v10.0.14.0
+  107E20000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Threading.Tasks.Dataflow.dll	System.Threading.Tasks.Dataflow file=v10.0.1426.52326 prod=v10.0.14.0
+  107FA0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.WindowsDesktop.App\10.0.14\Microsoft.Win32.SystemEvents.dll	Microsoft.Win32.SystemEvents file=v10.0.1426.52326 prod=v10.0.14.0
+  1084C0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Net.Http.Json.dll	System.Net.Http.Json file=v10.0.1426.52326 prod=v10.0.14.0
+  1084E0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.WindowsDesktop.App\10.0.14\System.Drawing.Common.dll	System.Drawing.Common file=v10.0.1426.52326 prod=v10.0.14.0
+  10A4C0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.IO.Compression.Brotli.dll	System.IO.Compression.Brotli file=v10.0.1426.52326 prod=v10.0.14.0
+  10A4E0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Diagnostics.StackTrace.dll	System.Diagnostics.StackTrace file=v10.0.1426.52326 prod=v10.0.14.0
+  10A4F0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Reflection.Metadata.dll	System.Reflection.Metadata file=v10.0.1426.52326 prod=v10.0.14.0
+  10A610000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.IO.MemoryMappedFiles.dll	System.IO.MemoryMappedFiles file=v10.0.1426.52326 prod=v10.0.14.0
+  10A830000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.Net.Quic.dll	System.Net.Quic file=v10.0.1426.52326 prod=v10.0.14.0
+  10E490000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\Microsoft.VisualBasic.Core.dll	Microsoft.VisualBasic.Core file=v15.0.1426.52326 prod=v10.0.14.0
+  10E5C0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.WindowsDesktop.App\10.0.14\System.Private.Windows.GdiPlus.dll	System.Private.Windows.GdiPlus file=v10.0.1426.52326 prod=v10.0.14.0
+  111490000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.WindowsDesktop.App\10.0.14\System.Windows.Forms.dll	System.Windows.Forms file=v10.0.1426.52326 prod=v10.0.14.0
+  1121B0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.WindowsDesktop.App\10.0.14\System.Windows.Forms.Primitives.dll	System.Windows.Forms.Primitives file=v10.0.1426.52326 prod=v10.0.14.0
+  112530000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.WindowsDesktop.App\10.0.14\System.Private.Windows.Core.dll	System.Private.Windows.Core file=v10.0.1426.52326 prod=v10.0.14.0
+  6FFFF6250000	Z:\home\dajoey\.xlcore\installedPlugins\Knightshopper\1.0.1.9\Runtime\MappingTheRealm.Native.1.0.1.9.1.dll	MappingTheRealm.Native v1.0.0.0
+  6FFFF6AC0000	C:\windows\system32\l3codeca.acm	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFF6B30000	C:\windows\system32\wtsapi32.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFF6B50000	C:\windows\system32\d3d10core.dll	Direct3D 10 Runtime v10.0.17763.1
+  6FFFF6C60000	C:\windows\system32\d3d10_1.dll	Wine Direct3D v6.2.9200.16492
+  6FFFF6C80000	C:\windows\system32\d2d1.dll	Wine Direct2D v6.2.9200.16765
+  6FFFF6D10000	C:\windows\system32\VCRUNTIME140.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFF6D30000	C:\users\dajoey\AppData\Local\Temp\h2olrw2s.0j3\SafeMemoryReader.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFF6D50000	C:\users\dajoey\AppData\Local\Temp\j0xw0odf.ixm\e_sqlite3.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFF6F20000	C:\users\dajoey\AppData\Local\Temp\lvfl41zw.vmf\e_sqlite3.dll	<no description> v3.53.3.0
+  6FFFF7120000	C:\windows\system32\dsound.dll	Wine DirectSound v5.3.1.904
+  6FFFF7180000	C:\windows\system32\gdiplus.dll	Wine gdiplus v6.1.7601.17514
+  6FFFF7230000	Z:\home\dajoey\.xlcore\installedPlugins\Knightshopper\1.0.1.9\Runtime\Knightshopper.Native.1.0.1.9.1.dll	Knightshopper.Native v1.0.0.0
+  6FFFF7830000	C:\windows\system32\dwrite.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFF78C0000	C:\windows\system32\FONTSUB.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFF78E0000	C:\users\dajoey\AppData\Local\Temp\mqpzgbcv.wyl\libSkiaSharp.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFF8230000	C:\windows\system32\wined3d.dll	Wine D3D file=v10.0.0.0 prod=v1.0.0.0
+  6FFFF8530000	C:\windows\system32\d3dcompiler_47.dll	Wine D3DCompiler v6.3.9600.16984
+  6FFFF8580000	C:\windows\system32\amsi.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFF85A0000	C:\windows\system32\propsys.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFF85E0000	C:\windows\system32\windowscodecs.dll	Wine Windows Codecs Library v6.0.6001.39027
+  6FFFF8770000	C:\windows\system32\dcomp.dll	Wine dcomp v10.0.14393.0
+  6FFFF8790000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\cimplot.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFF8C00000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\cimguizmo.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFF8C60000	C:\windows\system32\msctf.dll	Wine Msctf v5.1.2600.3319
+  6FFFF8CB0000	C:\windows\system32\winealsa.drv	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFF8CD0000	C:\windows\system32\winepulse.drv	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFF8CF0000	C:\windows\system32\mmdevapi.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFF8D30000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\System.IO.Compression.Native.dll	System.IO.Compression.Native v10.0.1426.52326
+  6FFFF8E30000	C:\windows\system32\mpr.dll	Wine Multiprotocol Router Library v5.0.2195.6611
+  6FFFF8E60000	C:\windows\system32\wininet.dll	Wine Internet Connectivity v8.0.7601.17601
+  6FFFF8F00000	C:\windows\system32\rsaenh.dll	Wine rsaenh v5.1.2600.2180
+  6FFFF8F60000	Z:\home\dajoey\.xlcore\ffxiv\game\XInputXIV3.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFF8F90000	C:\windows\system32\cryptnet.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFF8FC0000	C:\windows\system32\XInput1_3.dll	Wine Common Controller API v9.15.779.0
+  6FFFF8FF0000	C:\windows\system32\schannel.dll	Wine schannel v5.1.2600.2180
+  6FFFF9010000	C:\windows\system32\sspicli.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFF9030000	C:\windows\system32\dhcpcsvc.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFF9050000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\e_sqlite3.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFF9200000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\cimgui.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFF9440000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\nethost.dll	.NET Component Host v8.0.724.31311
+  6FFFF9470000	C:\windows\system32\imagehlp.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFF94A0000	C:\windows\system32\WINTRUST.dll	Wine core dll v6.1.7601.23769
+  6FFFF94E0000	C:\windows\system32\CRYPT32.dll	Wine CryptoAPI Library v5.131.2600.1243
+  6FFFF95D0000	C:\windows\system32\WMVCore.DLL	Wine Media Playback dll v12.0.7601.17514
+  6FFFF9600000	C:\windows\system32\jsproxy.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFF9630000	C:\windows\system32\WINHTTP.dll	Wine HTTP Library file=v5.1.2600.2180 prod=v1.0.0.0
+  6FFFF9690000	C:\windows\system32\hid.dll	Wine core dll file=v10.0.0.0 prod=v1.0.0.0
+  6FFFF96C0000	C:\windows\system32\DINPUT8.dll	Wine DirectInput 8 v5.1.2600.881
+  6FFFF9720000	C:\windows\system32\d3d11.dll	Direct3D 11 Runtime v10.0.17763.1
+  6FFFF9B60000	C:\windows\system32\msacm32.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFF9BA0000	C:\windows\system32\WINMM.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFF9C80000	C:\windows\system32\uxtheme.dll	Wine core dll file=v10.0.0.0 prod=v1.0.0.0
+  6FFFF9CD0000	c:\windows\system32\winewayland.drv	Wine Wayland driver file=v10.0.0.0 prod=v1.0.0.0
+  6FFFF9CF0000	C:\windows\system32\dxgi.dll	DirectX Graphics Infrastructure v10.0.17763.1
+  6FFFF9FD0000	C:\windows\system32\comctl32.dll	Wine Common Controls v6.0.4704.1100
+  6FFFFA130000	C:\windows\system32\VERSION.dll	Wine version dll v5.1.2600.2180
+  6FFFFA150000	Z:\home\dajoey\.xlcore\dalamud\Hooks\15.0.4.0\Dalamud.Boot.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFFA330000	C:\windows\system32\bcrypt.dll	Wine Crypto Library v6.0.6000.16386
+  6FFFFA360000	Z:\home\dajoey\.xlcore\ffxiv\game\ffxiv_dx11.exe	FINAL FANTASY XIV v1.0.0.0
+  6FFFFDB90000	C:\windows\system32\netutils.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFFDBB0000	C:\windows\system32\netapi32.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFFDBF0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\clrjit.dll	.NET Runtime Just-In-Time Compiler v10.0.1426.52326
+  6FFFFDE10000	C:\windows\system32\dbghelp.dll	Wine Image Helper v6.1.7601.17514
+  6FFFFDEB0000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\coreclr.dll	.NET Runtime v10.0.1426.52326
+  6FFFFE400000	C:\windows\system32\MSV1_0.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFFE430000	C:\windows\system32\nsi.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFFE450000	C:\windows\system32\dnsapi.dll	Wine dnsapi file=v5.2.3790.4318 prod=v1.0.0.0
+  6FFFFE480000	C:\windows\system32\IPHLPAPI.DLL	Wine iphlpapi v5.1.2600.2180
+  6FFFFE510000	C:\windows\system32\IMM32.dll	Wine imm32 v5.1.2600.2180
+  6FFFFE690000	C:\windows\system32\Kerberos.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFFE6B0000	C:\windows\system32\secur32.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFFE6F0000	C:\windows\system32\mscoree.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFFE740000	C:\windows\system32\oleaut32.dll	Wine OLE dll file=v10.0.19043.1466 prod=v1.0.0.0
+  6FFFFE830000	C:\windows\system32\combase.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFFE890000	C:\windows\system32\ole32.dll	Wine core dll file=v10.0.0.0 prod=v1.0.0.0
+  6FFFFE960000	Z:\home\dajoey\.xlcore\runtime\shared\Microsoft.NETCore.App\10.0.14\hostpolicy.dll	.NET Host Policy - v10.0.1426.52326
+  6FFFFE9F0000	C:\windows\system32\coml2.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFFEA20000	C:\windows\system32\SHELL32.dll	Wine core dll v6.0.2900.6242
+  6FFFFF370000	C:\windows\system32\SETUPAPI.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFFF400000	C:\windows\system32\win32u.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFFF450000	C:\windows\system32\rpcrt4.dll	Wine rpcrt4 v5.1.2600.2180
+  6FFFFF4F0000	C:\windows\system32\user32.dll	Wine core dll v5.1.2600.2180
+  6FFFFF6D0000	C:\windows\system32\gdi32.dll	Wine core dll file=v10.0.0.0 prod=v1.0.0.0
+  6FFFFF7A0000	Z:\home\dajoey\.xlcore\runtime\host\fxr\10.0.14\hostfxr.dll	.NET Host Resolver - v10.0.1426.52326
+  6FFFFF810000	C:\windows\system32\shlwapi.dll	Wine core dll v6.0.2800.1692
+  6FFFFF880000	C:\windows\system32\winevulkan.dll	Wine Vulkan ICD file=v10.0.0.0 prod=v1.0.0.0
+  6FFFFF910000	C:\windows\system32\ws2_32.dll	Wine core dll v5.1.2600.5512
+  6FFFFF950000	C:\windows\system32\cryptbase.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFFF970000	C:\windows\system32\ucrtbase.dll	Wine runtime library v10.0.14393.2247
+  6FFFFFA60000	C:\windows\system32\sechost.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFFFAA0000	C:\windows\system32\msvcrt.dll	Wine CRT library file=v7.0.2600.2180 prod=v1.0.0.0
+  6FFFFFB60000	C:\windows\system32\advapi32.dll	Wine advapi32 dll v10.0.10240.16384
+  6FFFFFBB0000	C:\windows\system32\kernelbase.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  6FFFFFE70000	C:\windows\system32\kernel32.dll	Wine kernel DLL v10.0.19045.5796
+  6FFFFFEF0000	C:\windows\system32\ntdll.dll	Wine ntdll v6.1.7601.24059
+  6FFFFFFD0000	C:\windows\system32\shcore.dll	<error: GetFileVersionInfoSizeW#1 returned 1812>
+  7FFFFFAA0000	C:\windows\system32\opengl32.dll	Wine OpenGL Client v5.1.2600.2082
+}
+
+======= All threads follow (except crashing thread) =======
+
+Thread 0x1880 Call Stack
+{
+  [0]	winewayland.drv+2139
+  [1]	winewayland.drv+2139
+  [2]	kernel32.dll+14A99
+  [3]	ntdll.dll+FDB3
+}
+
+Thread 0x1888 ".NET EventPipe" Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+75E0E
+  [4]	coreclr.dll+10A46F
+  [5]	coreclr.dll+10A3D1
+  [6]	coreclr.dll+10A174
+  [7]	coreclr.dll+10A133
+  [8]	kernel32.dll+14A99
+  [9]	ntdll.dll+FDB3
+}
+
+Thread 0x188C ".NET Debugger" Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	coreclr.dll+15CD81
+  [4]	coreclr.dll+15BDB1
+  [5]	coreclr.dll+15BB6B
+  [6]	kernel32.dll+14A99
+  [7]	ntdll.dll+FDB3
+}
+
+Thread 0x1890 ".NET Finalizer" Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	kernelbase.dll+75F80
+  [2]	coreclr.dll+CF9D2
+  [3]	coreclr.dll+CF49F
+  [4]	coreclr.dll+D22CE
+  [5]	coreclr.dll+D21EB
+  [6]	coreclr.dll+1360E8
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x18B0 "Dalamud EntryPoint" Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	kernelbase.dll+75F80
+  [2]	coreclr.dll+17BF2F
+  [3]	coreclr.dll+197EA8
+  [4]	coreclr.dll+197A63
+  [5]	coreclr.dll+19A2EE
+  [6]	System.Threading.WaitHandle.WaitOneNoCheck(Int32, Boolean, System.Object, WaitHandleWaitSourceMap)
+  [7]	System.Threading.WaitHandle.WaitOne()
+  [8]	Dalamud.Dalamud.WaitForUnload()
+  [9]	Dalamud.EntryPoint.RunThread(Dalamud.Common.DalamudStartInfo, IntPtr)
+  [10]	Dalamud.EntryPoint+<>c__DisplayClass3_0.<Initialize>b__0()
+  [11]	System.Threading.Thread.StartCallback()
+  [12]	coreclr.dll+183B73
+  [13]	coreclr.dll+A2C2
+  [14]	coreclr.dll+16D5BF
+  [15]	coreclr.dll+D22CE
+  [16]	coreclr.dll+D21EB
+  [17]	coreclr.dll+D23B0
+  [18]	kernel32.dll+14A99
+  [19]	ntdll.dll+FDB3
+}
+
+Thread 0x18B4 ".NET Timer" Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	kernelbase.dll+75F80
+  [2]	coreclr.dll+17BF2F
+  [3]	coreclr.dll+197EA8
+  [4]	coreclr.dll+197A63
+  [5]	coreclr.dll+19A2EE
+  [6]	System.Threading.WaitHandle.WaitOneNoCheck(Int32, Boolean, System.Object, WaitHandleWaitSourceMap)
+  [7]	System.Threading.TimerQueue.TimerThread()
+  [8]	System.Threading.Thread.StartCallback()
+  [9]	coreclr.dll+183B73
+  [10]	coreclr.dll+A2C2
+  [11]	coreclr.dll+16D5BF
+  [12]	coreclr.dll+D22CE
+  [13]	coreclr.dll+D21EB
+  [14]	coreclr.dll+D23B0
+  [15]	kernel32.dll+14A99
+  [16]	ntdll.dll+FDB3
+}
+
+Thread 0x18B8 ".NET Long Running Task" Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	kernelbase.dll+75F80
+  [2]	coreclr.dll+17BF2F
+  [3]	coreclr.dll+197EA8
+  [4]	coreclr.dll+197A63
+  [5]	coreclr.dll+19E20B
+  [6]	coreclr.dll+197749
+  [7]	coreclr.dll+18EA09
+  [8]	System.Threading.SemaphoreSlim.WaitUntilCountOrTimeout(Int64, Int64, System.Threading.CancellationToken)
+  [9]	System.Threading.SemaphoreSlim.WaitCore(Int64, System.Threading.CancellationToken)
+  [10]	System.Collections.Concurrent.BlockingCollection`1[[System.__Canon, System.Private.CoreLib]].TryTakeWithNoTimeValidation(System.__Canon ByRef, Int32, System.Threading.CancellationToken, System.Threading.CancellationTokenSource)
+  [11]	System.Collections.Concurrent.BlockingCollection`1+<GetConsumingEnumerable>d__68[[System.__Canon, System.Private.CoreLib]].MoveNext()
+  [12]	Serilog.Sinks.Async.BackgroundWorkerSink.Pump()
+  [13]	System.Threading.ExecutionContext.RunInternal(System.Threading.ExecutionContext, System.Threading.ContextCallback, System.Object)
+  [14]	System.Threading.Tasks.Task.ExecuteWithThreadLocal(System.Threading.Tasks.Task ByRef, System.Threading.Thread)
+  [15]	System.Threading.Thread.StartCallback()
+  [16]	coreclr.dll+183B73
+  [17]	coreclr.dll+A2C2
+  [18]	coreclr.dll+16D5BF
+  [19]	coreclr.dll+D22CE
+  [20]	coreclr.dll+D21EB
+  [21]	coreclr.dll+D23B0
+  [22]	kernel32.dll+14A99
+  [23]	ntdll.dll+FDB3
+}
+
+Thread 0x18BC ".NET TP Worker" Call Stack
+{
+  [0]	ntdll.dll+F154
+  [1]	kernelbase.dll+2F04B
+  [2]	System.Threading.LowLevelLifoSemaphore.WaitForSignal(Int32)
+  [3]	System.Threading.LowLevelLifoSemaphore.Wait(Int32, Boolean)
+  [4]	System.Threading.PortableThreadPool+WorkerThread.WorkerThreadStart()
+  [5]	System.Threading.Thread.StartCallback()
+  [6]	coreclr.dll+183B73
+  [7]	coreclr.dll+A2C2
+  [8]	coreclr.dll+16D5BF
+  [9]	coreclr.dll+D22CE
+  [10]	coreclr.dll+D21EB
+  [11]	coreclr.dll+D23B0
+  [12]	kernel32.dll+14A99
+  [13]	ntdll.dll+FDB3
+}
+
+Thread 0x18C0 ".NET TP Gate" Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	kernelbase.dll+75F80
+  [2]	coreclr.dll+17BF2F
+  [3]	coreclr.dll+197EA8
+  [4]	coreclr.dll+197A63
+  [5]	coreclr.dll+19A2EE
+  [6]	System.Threading.WaitHandle.WaitOneNoCheck(Int32, Boolean, System.Object, WaitHandleWaitSourceMap)
+  [7]	System.Threading.PortableThreadPool+GateThread.GateThreadStart()
+  [8]	System.Threading.Thread.StartCallback()
+  [9]	coreclr.dll+183B73
+  [10]	coreclr.dll+A2C2
+  [11]	coreclr.dll+16D5BF
+  [12]	coreclr.dll+D22CE
+  [13]	coreclr.dll+D21EB
+  [14]	coreclr.dll+D23B0
+  [15]	kernel32.dll+14A99
+  [16]	ntdll.dll+FDB3
+}
+
+Thread 0x190C ".NET ThreadPool IO" Call Stack
+{
+  [0]	ntdll.dll+F174
+  [1]	kernelbase.dll+2F1CE
+  [2]	System.Threading.PortableThreadPool+IOCompletionPoller.Poll()
+  [3]	System.Threading.Thread.StartCallback()
+  [4]	coreclr.dll+183B73
+  [5]	coreclr.dll+A2C2
+  [6]	coreclr.dll+16D5BF
+  [7]	coreclr.dll+D22CE
+  [8]	coreclr.dll+D21EB
+  [9]	coreclr.dll+D23B0
+  [10]	kernel32.dll+14A99
+  [11]	ntdll.dll+FDB3
+}
+
+Thread 0x1914 ".NET ThreadPool IO" Call Stack
+{
+  [0]	ntdll.dll+F174
+  [1]	kernelbase.dll+2F1CE
+  [2]	System.Threading.PortableThreadPool+IOCompletionPoller.Poll()
+  [3]	System.Threading.Thread.StartCallback()
+  [4]	coreclr.dll+183B73
+  [5]	coreclr.dll+A2C2
+  [6]	coreclr.dll+16D5BF
+  [7]	coreclr.dll+D22CE
+  [8]	coreclr.dll+D21EB
+  [9]	coreclr.dll+D23B0
+  [10]	kernel32.dll+14A99
+  [11]	ntdll.dll+FDB3
+}
+
+Thread 0x1918 ".NET TP Wait" Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	kernelbase.dll+75F80
+  [2]	coreclr.dll+17BF2F
+  [3]	coreclr.dll+197EA8
+  [4]	coreclr.dll+197A63
+  [5]	coreclr.dll+19A1E7
+  [6]	System.Threading.WaitHandle.WaitAnyMultiple(System.ReadOnlySpan`1<Microsoft.Win32.SafeHandles.SafeWaitHandle>, Int32)
+  [7]	System.Threading.PortableThreadPool+WaitThread.WaitThreadStart()
+  [8]	System.Threading.Thread.StartCallback()
+  [9]	coreclr.dll+183B73
+  [10]	coreclr.dll+A2C2
+  [11]	coreclr.dll+16D5BF
+  [12]	coreclr.dll+D22CE
+  [13]	coreclr.dll+D21EB
+  [14]	coreclr.dll+D23B0
+  [15]	kernel32.dll+14A99
+  [16]	ntdll.dll+FDB3
+}
+
+Thread 0x1924 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+5E5D52
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1928 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+1F4C3EC
+  [5]	ffxiv_dx11.exe+1F4C2F0
+  [6]	ffxiv_dx11.exe+1F4C246
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x192C Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+1F4C3EC
+  [5]	ffxiv_dx11.exe+1F4C2F0
+  [6]	ffxiv_dx11.exe+1F4C246
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1930 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+1F4C3EC
+  [5]	ffxiv_dx11.exe+1F4C2F0
+  [6]	ffxiv_dx11.exe+1F4C246
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1934 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+1F4C3EC
+  [5]	ffxiv_dx11.exe+1F4C2F0
+  [6]	ffxiv_dx11.exe+1F4C246
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1938 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+1F4C3EC
+  [5]	ffxiv_dx11.exe+1F4C2F0
+  [6]	ffxiv_dx11.exe+1F4C246
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x193C Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+1F4C3EC
+  [5]	ffxiv_dx11.exe+1F4C2F0
+  [6]	ffxiv_dx11.exe+1F4C246
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1940 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+1F4C3EC
+  [5]	ffxiv_dx11.exe+1F4C2F0
+  [6]	ffxiv_dx11.exe+1F4C246
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1944 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+1F4C3EC
+  [5]	ffxiv_dx11.exe+1F4C2F0
+  [6]	ffxiv_dx11.exe+1F4C246
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1948 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+1F4C3EC
+  [5]	ffxiv_dx11.exe+1F4C2F0
+  [6]	ffxiv_dx11.exe+1F4C246
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x194C Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+1F4C3EC
+  [5]	ffxiv_dx11.exe+1F4C2F0
+  [6]	ffxiv_dx11.exe+1F4C246
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1950 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	kernelbase.dll+75F80
+  [2]	kernelbase.dll+7601E
+  [3]	ffxiv_dx11.exe+4772D4
+  [4]	ffxiv_dx11.exe+1FE4C0
+  [5]	ffxiv_dx11.exe+1E02BDE
+  [6]	kernel32.dll+14A99
+  [7]	ntdll.dll+FDB3
+}
+
+Thread 0x1954 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+5E5D52
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1958 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+5E5D52
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x195C Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+5E5D52
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1960 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+5E5D52
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1964 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+5E5D52
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1968 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+5E5D52
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x196C Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+5E5D52
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1980 Call Stack
+{
+  [0]	ntdll.dll+E2B4
+  [1]	ntdll.dll+E2B4
+  [2]	kernelbase.dll+65C10
+  [3]	ffxiv_dx11.exe+235797
+  [4]	ffxiv_dx11.exe+1FE4C0
+  [5]	ffxiv_dx11.exe+1E02BDE
+  [6]	kernel32.dll+14A99
+  [7]	ntdll.dll+FDB3
+}
+
+Thread 0x19F0 "dxvk-submit" Call Stack
+{
+  [0]	ntdll.dll+F894
+  [1]	ntdll.dll+F894
+  [2]	ntdll.dll+3ABF6
+  [3]	ntdll.dll+3653B
+  [4]	kernelbase.dll+65B6C
+  [5]	d3d11.dll+104031
+  [6]	d3d11.dll+146C8B
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x19F4 "dxvk-queue" Call Stack
+{
+  [0]	ntdll.dll+F894
+  [1]	ntdll.dll+F894
+  [2]	ntdll.dll+3ABF6
+  [3]	ntdll.dll+3653B
+  [4]	kernelbase.dll+65B6C
+  [5]	d3d11.dll+10387C
+  [6]	d3d11.dll+146C8B
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x19F8 "dxvk-cs" Call Stack
+{
+  [0]	ntdll.dll+F894
+  [1]	ntdll.dll+F894
+  [2]	ntdll.dll+3ABF6
+  [3]	ntdll.dll+3653B
+  [4]	kernelbase.dll+65B6C
+  [5]	d3d11.dll+B609D
+  [6]	d3d11.dll+146C8B
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x19FC "dxvk-frame" Call Stack
+{
+  [0]	ntdll.dll+F894
+  [1]	ntdll.dll+F894
+  [2]	ntdll.dll+3ABF6
+  [3]	ntdll.dll+3653B
+  [4]	kernelbase.dll+65B6C
+  [5]	d3d11.dll+FB7B9
+  [6]	d3d11.dll+146C8B
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A00 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+228C6F
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A04 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+235590
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A08 Call Stack
+{
+  [0]	ntdll.dll+E2B4
+  [1]	ntdll.dll+E2B4
+  [2]	kernelbase.dll+65A6C
+  [3]	ffxiv_dx11.exe+1E4B9F5
+  [4]	ffxiv_dx11.exe+1E02C4E
+  [5]	kernel32.dll+14A99
+  [6]	ntdll.dll+FDB3
+}
+
+Thread 0x1A0C Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+1E47C95
+  [5]	ffxiv_dx11.exe+1E02C4E
+  [6]	kernel32.dll+14A99
+  [7]	ntdll.dll+FDB3
+}
+
+Thread 0x1A10 "wine_xinput_hid_update" Call Stack
+{
+  [0]	win32u.dll+E504
+  [1]	win32u.dll+E504
+  [2]	XInput1_3.dll+3ACD
+  [3]	kernel32.dll+14A99
+  [4]	ntdll.dll+FDB3
+}
+
+Thread 0x1A14 "wine_sechost_device_notify" Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	rpcrt4.dll+417ED
+  [5]	rpcrt4.dll+294E3
+  [6]	rpcrt4.dll+27C8B
+  [7]	rpcrt4.dll+13785
+  [8]	rpcrt4.dll+13D2C
+  [9]	rpcrt4.dll+203AB
+  [10]	rpcrt4.dll+40324
+  [11]	rpcrt4.dll+239D8
+  [12]	rpcrt4.dll+529B
+  [13]	sechost.dll+AFF7
+  [14]	sechost.dll+914E
+  [15]	kernel32.dll+14A99
+  [16]	ntdll.dll+FDB3
+}
+
+Thread 0x1A20 "wine_dinput_worker" Call Stack
+{
+  [0]	win32u.dll+E504
+  [1]	win32u.dll+E504
+  [2]	DINPUT8.dll+ED06
+  [3]	kernel32.dll+14A99
+  [4]	ntdll.dll+FDB3
+}
+
+Thread 0x1A24 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+5E9CB6
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A28 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	kernelbase.dll+75F80
+  [2]	kernelbase.dll+7601E
+  [3]	ffxiv_dx11.exe+18CEB82
+  [4]	ffxiv_dx11.exe+1FE4C0
+  [5]	ffxiv_dx11.exe+1E02BDE
+  [6]	kernel32.dll+14A99
+  [7]	ntdll.dll+FDB3
+}
+
+Thread 0x1A2C "dxvk-shader-l" Call Stack
+{
+  [0]	ntdll.dll+F894
+  [1]	ntdll.dll+F894
+  [2]	ntdll.dll+3ABF6
+  [3]	ntdll.dll+3653B
+  [4]	kernelbase.dll+65B6C
+  [5]	d3d11.dll+F5402
+  [6]	d3d11.dll+146C8B
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A30 "dxvk-shader-l" Call Stack
+{
+  [0]	ntdll.dll+F894
+  [1]	ntdll.dll+F894
+  [2]	ntdll.dll+3ABF6
+  [3]	ntdll.dll+3653B
+  [4]	kernelbase.dll+65B6C
+  [5]	d3d11.dll+F5402
+  [6]	d3d11.dll+146C8B
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A34 "dxvk-shader-l" Call Stack
+{
+  [0]	ntdll.dll+F894
+  [1]	ntdll.dll+F894
+  [2]	ntdll.dll+3ABF6
+  [3]	ntdll.dll+3653B
+  [4]	kernelbase.dll+65B6C
+  [5]	d3d11.dll+F5402
+  [6]	d3d11.dll+146C8B
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A38 "dxvk-shader-l" Call Stack
+{
+  [0]	ntdll.dll+F894
+  [1]	ntdll.dll+F894
+  [2]	ntdll.dll+3ABF6
+  [3]	ntdll.dll+3653B
+  [4]	kernelbase.dll+65B6C
+  [5]	d3d11.dll+F5402
+  [6]	d3d11.dll+146C8B
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A3C "dxvk-shader-n" Call Stack
+{
+  [0]	ntdll.dll+F894
+  [1]	ntdll.dll+F894
+  [2]	ntdll.dll+3ABF6
+  [3]	ntdll.dll+3653B
+  [4]	kernelbase.dll+65B6C
+  [5]	d3d11.dll+F5402
+  [6]	d3d11.dll+146C8B
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A40 "dxvk-shader-n" Call Stack
+{
+  [0]	ntdll.dll+F894
+  [1]	ntdll.dll+F894
+  [2]	ntdll.dll+3ABF6
+  [3]	ntdll.dll+3653B
+  [4]	kernelbase.dll+65B6C
+  [5]	d3d11.dll+F5402
+  [6]	d3d11.dll+146C8B
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A44 "dxvk-shader-n" Call Stack
+{
+  [0]	ntdll.dll+F894
+  [1]	ntdll.dll+F894
+  [2]	ntdll.dll+3ABF6
+  [3]	ntdll.dll+3653B
+  [4]	kernelbase.dll+65B6C
+  [5]	d3d11.dll+F5402
+  [6]	d3d11.dll+146C8B
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A48 "dxvk-shader-n" Call Stack
+{
+  [0]	ntdll.dll+F894
+  [1]	ntdll.dll+F894
+  [2]	ntdll.dll+3ABF6
+  [3]	ntdll.dll+3653B
+  [4]	kernelbase.dll+65B6C
+  [5]	d3d11.dll+F5402
+  [6]	d3d11.dll+146C8B
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A4C "dxvk-shader-n" Call Stack
+{
+  [0]	ntdll.dll+F894
+  [1]	ntdll.dll+F894
+  [2]	ntdll.dll+3ABF6
+  [3]	ntdll.dll+3653B
+  [4]	kernelbase.dll+65B6C
+  [5]	d3d11.dll+F5402
+  [6]	d3d11.dll+146C8B
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A50 "dxvk-shader-n" Call Stack
+{
+  [0]	ntdll.dll+F894
+  [1]	ntdll.dll+F894
+  [2]	ntdll.dll+3ABF6
+  [3]	ntdll.dll+3653B
+  [4]	kernelbase.dll+65B6C
+  [5]	d3d11.dll+F5402
+  [6]	d3d11.dll+146C8B
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A54 "dxvk-shader-h" Call Stack
+{
+  [0]	ntdll.dll+F894
+  [1]	ntdll.dll+F894
+  [2]	ntdll.dll+3ABF6
+  [3]	ntdll.dll+3653B
+  [4]	kernelbase.dll+65B6C
+  [5]	d3d11.dll+F5402
+  [6]	d3d11.dll+146C8B
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A58 "dxvk-shader-h" Call Stack
+{
+  [0]	ntdll.dll+F894
+  [1]	ntdll.dll+F894
+  [2]	ntdll.dll+3ABF6
+  [3]	ntdll.dll+3653B
+  [4]	kernelbase.dll+65B6C
+  [5]	d3d11.dll+F5402
+  [6]	d3d11.dll+146C8B
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A5C "dxvk-shader-h" Call Stack
+{
+  [0]	ntdll.dll+F894
+  [1]	ntdll.dll+F894
+  [2]	ntdll.dll+3ABF6
+  [3]	ntdll.dll+3653B
+  [4]	kernelbase.dll+65B6C
+  [5]	d3d11.dll+F5402
+  [6]	d3d11.dll+146C8B
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A60 "dxvk-shader-h" Call Stack
+{
+  [0]	ntdll.dll+F894
+  [1]	ntdll.dll+F894
+  [2]	ntdll.dll+3ABF6
+  [3]	ntdll.dll+3653B
+  [4]	kernelbase.dll+65B6C
+  [5]	d3d11.dll+F5402
+  [6]	d3d11.dll+146C8B
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A64 "dxvk-shader-h" Call Stack
+{
+  [0]	ntdll.dll+F894
+  [1]	ntdll.dll+F894
+  [2]	ntdll.dll+3ABF6
+  [3]	ntdll.dll+3653B
+  [4]	kernelbase.dll+65B6C
+  [5]	d3d11.dll+F5402
+  [6]	d3d11.dll+146C8B
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A68 "dxvk-shader-h" Call Stack
+{
+  [0]	ntdll.dll+F894
+  [1]	ntdll.dll+F894
+  [2]	ntdll.dll+3ABF6
+  [3]	ntdll.dll+3653B
+  [4]	kernelbase.dll+65B6C
+  [5]	d3d11.dll+F5402
+  [6]	d3d11.dll+146C8B
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A6C "dxvk-worker" Call Stack
+{
+  [0]	ntdll.dll+F894
+  [1]	ntdll.dll+F894
+  [2]	ntdll.dll+3ABF6
+  [3]	ntdll.dll+3653B
+  [4]	kernelbase.dll+65B6C
+  [5]	d3d11.dll+11DD82
+  [6]	d3d11.dll+146C8B
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A78 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+5FD0E
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A7C Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+5FD0E
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A80 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+5FD0E
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A84 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+5FD0E
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A88 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+5FD0E
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A8C Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+5FD0E
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A90 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+5FD0E
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A94 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+5FD0E
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A98 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+5FD0E
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1A9C Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+5FD0E
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1AA0 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+5FD0E
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1AA4 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+5FD0E
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1AA8 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+5FD0E
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1AAC Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7601E
+  [4]	ffxiv_dx11.exe+5FD0E
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1AB0 "audio_client_main" Call Stack
+{
+  [0]	mmdevapi.dll+129E8
+  [1]	mmdevapi.dll+129E8
+  [2]	kernel32.dll+14A99
+  [3]	ntdll.dll+FDB3
+}
+
+Thread 0x1AB4 "wine_mmdevapi_notification" Call Stack
+{
+  [0]	ntdll.dll+E814
+  [1]	ntdll.dll+E814
+  [2]	kernelbase.dll+5658D
+  [3]	mmdevapi.dll+1313A
+  [4]	kernel32.dll+14A99
+  [5]	ntdll.dll+FDB3
+}
+
+Thread 0x1AB8 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	ffxiv_dx11.exe+1EB442F
+  [4]	ffxiv_dx11.exe+1E9A542
+  [5]	ffxiv_dx11.exe+1E02BDE
+  [6]	kernel32.dll+14A99
+  [7]	ntdll.dll+FDB3
+}
+
+Thread 0x1ABC Call Stack
+{
+  [0]	ntdll.dll+E2B4
+  [1]	ntdll.dll+E2B4
+  [2]	kernelbase.dll+65A6C
+  [3]	ffxiv_dx11.exe+1EA0FD2
+  [4]	ffxiv_dx11.exe+1E9A542
+  [5]	ffxiv_dx11.exe+1E02BDE
+  [6]	kernel32.dll+14A99
+  [7]	ntdll.dll+FDB3
+}
+
+Thread 0x1AC0 "audio_client_timer" Call Stack
+{
+  [0]	mmdevapi.dll+154BC
+  [1]	mmdevapi.dll+154BC
+  [2]	kernel32.dll+14A99
+  [3]	ntdll.dll+FDB3
+}
+
+Thread 0x1AC4 Call Stack
+{
+  [0]	ntdll.dll+E2B4
+  [1]	ntdll.dll+E2B4
+  [2]	kernelbase.dll+65C10
+  [3]	ffxiv_dx11.exe+1E858C0
+  [4]	ffxiv_dx11.exe+1E85C61
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1AC8 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	kernelbase.dll+75F80
+  [2]	kernelbase.dll+7601E
+  [3]	ffxiv_dx11.exe+1EFBF50
+  [4]	ffxiv_dx11.exe+1E85C61
+  [5]	ffxiv_dx11.exe+1FE4C0
+  [6]	ffxiv_dx11.exe+1E02BDE
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1ACC Call Stack
+{
+  [0]	ntdll.dll+F894
+  [1]	ntdll.dll+F894
+  [2]	ntdll.dll+3ABF6
+  [3]	ntdll.dll+364B4
+  [4]	kernelbase.dll+65ACC
+  [5]	WINMM.dll+B6EB
+  [6]	kernel32.dll+14A99
+  [7]	ntdll.dll+FDB3
+}
+
+Thread 0x1AD0 Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	kernelbase.dll+75F80
+  [2]	kernelbase.dll+7601E
+  [3]	ffxiv_dx11.exe+7918F8
+  [4]	ffxiv_dx11.exe+1FE4C0
+  [5]	ffxiv_dx11.exe+1E02BDE
+  [6]	kernel32.dll+14A99
+  [7]	ntdll.dll+FDB3
+}
+
+Thread 0x1AE0 "wine_rpcrt4_server" Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	rpcrt4.dll+46A18
+  [4]	rpcrt4.dll+2A686
+  [5]	kernel32.dll+14A99
+  [6]	ntdll.dll+FDB3
+}
+
+Thread 0xFB4 ".NET TP Worker" Call Stack
+{
+  [0]	ntdll.dll+F154
+  [1]	kernelbase.dll+2F04B
+  [2]	System.Threading.LowLevelLifoSemaphore.WaitForSignal(Int32)
+  [3]	System.Threading.LowLevelLifoSemaphore.Wait(Int32, Boolean)
+  [4]	System.Threading.PortableThreadPool+WorkerThread.WorkerThreadStart()
+  [5]	System.Threading.Thread.StartCallback()
+  [6]	coreclr.dll+183B73
+  [7]	coreclr.dll+A2C2
+  [8]	coreclr.dll+16D5BF
+  [9]	coreclr.dll+D22CE
+  [10]	coreclr.dll+D21EB
+  [11]	coreclr.dll+D23B0
+  [12]	kernel32.dll+14A99
+  [13]	ntdll.dll+FDB3
+}
+
+Thread 0xFC0 ".NET TP Worker" Call Stack
+{
+  [0]	ntdll.dll+F154
+  [1]	kernelbase.dll+2F04B
+  [2]	System.Threading.LowLevelLifoSemaphore.WaitForSignal(Int32)
+  [3]	System.Threading.LowLevelLifoSemaphore.Wait(Int32, Boolean)
+  [4]	System.Threading.PortableThreadPool+WorkerThread.WorkerThreadStart()
+  [5]	System.Threading.Thread.StartCallback()
+  [6]	coreclr.dll+183B73
+  [7]	coreclr.dll+A2C2
+  [8]	coreclr.dll+16D5BF
+  [9]	coreclr.dll+D22CE
+  [10]	coreclr.dll+D21EB
+  [11]	coreclr.dll+D23B0
+  [12]	kernel32.dll+14A99
+  [13]	ntdll.dll+FDB3
+}
+
+Thread 0xFC4 ".NET TP Worker" Call Stack
+{
+  [0]	ntdll.dll+F154
+  [1]	kernelbase.dll+2F04B
+  [2]	System.Threading.LowLevelLifoSemaphore.WaitForSignal(Int32)
+  [3]	System.Threading.LowLevelLifoSemaphore.Wait(Int32, Boolean)
+  [4]	System.Threading.PortableThreadPool+WorkerThread.WorkerThreadStart()
+  [5]	System.Threading.Thread.StartCallback()
+  [6]	coreclr.dll+183B73
+  [7]	coreclr.dll+A2C2
+  [8]	coreclr.dll+16D5BF
+  [9]	coreclr.dll+D22CE
+  [10]	coreclr.dll+D21EB
+  [11]	coreclr.dll+D23B0
+  [12]	kernel32.dll+14A99
+  [13]	ntdll.dll+FDB3
+}
+
+Thread 0x1410 ".NET Finalizer" Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	kernelbase.dll+7607B
+  [4]	Knightshopper.Native.1.0.1.9.1.dll+27F5E1
+  [5]	kernel32.dll+14A99
+  [6]	ntdll.dll+FDB3
+}
+
+Thread 0xA8 ".NET System Events" Call Stack
+{
+  [0]	win32u.dll+DF04
+  [1]	Microsoft.Win32.SystemEvents.dll+6434
+  [2]	Microsoft.Win32.SystemEvents.WindowThreadProc()
+  [3]	System.Threading.Thread+StartHelper.Callback(System.Object)
+  [4]	System.Threading.ExecutionContext.RunInternal(System.Threading.ExecutionContext, System.Threading.ContextCallback, System.Object)
+  [5]	coreclr.dll+183B73
+  [6]	coreclr.dll+A2C2
+  [7]	coreclr.dll+16D5BF
+  [8]	coreclr.dll+D22CE
+  [9]	coreclr.dll+D21EB
+  [10]	coreclr.dll+D23B0
+  [11]	kernel32.dll+14A99
+  [12]	ntdll.dll+FDB3
+}
+
+Thread 0x144 ".NET Finalizer" Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	ntdll.dll+F8F4
+  [2]	kernelbase.dll+75F80
+  [3]	MappingTheRealm.Native.1.0.1.9.1.dll+2DA0CA
+  [4]	MappingTheRealm.Native.1.0.1.9.1.dll+2D2F35
+  [5]	MappingTheRealm.Native.1.0.1.9.1.dll+17F229
+  [6]	MappingTheRealm.Native.1.0.1.9.1.dll+2D2D4E
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x10F0 "dxvk-writer" Call Stack
+{
+  [0]	ntdll.dll+F894
+  [1]	ntdll.dll+F894
+  [2]	ntdll.dll+3ABF6
+  [3]	ntdll.dll+3653B
+  [4]	kernelbase.dll+65B6C
+  [5]	d3d11.dll+11D192
+  [6]	d3d11.dll+146C8B
+  [7]	kernel32.dll+14A99
+  [8]	ntdll.dll+FDB3
+}
+
+Thread 0x1BC ".NET TP Worker" Call Stack
+{
+  [0]	ntdll.dll+F154
+  [1]	kernelbase.dll+2F04B
+  [2]	System.Threading.LowLevelLifoSemaphore.WaitForSignal(Int32)
+  [3]	System.Threading.LowLevelLifoSemaphore.Wait(Int32, Boolean)
+  [4]	System.Threading.PortableThreadPool+WorkerThread.WorkerThreadStart()
+  [5]	System.Threading.Thread.StartCallback()
+  [6]	coreclr.dll+183B73
+  [7]	coreclr.dll+A2C2
+  [8]	coreclr.dll+16D5BF
+  [9]	coreclr.dll+D22CE
+  [10]	coreclr.dll+D21EB
+  [11]	coreclr.dll+D23B0
+  [12]	kernel32.dll+14A99
+  [13]	ntdll.dll+FDB3
+}
+
+Thread 0x31C "wine_threadpool_worker" Call Stack
+{
+  [0]	ntdll.dll+F894
+  [1]	ntdll.dll+3ABF6
+  [2]	ntdll.dll+364B4
+  [3]	ntdll.dll+6CCB3
+  [4]	kernel32.dll+14A99
+  [5]	ntdll.dll+FDB3
+}
+
+Thread 0x318 ".NET TP Worker" Call Stack
+{
+  [0]	ntdll.dll+F154
+  [1]	kernelbase.dll+2F04B
+  [2]	System.Threading.LowLevelLifoSemaphore.WaitForSignal(Int32)
+  [3]	System.Threading.LowLevelLifoSemaphore.Wait(Int32, Boolean)
+  [4]	System.Threading.PortableThreadPool+WorkerThread.WorkerThreadStart()
+  [5]	System.Threading.Thread.StartCallback()
+  [6]	coreclr.dll+183B73
+  [7]	coreclr.dll+A2C2
+  [8]	coreclr.dll+16D5BF
+  [9]	coreclr.dll+D22CE
+  [10]	coreclr.dll+D21EB
+  [11]	coreclr.dll+D23B0
+  [12]	kernel32.dll+14A99
+  [13]	ntdll.dll+FDB3
+}
+
+Thread 0x2D4 ".NET TP Worker" Call Stack
+{
+  [0]	ntdll.dll+F154
+  [1]	kernelbase.dll+2F04B
+  [2]	System.Threading.LowLevelLifoSemaphore.WaitForSignal(Int32)
+  [3]	System.Threading.LowLevelLifoSemaphore.Wait(Int32, Boolean)
+  [4]	System.Threading.PortableThreadPool+WorkerThread.WorkerThreadStart()
+  [5]	System.Threading.Thread.StartCallback()
+  [6]	coreclr.dll+183B73
+  [7]	coreclr.dll+A2C2
+  [8]	coreclr.dll+16D5BF
+  [9]	coreclr.dll+D22CE
+  [10]	coreclr.dll+D21EB
+  [11]	coreclr.dll+D23B0
+  [12]	kernel32.dll+14A99
+  [13]	ntdll.dll+FDB3
+}
+
+Thread 0x478 ".NET TP Worker" Call Stack
+{
+  [0]	ntdll.dll+F154
+  [1]	kernelbase.dll+2F04B
+  [2]	System.Threading.LowLevelLifoSemaphore.WaitForSignal(Int32)
+  [3]	System.Threading.LowLevelLifoSemaphore.Wait(Int32, Boolean)
+  [4]	System.Threading.PortableThreadPool+WorkerThread.WorkerThreadStart()
+  [5]	System.Threading.Thread.StartCallback()
+  [6]	coreclr.dll+183B73
+  [7]	coreclr.dll+A2C2
+  [8]	coreclr.dll+16D5BF
+  [9]	coreclr.dll+D22CE
+  [10]	coreclr.dll+D21EB
+  [11]	coreclr.dll+D23B0
+  [12]	kernel32.dll+14A99
+  [13]	ntdll.dll+FDB3
+}
+
+Thread 0x488 ".NET TP Worker" Call Stack
+{
+  [0]	ntdll.dll+F154
+  [1]	kernelbase.dll+2F04B
+  [2]	System.Threading.LowLevelLifoSemaphore.WaitForSignal(Int32)
+  [3]	System.Threading.LowLevelLifoSemaphore.Wait(Int32, Boolean)
+  [4]	System.Threading.PortableThreadPool+WorkerThread.WorkerThreadStart()
+  [5]	System.Threading.Thread.StartCallback()
+  [6]	coreclr.dll+183B73
+  [7]	coreclr.dll+A2C2
+  [8]	coreclr.dll+16D5BF
+  [9]	coreclr.dll+D22CE
+  [10]	coreclr.dll+D21EB
+  [11]	coreclr.dll+D23B0
+  [12]	kernel32.dll+14A99
+  [13]	ntdll.dll+FDB3
+}
+
+Thread 0x48C ".NET TP Worker" Call Stack
+{
+  [0]	ntdll.dll+F154
+  [1]	kernelbase.dll+2F04B
+  [2]	System.Threading.LowLevelLifoSemaphore.WaitForSignal(Int32)
+  [3]	System.Threading.LowLevelLifoSemaphore.Wait(Int32, Boolean)
+  [4]	System.Threading.PortableThreadPool+WorkerThread.WorkerThreadStart()
+  [5]	System.Threading.Thread.StartCallback()
+  [6]	coreclr.dll+183B73
+  [7]	coreclr.dll+A2C2
+  [8]	coreclr.dll+16D5BF
+  [9]	coreclr.dll+D22CE
+  [10]	coreclr.dll+D21EB
+  [11]	coreclr.dll+D23B0
+  [12]	kernel32.dll+14A99
+  [13]	ntdll.dll+FDB3
+}
+
+Thread 0x49C ".NET TP Worker" Call Stack
+{
+  [0]	ntdll.dll+F154
+  [1]	kernelbase.dll+2F04B
+  [2]	System.Threading.LowLevelLifoSemaphore.WaitForSignal(Int32)
+  [3]	System.Threading.LowLevelLifoSemaphore.Wait(Int32, Boolean)
+  [4]	System.Threading.PortableThreadPool+WorkerThread.WorkerThreadStart()
+  [5]	System.Threading.Thread.StartCallback()
+  [6]	coreclr.dll+183B73
+  [7]	coreclr.dll+A2C2
+  [8]	coreclr.dll+16D5BF
+  [9]	coreclr.dll+D22CE
+  [10]	coreclr.dll+D21EB
+  [11]	coreclr.dll+D23B0
+  [12]	kernel32.dll+14A99
+  [13]	ntdll.dll+FDB3
+}
+
+Thread 0x4A4 ".NET TP Worker" Call Stack
+{
+  [0]	ntdll.dll+F8F4
+  [1]	kernelbase.dll+75F80
+  [2]	coreclr.dll+17BF2F
+  [3]	coreclr.dll+197EA8
+  [4]	coreclr.dll+197A63
+  [5]	coreclr.dll+19E20B
+  [6]	coreclr.dll+197749
+  [7]	coreclr.dll+18EA09
+  [8]	System.Threading.Tasks.Task.InternalWaitCore(Int32, System.Threading.CancellationToken)
+  [9]	System.Threading.Tasks.Task.InternalWait(Int32, System.Threading.CancellationToken)
+  [10]	System.Threading.Tasks.Task.Wait()
+  [11]	Dalamud.Interface.Internal.InterfaceManager.Dalamud.IInternalDisposableService.DisposeService()
+  [12]	Dalamud.Service`1[[System.__Canon, System.Private.CoreLib]].Unset()
+  [13]	coreclr.dll+183B73
+  [14]	coreclr.dll+66251
+  [15]	System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(System.Object, IntPtr*)
+  [16]	System.Reflection.RuntimeMethodInfo.Invoke(System.Object, System.Reflection.BindingFlags, System.Reflection.Binder, System.Object[], System.Globalization.CultureInfo)
+  [17]	System.RuntimeType.InvokeMember(System.String, System.Reflection.BindingFlags, System.Reflection.Binder, System.Object, System.Object[], System.Reflection.ParameterModifier[], System.Globalization.CultureInfo, System.String[])
+  [18]	System.Type.InvokeMember(System.String, System.Reflection.BindingFlags, System.Reflection.Binder, System.Object, System.Object[])
+  [19]	Dalamud.ServiceManager.UnloadAllServices()
+  [20]	Dalamud.Dalamud.<Unload>b__16_1()
+  [21]	System.Threading.ExecutionContext.RunFromThreadPoolDispatchLoop(System.Threading.Thread, System.Threading.ExecutionContext, System.Threading.ContextCallback, System.Object)
+  [22]	System.Threading.Tasks.Task.ExecuteWithThreadLocal(System.Threading.Tasks.Task ByRef, System.Threading.Thread)
+  [23]	System.Threading.ThreadPoolWorkQueue.Dispatch()
+  [24]	System.Threading.PortableThreadPool+WorkerThread.WorkerThreadStart()
+  [25]	System.Threading.Thread.StartCallback()
+  [26]	coreclr.dll+183B73
+  [27]	coreclr.dll+A2C2
+  [28]	coreclr.dll+16D5BF
+  [29]	coreclr.dll+D22CE
+  [30]	coreclr.dll+D21EB
+  [31]	coreclr.dll+D23B0
+  [32]	kernel32.dll+14A99
+  [33]	ntdll.dll+FDB3
+}
+
+Thread 0x4AC ".NET TP Worker" Call Stack
+{
+  [0]	ntdll.dll+F154
+  [1]	kernelbase.dll+2F04B
+  [2]	System.Threading.LowLevelLifoSemaphore.WaitForSignal(Int32)
+  [3]	System.Threading.LowLevelLifoSemaphore.Wait(Int32, Boolean)
+  [4]	System.Threading.PortableThreadPool+WorkerThread.WorkerThreadStart()
+  [5]	System.Threading.Thread.StartCallback()
+  [6]	coreclr.dll+183B73
+  [7]	coreclr.dll+A2C2
+  [8]	coreclr.dll+16D5BF
+  [9]	coreclr.dll+D22CE
+  [10]	coreclr.dll+D21EB
+  [11]	coreclr.dll+D23B0
+  [12]	kernel32.dll+14A99
+  [13]	ntdll.dll+FDB3
+}
+
+Thread 0x4C0 ".NET TP Worker" Call Stack
+{
+  [0]	ntdll.dll+F154
+  [1]	kernelbase.dll+2F04B
+  [2]	System.Threading.LowLevelLifoSemaphore.WaitForSignal(Int32)
+  [3]	System.Threading.LowLevelLifoSemaphore.Wait(Int32, Boolean)
+  [4]	System.Threading.PortableThreadPool+WorkerThread.WorkerThreadStart()
+  [5]	System.Threading.Thread.StartCallback()
+  [6]	coreclr.dll+183B73
+  [7]	coreclr.dll+A2C2
+  [8]	coreclr.dll+16D5BF
+  [9]	coreclr.dll+D22CE
+  [10]	coreclr.dll+D21EB
+  [11]	coreclr.dll+D23B0
+  [12]	kernel32.dll+14A99
+  [13]	ntdll.dll+FDB3
+}
+
+Thread 0x4D4 ".NET TP Worker" Call Stack
+{
+  [0]	ntdll.dll+F154
+  [1]	kernelbase.dll+2F04B
+  [2]	System.Threading.LowLevelLifoSemaphore.WaitForSignal(Int32)
+  [3]	System.Threading.LowLevelLifoSemaphore.Wait(Int32, Boolean)
+  [4]	System.Threading.PortableThreadPool+WorkerThread.WorkerThreadStart()
+  [5]	System.Threading.Thread.StartCallback()
+  [6]	coreclr.dll+183B73
+  [7]	coreclr.dll+A2C2
+  [8]	coreclr.dll+16D5BF
+  [9]	coreclr.dll+D22CE
+  [10]	coreclr.dll+D21EB
+  [11]	coreclr.dll+D23B0
+  [12]	kernel32.dll+14A99
+  [13]	ntdll.dll+FDB3
+}
+
+Thread 0x4C4 Call Stack
+{
+  (OpenThread failed: error 0x57)
+}
+
+Thread 0x4CC ".NET TP Worker" Call Stack
+{
+  [0]	ntdll.dll+F154
+  [1]	kernelbase.dll+2F04B
+  [2]	System.Threading.LowLevelLifoSemaphore.WaitForSignal(Int32)
+  [3]	System.Threading.LowLevelLifoSemaphore.Wait(Int32, Boolean)
+  [4]	System.Threading.PortableThreadPool+WorkerThread.WorkerThreadStart()
+  [5]	System.Threading.Thread.StartCallback()
+  [6]	coreclr.dll+183B73
+  [7]	coreclr.dll+A2C2
+  [8]	coreclr.dll+16D5BF
+  [9]	coreclr.dll+D22CE
+  [10]	coreclr.dll+D21EB
+  [11]	coreclr.dll+D23B0
+  [12]	kernel32.dll+14A99
+  [13]	ntdll.dll+FDB3
+}
