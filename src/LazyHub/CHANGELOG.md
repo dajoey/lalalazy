@@ -1,4 +1,8 @@
-﻿## v0.1.1.12 (2026-11-28) [testing]
+﻿## v0.1.1.13 (2026-11-29) [testing]
+- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream automatic navigation layout: hub window controls can now be reached and moved between with directional input; the toolkit's configuration and search windows were simplified.
+- No other behavior changes; the hub window builds through the same nodes as before.
+
+## v0.1.1.12 (2026-11-28) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream fixes for loading ULD window parts, focus handling and collapsing-header state; the hub window builds through the same nodes as before.
 
 ## v0.1.1.11 (2026-11-24) [testing]

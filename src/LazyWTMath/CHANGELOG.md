@@ -1,3 +1,7 @@
+## v3.2.3.15 (2026-11-29) [testing]
+- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream automatic navigation layout: window controls can now be reached and moved between with directional input, and the toolkit's configuration and search windows were simplified.
+- No setting or probability-window behavior changes; the overlay builds through the same nodes as before.
+
 ## v3.2.3.14 (2026-11-28) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream fixes for loading ULD window parts, focus handling and collapsing-header state.
 - No setting or window behavior changes; the probability overlay builds through the same nodes as before.
