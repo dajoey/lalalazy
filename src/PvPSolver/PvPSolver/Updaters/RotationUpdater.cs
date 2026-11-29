@@ -19,6 +19,12 @@ internal static class RotationUpdater
 
 	public static IAction[] CurrentRotationActions { get; private set; } = [];
 
+	private sealed record FailedRotation(Job Job, CombatType CombatType, Type RotationType, Type[] GroupOrder);
+
+	private static readonly List<FailedRotation> _failedRotations = [];
+	private static long _failedRotationsRetryTick;
+	private const long FailedRotationRetryMs = 5000;
+
 
 	/// <summary>
 	/// Loads custom rotation groups from the current assembly
@@ -143,7 +149,8 @@ internal static class RotationUpdater
 				rotations));
 		}
 
-		CustomRotationsLookup = []; // CustomRotations aren't disposed or we'd want to loop through and dispose them
+		CustomRotationsLookup = [];
+		_failedRotations.Clear(); // CustomRotations aren't disposed or we'd want to loop through and dispose them
 		return [.. result];
 	}
 
@@ -319,7 +326,8 @@ internal static class RotationUpdater
 		Job nowJob = Player.Job;
 		CombatType curCombatType = CombatType.PvP;
 
-		if (DataCenter.CurrentRotation?.Job == nowJob && DataCenter.CurrentRotation?.GetAttributes()?.Type == curCombatType)
+		var recovered = RetryFailedRotations();
+		if (!recovered && DataCenter.CurrentRotation?.Job == nowJob && DataCenter.CurrentRotation?.GetAttributes()?.Type == curCombatType)
 		{
 			return; // Nothing has changed, so we don't need to try and find a new rotation
 		}
@@ -380,28 +388,89 @@ internal static class RotationUpdater
 
 	public static void ChangeRotation(ICustomRotation rotation)
 	{
-		rotation.OnTerritoryChanged();
 		_lastNoRotationLogged = null;
 		DataCenter.CurrentRotation = rotation;
-		CurrentRotationActions = DataCenter.CurrentRotation?.AllActions ?? [];
-	}
 
-	private static ICustomRotation? GetRotation(Type? t)
-	{
-		if (t == null)
+		try
 		{
-			return null;
+			rotation.OnTerritoryChanged();
+		}
+		catch (Exception ex)
+		{
+			PluginLog.Warning($"Failed on territory changed for {rotation.GetType().Name}: {ex.Message}");
 		}
 
+		CurrentRotationActions = rotation.AllActions;
+	}
+
+	private static ICustomRotation? GetRotation(Type t, bool reportFailure)
+	{
 		try
 		{
 			return (ICustomRotation?)Activator.CreateInstance(t);
 		}
 		catch (Exception ex)
 		{
-			PluginLog.Error($"Failed to create the rotation: {t.Name}: {ex}");
+			if (reportFailure)
+			{
+				_ = BasicWarningHelper.AddSystemWarning($"Failed to create the rotation: {t.Name}");
+				PluginLog.Error($"Failed to create the rotation: {t.Name}: {ex}");
+			}
+
 			return null;
 		}
+	}
+
+	private static bool RetryFailedRotations()
+	{
+		if (_failedRotations.Count == 0)
+		{
+			return false;
+		}
+
+		var now = Environment.TickCount64;
+		if (now < _failedRotationsRetryTick)
+		{
+			return false;
+		}
+
+		_failedRotationsRetryTick = now + FailedRotationRetryMs;
+
+		var recovered = false;
+		for (var i = _failedRotations.Count - 1; i >= 0; i--)
+		{
+			var failed = _failedRotations[i];
+			if (!CustomRotationsLookup.TryGetValue(failed.Job, out var rotationsByType)
+				|| !rotationsByType.TryGetValue(failed.CombatType, out var rotations))
+			{
+				_failedRotations.RemoveAt(i);
+				continue;
+			}
+
+			var rotation = GetRotation(failed.RotationType, reportFailure: false);
+			if (rotation == null)
+			{
+				continue;
+			}
+
+			var order = Array.IndexOf(failed.GroupOrder, failed.RotationType);
+			var index = rotations.Count;
+			for (var j = 0; j < rotations.Count; j++)
+			{
+				if (Array.IndexOf(failed.GroupOrder, rotations[j].GetType()) > order)
+				{
+					index = j;
+					break;
+				}
+			}
+
+			rotations.Insert(index, rotation);
+			_failedRotations.RemoveAt(i);
+			PluginLog.Verbose($"Created the rotation {failed.RotationType.Name} after an earlier failure.");
+			recovered = true;
+		}
+
+		return recovered;
 	}
 
 	private static void InitReferenceDict(Job currentJob)
@@ -458,9 +527,11 @@ internal static class RotationUpdater
 						continue;
 					}
 
-					var possibleRotation = GetRotation(rotationType);
+					var possibleRotation = GetRotation(rotationType, reportFailure: true);
 					if (possibleRotation == null)
 					{
+						_failedRotations.Add(new FailedRotation(job, (CombatType)comType, rotationType, customRotationGroup.Rotations));
+						_failedRotationsRetryTick = Environment.TickCount64 + FailedRotationRetryMs;
 						continue;
 					}
 

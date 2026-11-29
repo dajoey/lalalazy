@@ -1,3 +1,8 @@
+## v0.1.2.39 (2026-11-29) [testing]
+- Rotations that fail to load are now retried: every five seconds the failed list is re-attempted, and a rotation that now loads is re-inserted at its place in the group order, so a slow disk or a transient game-state miss no longer leaves the rotation missing until relog.
+- A rotation that throws while initializing after a territory change now logs a warning and keeps the update pass running instead of aborting it; failures during the initial rotation scan are reported once with a system warning.
+- Ported from upstream RotationSolverReborn b515647b7 (rotation loading fix, adapted to the fork). The rest of the upstream range (a user-facing string tweak, an IPC-registration timing change, load-cancellation plumbing cleanup) is not carried. Testing channel only.
+
 ## v0.1.2.38 (2026-11-28) [testing]
 - Upstream engine sync follow-up (RotationSolverReborn 7688affc4): the shared engine lists - attacked targets, recorded actions and damage, queued command actions, and the priority/blacklist name lists also written over IPC - are now guarded against cross-thread modification.
 - Load-screen and logout guards: player level, combo action and combo timer, and the quest-unlock check no longer dereference a missing game module; a territory the game does not know is skipped with a warning instead of building an invalid territory entry.
