@@ -29,6 +29,7 @@ public static class Catalog
         new("LazyRetainerLive",     "LazyRetainerLive",       "lazyretainerlive-icon.png"),
         new("LazyCrafter",          "LazyCrafter",            "lazycrafter-icon.png"),
         new("LazyCrucible",         "LazyCrucible",           "lazycrucible-icon.png"),
+        new("LazyHunt",             "LazyHunt",               "lazyhunt-icon.png"),
         new("LazyGearCollector",    "Lazy Gear Collector",    "lazygearcollector-icon.png"),
         new("LazySkywardTracker",   "Lazy Skyward Tracker",   "lazyskywardtracker-icon.png"),
         new("ArmoireAutoFill",      "Armoire Auto-Fill",      "armoire-icon.png"),

@@ -1,4 +1,7 @@
-﻿## v0.1.1.14 (2026-11-30) [testing]
+﻿## v0.1.1.15 (2026-11-30) [testing]
+- Lists the new LazyHunt plugin with its icon, status, Open button and quick controls (hunt on/off, which A ranks).
+
+## v0.1.1.14 (2026-11-30) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream fixes for drop-down list navigation, list item sizing, collapsing-header collapse state and text-input focus handling; the hub window builds through the same nodes as before.
 
 ## v0.1.1.13 (2026-11-29) [testing]

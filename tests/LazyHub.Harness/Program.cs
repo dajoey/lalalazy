@@ -25,7 +25,7 @@ string FindRepoRoot()
 var names = Catalog.Plugins.Select(p => p.InternalName).ToList();
 
 // ---- catalog shape ----------------------------------------------------------------------------
-Check("catalog has exactly 15 plugins", names.Count == 15, $"count={names.Count}");
+Check("catalog has exactly 16 plugins", names.Count == 16, $"count={names.Count}");
 Check("catalog InternalNames are unique", names.Distinct(StringComparer.Ordinal).Count() == names.Count);
 Check("catalog does not list the hub itself", !names.Contains("LazyHub"));
 Check("catalog does not list the third-party test entry", !names.Contains("ARControlPRTest2"));
