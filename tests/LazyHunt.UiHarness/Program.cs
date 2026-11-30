@@ -93,6 +93,7 @@ internal static class Program
             p.Service.Sonar.Problem = p.Service.Blocker;
             p.Service.Requirements = "Sonar missing · Mapping The Realm ready · Lifestream ready · Gluttony ready";
         }) { Shows = "empty list with Sonar's problem" },
+        new("long-list", SizeKind.FirstUse, p => { p.Service.SetMarks(Enumerable.Range(1, 6).SelectMany(k => SonarList().Select(m => m with { Name = $"{m.Name} #{k}", Key = $"{m.Key}#{k}" })), OnHyperion); p.Service.Status = "Off."; }) { Shows = "stopped, 60 rows: header stays, the table scrolls inside its card" },
         new("hunting", SizeKind.Narrowest, Hunting) { Shows = "narrowest window: stacked columns, stacked footer" },
         new("hunting-compact", SizeKind.Custom, Hunting) { Width = 960, Height = 600, Shows = "short window: header scrolls with the body" },
         new("scale-1.5", SizeKind.FirstUse, Hunting) { Scale = 1.5f, Shows = "evidence only: running at global scale 1.5" },

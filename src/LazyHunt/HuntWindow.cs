@@ -255,14 +255,20 @@ internal sealed class HuntWindow : Window
         }
 
         const ImGuiTableFlags flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.Resizable
-                                      | ImGuiTableFlags.Hideable | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.PadOuterX;
+                                      | ImGuiTableFlags.Hideable | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.PadOuterX
+                                      | ImGuiTableFlags.ScrollY;
         ImGui.PushStyleColor(ImGuiCol.TableRowBg, 0u);
         ImGui.PushStyleColor(ImGuiCol.TableRowBgAlt, Theme.Surface with { W = 0.6f });
         ImGui.PushStyleColor(ImGuiCol.TableHeaderBg, Theme.ShellBar);
         ImGui.PushStyleColor(ImGuiCol.TableBorderLight, Theme.SurfaceBorder);
+        ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, new Vector2(8f, ImGui.GetStyle().CellPadding.Y));
         try
         {
-            if (!ImGui.BeginTable("##lazy_hunt_marks", 6, flags, new Vector2(HuntChrome.Avail(), 0)))
+            // The list scrolls inside its card at a fixed natural height (14 rows plus the header) instead of
+            // stretching to its sibling's height; the height is the same in the two-column and the stacked
+            // layout and shrinks with a short list. The frozen header row stays put while the rows scroll.
+            var outerHeight = MathF.Min(rows.Count, 14) * 28f + 34f;
+            if (!ImGui.BeginTable("##lazy_hunt_marks", 6, flags, new Vector2(HuntChrome.Avail(), outerHeight)))
                 return;
             ImGui.TableSetupColumn("Mark", ImGuiTableColumnFlags.WidthStretch, 2.0f);
             ImGui.TableSetupColumn("World", ImGuiTableColumnFlags.WidthStretch, 1.1f);
@@ -270,6 +276,7 @@ internal sealed class HuntWindow : Window
             ImGui.TableSetupColumn("Inst", ImGuiTableColumnFlags.WidthStretch, 0.45f);
             ImGui.TableSetupColumn("HP", ImGuiTableColumnFlags.WidthStretch, 0.6f);
             ImGui.TableSetupColumn("Status", ImGuiTableColumnFlags.WidthStretch, 1.7f);
+            ImGui.TableSetupScrollFreeze(0, 1);
             ImGui.TableHeadersRow();
 
             var current = svc.Current?.Key;
@@ -295,6 +302,7 @@ internal sealed class HuntWindow : Window
         }
         finally
         {
+            ImGui.PopStyleVar();
             ImGui.PopStyleColor(4);
         }
     }
