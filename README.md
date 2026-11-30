@@ -23,7 +23,7 @@ A collection of Dalamud plugins for Final Fantasy XIV, maintained by [dajoey](ht
 | **Lazy Fish Sitter** | Sits you down while you fish. Checks every few seconds while fishing and runs /sit if you are standing. Never re-sits once you are seated (ground, chair, or pose). | Production 0.1.5.7 · Testing 0.1.5.9 |
 | **LazyCrucible** | Beastmaster Crucible of the Unbroken helper. Fills the ten-familiar run roster at Bentbranch Meadows and the three Battlehorn slots before every fight with the familiars best suited to that fight's mechanics (weakness element, interrupts, crowd control, dispels), skipping knocked-out and badly hurt familiars. Every automation has its own toggle and manual edits always win. Includes a beast-pick advisor panel. Split out of Gluttony Combo, which keeps the Beastmaster rotation. | Production 0.1.9.24 · Testing 0.1.9.25 |
 | **Lazy Hub** | One in-game window for the whole suite: a switch and the common settings for every plugin, Gluttony Combo's Auto-Rotation switch and hotbar buttons, and an Open button for each. Open it with /lazy. | Production 0.1.1.1 · Testing 0.1.1.15 |
-| **LazyHunt** | Watches Sonar for A-rank hunt marks and kills them: Lifestream changes world (same data center) and instance, Mapping The Realm flies there, Gluttony Combo fights. Which A ranks count is Sonar's own settings or a per-expansion choice. | Testing only 0.1.0.0 |
+| **LazyHunt** | Watches Sonar for A-rank hunt marks and kills them: Lifestream changes world (same data center) and instance, Mapping The Realm flies there, Gluttony Combo fights. Which A ranks count is Sonar's own settings or a per-expansion choice. | Testing only 0.1.0.1 |
 
 ## Installation
 
