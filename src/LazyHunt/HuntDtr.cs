@@ -17,6 +17,7 @@ internal sealed class HuntDtr : IDisposable
     private readonly IDtrBarEntry? _entry;
     private readonly DtrClick _click = new();
     private bool _failed;
+    private string _shownText = "";
 
     public HuntDtr(HuntService svc)
     {
@@ -49,6 +50,9 @@ internal sealed class HuntDtr : IDisposable
         try
         {
             var text = _svc.Running ? "Hunt: On" : _click.IsArmed(Now) ? "Hunt: click to start" : "Hunt: Off";
+            if (text == _shownText)
+                return;
+            _shownText = text;
             _entry.Text = new SeString(new TextPayload(text));
             _entry.Shown = true;
         }
@@ -67,7 +71,9 @@ internal sealed class HuntDtr : IDisposable
                 _svc.Stop("Stopped from the server info bar.");
                 break;
             case DtrAction.Start:
-                _svc.Start();
+                var why = _svc.Start();
+                if (why != null)
+                    Plugin.Chat.PrintError($"[LazyHunt] Not started: {why}");
                 break;
         }
     }

@@ -159,6 +159,8 @@ internal static class Program
             TravelPlanner.Next(In(m with { Instance = 2 })) == HuntStep.ChangeInstance);
         Check("28 wrong instance away from the aetheryte goes to the aetheryte first",
             TravelPlanner.Next(In(m with { Instance = 2 }, canChange: false)) == HuntStep.GoToAetheryte);
+        Check("29b the mark's instance no longer exists (instance 3 of 2): give up instead of trying to change",
+            TravelPlanner.Next(In(m with { Instance = 3 }, instances: 2)) == HuntStep.GiveUp);
         Check("29 zone no longer instanced: no instance change, route to the mark",
             TravelPlanner.Next(In(m with { Instance = 2 }, instances: 0)) == HuntStep.RouteToMark);
         Check("30 mark without an instance: no instance change",
@@ -176,6 +178,13 @@ internal static class Program
             && TravelPlanner.EngageRangeForRole(3) == 20f && TravelPlanner.EngageRangeForRole(4) == 20f);
         Check("36 while fighting, small drift does not trigger a chase; past the slack it does",
             !TravelPlanner.ShouldFollow(3.5f, 2.5f) && TravelPlanner.ShouldFollow(4.1f, 2.5f));
+        Check("36b give up on a mark not reached in time",
+            HuntTimers.ShouldGiveUp(HuntTimers.MarkTimeoutMs + 1, engaged: false, inCombat: false)
+            && !HuntTimers.ShouldGiveUp(HuntTimers.MarkTimeoutMs - 1, engaged: false, inCombat: false));
+        Check("36c never give up mid-fight (engaged and in combat), however long it takes",
+            !HuntTimers.ShouldGiveUp(HuntTimers.MarkTimeoutMs * 3, engaged: true, inCombat: true));
+        Check("36d an engaged mark that dropped combat (ran off, reset) is still bounded by the clock",
+            HuntTimers.ShouldGiveUp(HuntTimers.MarkTimeoutMs + 1, engaged: true, inCombat: false));
         Check("37 Sonar coordinates: Sonar Y is the game's Z and Sonar Z is height",
             SonarContract.ToGame(1, 2, 3) == new Vector3(1, 3, 2));
     }

@@ -67,7 +67,7 @@ internal sealed class HuntWindow : Window
             if (svc.Blocker != null)
                 ImGui.BeginDisabled();
             if (ImGui.Button("Start hunting"))
-                svc.Start();
+                svc.Start(); // a refusal shows in the status line below
             if (svc.Blocker != null)
                 ImGui.EndDisabled();
         }

@@ -1,6 +1,7 @@
 using System.Numerics;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.Types;
+using FFXIVClientStructs.FFXIV.Client.Game;
 using LazyHunt.Core;
 using LazyHunt.Game;
 using LazyHunt.Ipc;
@@ -10,8 +11,8 @@ namespace LazyHunt;
 
 /// <summary>
 ///     Runs the hunt each frame: reads Sonar, picks the next A rank, and drives Lifestream, Mapping The Realm
-///     and Gluttony Combo one step at a time. Decisions live in Core (MarkPicker, TravelPlanner); this class
-///     only reads the game and calls the other plugins.
+///     and Gluttony Combo one step at a time. Decisions live in Core (MarkPicker, TravelPlanner, HuntTimers);
+///     this class only reads the game and calls the other plugins.
 /// </summary>
 internal sealed class HuntService : IDisposable
 {
@@ -20,10 +21,15 @@ internal sealed class HuntService : IDisposable
 
     private const long WorldChangeTimeoutMs = 180_000;
     private const long InstanceChangeTimeoutMs = 60_000;
-    private const long MarkTimeoutMs = 8 * 60_000;
     private const long NotFoundAfterArriveMs = 20_000;
     private const long SkipKilledMs = 30 * 60_000;
     private const long SkipFailedMs = 10 * 60_000;
+    private const long DismountRetryMs = 1_500;
+    private const long DismountFallbackMs = 8_000;
+    private const long MtrStopGraceMs = 3_000;
+
+    /// <summary>General action 23: Dismount.</summary>
+    private const uint DismountAction = 23;
 
     private enum ActionKind
     {
@@ -34,6 +40,7 @@ internal sealed class HuntService : IDisposable
         InstanceChange,
         MarkRoute,
         Approach,
+        LandRoute,
     }
 
     private readonly Plugin _p;
@@ -44,7 +51,9 @@ internal sealed class HuntService : IDisposable
     private readonly MappingTheRealmIpc _mtr;
 
     private readonly Dictionary<string, long> _skipUntil = new(StringComparer.Ordinal);
-    private long _nextSonarRead;
+    private long _nextSlowRefresh;
+    private string _requirements = "";
+    private bool _gluttonyLoaded;
 
     private HuntMark? _current;
     private long _markStarted;
@@ -58,6 +67,13 @@ internal sealed class HuntService : IDisposable
     private CancellationTokenSource? _cts;
     private Vector3 _routeTarget;
     private long _nextRouteAllowed;
+    private long _cancelledAt = long.MinValue / 2;
+
+    /// <summary>True while a Lifestream world visit or instance change started by LazyHunt may still be running.</summary>
+    private bool _lifestreamOurs;
+
+    private long _dismountSince;
+    private long _nextDismount;
 
     public HuntService(Plugin p)
     {
@@ -74,7 +90,7 @@ internal sealed class HuntService : IDisposable
     /// <summary>One plain line: what the hunt is doing or waiting on.</summary>
     public string Status { get; private set; } = "Off.";
 
-    /// <summary>Why the hunt cannot run (a required plugin missing or unreadable), or null.</summary>
+    /// <summary>Why the hunt cannot run (a required plugin missing or unreadable), or null. Refreshed every second.</summary>
     public string? Blocker { get; private set; }
 
     public bool Paused { get; private set; }
@@ -87,31 +103,31 @@ internal sealed class HuntService : IDisposable
 
     public SonarReader Sonar => _sonar;
 
-    public void Start()
+    /// <summary>"Sonar ready · Mapping The Realm ready · ..." Refreshed every second.</summary>
+    public string RequirementsLine() => _requirements;
+
+    /// <summary>Starts the hunt. Returns null when started, or the reason it cannot start.</summary>
+    public string? Start()
     {
         if (Running)
-            return;
+            return null;
+        RefreshRequirements();
+        if (Blocker != null)
+        {
+            Status = $"Not started: {Blocker}";
+            return Blocker;
+        }
         Running = true;
         Paused = false;
         Status = "Looking for an A rank.";
         Log("Started.");
+        return null;
     }
 
     public void Stop(string reason = "Stopped.")
     {
         CancelRoute();
-        if (_action is ActionKind.WorldChange or ActionKind.InstanceChange)
-        {
-            try
-            {
-                if (_lifestream.Available && _lifestream.IsBusy())
-                    _lifestream.Abort();
-            }
-            catch
-            {
-                // Lifestream gone: nothing to abort.
-            }
-        }
+        AbortOurLifestream();
         _action = ActionKind.None;
         _gluttony.Release();
         if (Running)
@@ -119,6 +135,7 @@ internal sealed class HuntService : IDisposable
         Running = false;
         Paused = false;
         _current = null;
+        _engaged = false;
         Status = reason;
     }
 
@@ -130,13 +147,13 @@ internal sealed class HuntService : IDisposable
     public void Tick()
     {
         var now = Environment.TickCount64;
-        if (now >= _nextSonarRead)
+        if (now >= _nextSlowRefresh)
         {
-            _nextSonarRead = now + 1000;
+            _nextSlowRefresh = now + 1000;
             _sonar.Refresh();
+            RefreshRequirements();
         }
 
-        Blocker = FindBlocker();
         var local = Plugin.Objects.LocalPlayer;
         if (local == null || !Plugin.PlayerState.IsLoaded)
         {
@@ -144,15 +161,12 @@ internal sealed class HuntService : IDisposable
             return;
         }
 
-        var place = new PlayerPlace(Plugin.PlayerState.CurrentWorld.RowId, Plugin.ClientState.TerritoryType, CurrentInstance(), local.Position);
+        var place = new PlayerPlace(Plugin.PlayerState.CurrentWorld.RowId, Plugin.ClientState.TerritoryType, Plugin.ClientState.Instance, local.Position);
         var settings = _p.Config.ToPicker();
         var currentDc = _data.DataCenterOf(place.WorldId);
         Func<uint, bool> sameDc = w => w != 0 && _data.DataCenterOf(w) == currentDc;
-        foreach (var k in _skipUntil.Where(kv => kv.Value <= now).Select(kv => kv.Key).ToList())
-            _skipUntil.Remove(k);
-        var skipped = new HashSet<string>(_skipUntil.Keys, StringComparer.Ordinal);
         var marks = _sonar.Marks.Select(m => m with { Name = _data.MobName(m.NameId) }).ToList();
-        Rows = MarkPicker.Rank(marks, place, settings, sameDc, skipped);
+        Rows = MarkPicker.Rank(marks, place, settings, sameDc, Skips(now));
 
         if (!Running)
             return;
@@ -162,6 +176,14 @@ internal sealed class HuntService : IDisposable
             Stop(Blocker);
             return;
         }
+        if (local.IsDead)
+        {
+            Stop("Stopped: the character died.");
+            return;
+        }
+
+        if (_lifestreamOurs && !LifestreamBusy())
+            _lifestreamOurs = false;
 
         if (InDutyOrCutscene())
         {
@@ -169,6 +191,7 @@ internal sealed class HuntService : IDisposable
             {
                 Paused = true;
                 CancelRoute();
+                AbortOurLifestream();
                 _action = ActionKind.None;
                 _gluttony.Release();
                 Log("Paused: duty or cutscene.");
@@ -178,28 +201,32 @@ internal sealed class HuntService : IDisposable
         }
         Paused = false;
 
-        // Refresh the chosen mark from Sonar, or finish it.
+        var inCombat = Plugin.Condition[ConditionFlag.InCombat];
+
+        // Refresh the chosen mark from Sonar, or finish it. A finished mark ends this tick, so the next pick
+        // sees the skip it just got.
         if (_current != null)
         {
             var fresh = marks.FirstOrDefault(m => m.Key == _current.Key);
             if (fresh == null || !fresh.Alive)
             {
                 FinishMark(_engaged ? $"{_current.Name} is down." : $"{_current.Name} died before arrival.", SkipKilledMs);
+                return;
             }
-            else
+            _current = fresh;
+            if (HuntTimers.ShouldGiveUp(now - _markStarted, _engaged, inCombat))
             {
-                _current = fresh;
-                if (now - _markStarted > MarkTimeoutMs)
-                    FinishMark($"Gave up on {_current.Name}: not reached in 8 minutes.", SkipFailedMs);
+                FinishMark($"Gave up on {_current.Name}: not reached in {HuntTimers.MarkTimeoutMs / 60_000} minutes.", SkipFailedMs);
+                return;
             }
         }
 
         if (_current == null)
         {
-            var next = Rows.FirstOrDefault(r => r.Verdict == MarkVerdict.Next)?.Mark;
+            var next = MarkPicker.PickNext(marks, place, settings, sameDc, Skips(now));
             if (next == null)
             {
-                if (!Plugin.Condition[ConditionFlag.InCombat])
+                if (!inCombat)
                     _gluttony.Pause();
                 Status = _sonar.Problem ?? "Waiting for Sonar to report an A rank that passes the filter.";
                 return;
@@ -212,8 +239,10 @@ internal sealed class HuntService : IDisposable
         var visible = npc != null;
         var gap = visible ? TravelPlanner.Horizontal(local.Position, npc!.Position) - npc.HitboxRadius - local.HitboxRadius : float.MaxValue;
         var role = _data.RoleOf(Plugin.PlayerState.ClassJob.RowId);
-        var range = TravelPlanner.EngageRangeForRole(role) + (_engaged ? TravelPlanner.RangeSlack : 0f);
-        var sameZone = place.WorldId == mark.WorldId && place.TerritoryId == mark.TerritoryId;
+        var reach = TravelPlanner.EngageRangeForRole(role);
+        var range = reach + (_engaged ? TravelPlanner.RangeSlack : 0f);
+        var needInstance = place.WorldId == mark.WorldId && place.TerritoryId == mark.TerritoryId
+                           && mark.Instance != 0 && place.Instance != mark.Instance;
 
         bool lifestreamBusy;
         int instanceCount = 0;
@@ -221,7 +250,7 @@ internal sealed class HuntService : IDisposable
         try
         {
             lifestreamBusy = _lifestream.IsBusy();
-            if (sameZone && mark.Instance != 0)
+            if (needInstance && !lifestreamBusy)
             {
                 instanceCount = _lifestream.InstanceCount();
                 canChangeInstance = _lifestream.CanChangeInstance();
@@ -237,7 +266,7 @@ internal sealed class HuntService : IDisposable
         {
             Player = place,
             Mark = mark,
-            PlayerReady = PlayerReady(local),
+            PlayerReady = PlayerReady(),
             LifestreamBusy = lifestreamBusy,
             InstanceCount = instanceCount,
             CanChangeInstance = canChangeInstance,
@@ -249,8 +278,9 @@ internal sealed class HuntService : IDisposable
         if (step == HuntStep.Approach && gap > FlyWithin)
             step = HuntStep.RouteToMark;
 
-        var inCombat = Plugin.Condition[ConditionFlag.InCombat];
         var where = $"{mark.Name} ({_data.WorldName(mark.WorldId)}, {_data.ZoneName(mark.TerritoryId)}{(mark.Instance != 0 ? $" {mark.Instance}" : "")}, {mark.HpPercent:0}%)";
+        if (step != HuntStep.Fight)
+            _dismountSince = 0;
 
         switch (step)
         {
@@ -258,6 +288,10 @@ internal sealed class HuntService : IDisposable
                 Status = lifestreamBusy ? $"Lifestream is travelling. Target: {where}." : $"Waiting to act. Target: {where}.";
                 if (_action == ActionKind.WorldChange && now - _actionStarted > WorldChangeTimeoutMs)
                     FinishMark($"Gave up on {mark.Name}: the world change did not finish.", SkipFailedMs);
+                break;
+
+            case HuntStep.GiveUp:
+                FinishMark($"Skipped {mark.Name}: instance {mark.Instance} no longer exists.", SkipFailedMs);
                 break;
 
             case HuntStep.ChangeWorld:
@@ -286,6 +320,7 @@ internal sealed class HuntService : IDisposable
                     FinishMark($"Skipped {mark.Name}: Lifestream refused the visit to {_data.WorldName(mark.WorldId)}.", SkipFailedMs);
                     break;
                 }
+                _lifestreamOurs = true;
                 SetAction(ActionKind.WorldChange, now);
                 Status = $"Changing world to {_data.WorldName(mark.WorldId)}. Target: {where}.";
                 Log($"World visit to {_data.WorldName(mark.WorldId)} for {where}.");
@@ -303,7 +338,7 @@ internal sealed class HuntService : IDisposable
 
             case HuntStep.GoToAetheryte:
             {
-                var aetheryte = _data.AetheryteOf(mark.TerritoryId);
+                var aetheryte = _data.AetheryteNear(mark.TerritoryId, local.Position);
                 if (aetheryte == 0)
                 {
                     FinishMark($"Skipped {mark.Name}: {_data.ZoneName(mark.TerritoryId)} has no aetheryte to change instance at.", SkipFailedMs);
@@ -333,7 +368,10 @@ internal sealed class HuntService : IDisposable
                 CancelRoute();
                 try { _lifestream.ChangeInstance((int)mark.Instance); }
                 catch (Exception ex) { Log($"Lifestream instance change threw: {ex.Message}"); }
+                _lifestreamOurs = true;
+                var attempts = _attempts;
                 SetAction(ActionKind.InstanceChange, now);
+                _attempts = attempts;
                 Status = $"Changing to instance {mark.Instance}. Target: {where}.";
                 Log($"Instance change to {mark.Instance} for {where}.");
                 break;
@@ -341,7 +379,8 @@ internal sealed class HuntService : IDisposable
             case HuntStep.RouteToMark:
             {
                 var target = visible ? npc!.Position : mark.Position;
-                if (!visible && _action == ActionKind.MarkRoute && _route is { IsCompletedSuccessfully: true })
+                var moved = Vector3.Distance(target, _routeTarget) > 15f;
+                if (!visible && !moved && _action == ActionKind.MarkRoute && _route is { IsCompletedSuccessfully: true })
                 {
                     if (_arrivedAt == 0)
                         _arrivedAt = now;
@@ -353,9 +392,9 @@ internal sealed class HuntService : IDisposable
                     Status = $"Looking for {mark.Name} around the reported spot.";
                     break;
                 }
-                var moved = Vector3.Distance(target, _routeTarget) > 15f;
                 Route(ActionKind.MarkRoute, mark, target, now, $"Heading to {where}.",
-                    token => _mtr.PathToAreaAsync(mark.TerritoryId, target, 10f, false, token), restartIfMoved: moved);
+                    token => _mtr.PathToAreaAsync(mark.TerritoryId, target, 10f, false, token), restartIfMoved: moved,
+                    keepFighting: inCombat && _engaged);
                 break;
             }
 
@@ -365,28 +404,84 @@ internal sealed class HuntService : IDisposable
                 if (inCombat)
                     KeepFighting(npc);
                 var moved = Vector3.Distance(target, _routeTarget) > 3f;
-                var reach = TravelPlanner.EngageRangeForRole(role);
+                // MTR measures the radius from the mark's centre; reach is edge to edge.
+                var radius = reach + npc.HitboxRadius + local.HitboxRadius - 0.5f;
                 Route(ActionKind.Approach, mark, target, now, $"Closing in on {where}.",
-                    token => _mtr.PathToAreaAsync(mark.TerritoryId, target, reach, false, token,
+                    token => _mtr.PathToAreaAsync(mark.TerritoryId, target, radius, false, token,
                         new MovementOptions { UseMount = false, UseFlight = false }),
-                    restartIfMoved: moved);
+                    restartIfMoved: moved, keepFighting: inCombat || _engaged);
                 break;
             }
 
             case HuntStep.Fight:
-                if (_action is ActionKind.Approach or ActionKind.MarkRoute)
+                if (Mounted())
+                {
+                    LandAndDismount(mark, npc!, local, reach, now, where);
+                    break;
+                }
+                _dismountSince = 0;
+                if (_action is ActionKind.Approach or ActionKind.MarkRoute or ActionKind.LandRoute)
                 {
                     CancelRoute();
                     _action = ActionKind.None;
                 }
                 if (!_engaged)
                     Log($"Engaging {where}.");
-                _engaged = true;
                 KeepFighting(npc!);
                 Status = $"Fighting {where}.";
                 break;
         }
     }
+
+    /// <summary>
+    ///     In reach but still mounted (Gluttony does not fight from a mount): press Dismount, which also lands a
+    ///     flying mount. If that has not worked after a few seconds, ask Mapping The Realm for an unmounted,
+    ///     unflown route next to the mark, which lands and dismounts on its own.
+    /// </summary>
+    private void LandAndDismount(HuntMark mark, IBattleChara npc, IGameObject local, float reach, long now, string where)
+    {
+        Status = $"Landing to fight {where}.";
+        if (_dismountSince == 0)
+        {
+            _dismountSince = now;
+            if (_action is ActionKind.MarkRoute or ActionKind.Approach)
+            {
+                CancelRoute();
+                _action = ActionKind.None;
+            }
+        }
+        if (now - _dismountSince < DismountFallbackMs)
+        {
+            if (now >= _nextDismount)
+            {
+                _nextDismount = now + DismountRetryMs;
+                UseDismount();
+            }
+            return;
+        }
+        var target = npc.Position;
+        var radius = reach + npc.HitboxRadius + local.HitboxRadius - 0.5f;
+        Route(ActionKind.LandRoute, mark, target, now, $"Landing to fight {where}.",
+            token => _mtr.PathToAreaAsync(mark.TerritoryId, target, radius, false, token,
+                new MovementOptions { UseMount = false, UseFlight = false }));
+    }
+
+    private static unsafe void UseDismount()
+    {
+        try
+        {
+            var am = ActionManager.Instance();
+            if (am != null)
+                am->UseAction(ActionType.GeneralAction, DismountAction);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Warning($"[LazyHunt] Dismount failed: {ex.Message}");
+        }
+    }
+
+    private static bool Mounted() =>
+        Plugin.Condition[ConditionFlag.Mounted] || Plugin.Condition[ConditionFlag.InFlight];
 
     private void KeepFighting(IBattleChara npc)
     {
@@ -396,7 +491,8 @@ internal sealed class HuntService : IDisposable
         _gluttony.Fight(Plugin.PlayerState.ClassJob.RowId);
     }
 
-    private void Route(ActionKind kind, HuntMark mark, Vector3 target, long now, string status, Func<CancellationToken, Task> start, bool restartIfMoved = false)
+    private void Route(ActionKind kind, HuntMark mark, Vector3 target, long now, string status, Func<CancellationToken, Task> start,
+        bool restartIfMoved = false, bool keepFighting = false)
     {
         Status = status;
         if (_action == kind && _route != null)
@@ -430,15 +526,20 @@ internal sealed class HuntService : IDisposable
                 }
             }
             // A finished mark route or approach is simply re-planned toward the mark's latest position;
-            // the 8-minute mark timeout bounds it.
+            // the mark timeout bounds it.
         }
 
         if (now < _nextRouteAllowed)
             return;
 
         CancelRoute();
+        // Only one MTR route runs at a time: let a route LazyHunt just cancelled wind down before the next.
+        if (now - _cancelledAt < MtrStopGraceMs && MtrPathing())
+            return;
+
         _nextRouteAllowed = now + 1500;
-        _gluttony.Pause();
+        if (!keepFighting)
+            _gluttony.Pause();
         _cts = new CancellationTokenSource();
         try
         {
@@ -451,6 +552,12 @@ internal sealed class HuntService : IDisposable
         _routeTarget = target;
         _arrivedAt = 0;
         SetAction(kind, now);
+    }
+
+    private bool MtrPathing()
+    {
+        try { return _mtr.IsPathing; }
+        catch { return false; }
     }
 
     private void SetAction(ActionKind kind, long now)
@@ -472,10 +579,44 @@ internal sealed class HuntService : IDisposable
             }
             _cts.Dispose();
             _cts = null;
+            _cancelledAt = Environment.TickCount64;
         }
         if (_route is { IsCompleted: true })
             _ = _route.Exception; // observe
         _route = null;
+    }
+
+    private bool LifestreamBusy()
+    {
+        try { return _lifestream.Available && _lifestream.IsBusy(); }
+        catch { return false; }
+    }
+
+    /// <summary>Aborts a Lifestream world visit or instance change only when LazyHunt started it.</summary>
+    private void AbortOurLifestream()
+    {
+        if (!_lifestreamOurs)
+            return;
+        _lifestreamOurs = false;
+        try
+        {
+            if (_lifestream.Available && _lifestream.IsBusy())
+            {
+                _lifestream.Abort();
+                Log("Aborted the Lifestream travel LazyHunt started.");
+            }
+        }
+        catch
+        {
+            // Lifestream gone: nothing to abort.
+        }
+    }
+
+    private HashSet<string> Skips(long now)
+    {
+        foreach (var k in _skipUntil.Where(kv => kv.Value <= now).Select(kv => kv.Key).ToList())
+            _skipUntil.Remove(k);
+        return new HashSet<string>(_skipUntil.Keys, StringComparer.Ordinal);
     }
 
     private void BeginMark(HuntMark mark, long now)
@@ -485,6 +626,7 @@ internal sealed class HuntService : IDisposable
         _engaged = false;
         _arrivedAt = 0;
         _attempts = 0;
+        _dismountSince = 0;
         _action = ActionKind.None;
         Log($"Going after {mark.Name}: {_data.WorldName(mark.WorldId)}, {_data.ZoneName(mark.TerritoryId)}{(mark.Instance != 0 ? $" instance {mark.Instance}" : "")}, {mark.HpPercent:0}% HP.");
     }
@@ -495,9 +637,11 @@ internal sealed class HuntService : IDisposable
             _skipUntil[_current.Key] = Environment.TickCount64 + skipMs;
         CancelRoute();
         _action = ActionKind.None;
-        _gluttony.Pause();
+        if (!Plugin.Condition[ConditionFlag.InCombat])
+            _gluttony.Pause();
         _current = null;
         _engaged = false;
+        _dismountSince = 0;
         Status = message;
         Log(message);
     }
@@ -505,6 +649,8 @@ internal sealed class HuntService : IDisposable
     private static IBattleChara? FindMark(HuntMark mark, PlayerPlace place)
     {
         if (place.WorldId != mark.WorldId || place.TerritoryId != mark.TerritoryId)
+            return null;
+        if (mark.Instance != 0 && place.Instance != 0 && mark.Instance != place.Instance)
             return null;
         IBattleChara? best = null;
         var bestD = float.MaxValue;
@@ -522,21 +668,8 @@ internal sealed class HuntService : IDisposable
         return best;
     }
 
-    private uint CurrentInstance()
-    {
-        try
-        {
-            return _lifestream.Available ? (uint)Math.Max(0, _lifestream.CurrentInstance()) : 0;
-        }
-        catch
-        {
-            return 0;
-        }
-    }
-
-    private static bool PlayerReady(IGameObject local) =>
-        !local.IsDead
-        && !Plugin.Condition[ConditionFlag.BetweenAreas]
+    private static bool PlayerReady() =>
+        !Plugin.Condition[ConditionFlag.BetweenAreas]
         && !Plugin.Condition[ConditionFlag.BetweenAreas51]
         && !Plugin.Condition[ConditionFlag.OccupiedInCutSceneEvent]
         && !Plugin.Condition[ConditionFlag.OccupiedInEvent]
@@ -550,36 +683,36 @@ internal sealed class HuntService : IDisposable
         || Plugin.Condition[ConditionFlag.WatchingCutscene78]
         || Plugin.Condition[ConditionFlag.OccupiedInCutSceneEvent];
 
-    /// <summary>The first missing requirement in plain words, or null when everything answers.</summary>
-    private string? FindBlocker()
+    /// <summary>Checks the four plugins once a second (not every frame): sets <see cref="Blocker" /> and the requirements line.</summary>
+    private void RefreshRequirements()
     {
-        if (_sonar.Problem != null && !_sonar.Problem.StartsWith("Sonar has not been read", StringComparison.Ordinal))
-            return _sonar.Problem;
+        bool mtr;
+        string? mtrProblem = null;
         try
         {
             if (!_mtr.IsAvailable)
-                return "Mapping The Realm is not installed or not loaded.";
-            if (_mtr.ApiVersion < 6)
-                return "Mapping The Realm is too old (needs IPC version 6 or later).";
+                mtrProblem = "Mapping The Realm is not installed or not loaded.";
+            else if (_mtr.ApiVersion < 6)
+                mtrProblem = "Mapping The Realm is too old (needs IPC version 6 or later).";
         }
         catch (Exception ex)
         {
-            return $"Mapping The Realm did not answer ({ex.Message}).";
+            mtrProblem = $"Mapping The Realm did not answer ({ex.Message}).";
         }
-        if (!_lifestream.Available)
-            return "Lifestream is not installed or not loaded.";
-        if (!_gluttony.IsLoaded)
-            return "Gluttony Combo is not installed or not loaded.";
-        return null;
-    }
+        mtr = mtrProblem == null;
+        var lifestream = _lifestream.Available;
+        _gluttonyLoaded = _gluttony.IsLoaded;
+        var sonarOk = _sonar.Problem == null;
+        var sonarNotYetRead = _sonar.Problem != null && _sonar.Problem.StartsWith("Sonar has not been read", StringComparison.Ordinal);
 
-    public string RequirementsLine()
-    {
+        Blocker = !sonarOk && !sonarNotYetRead ? _sonar.Problem
+            : mtrProblem
+              ?? (!lifestream ? "Lifestream is not installed or not loaded."
+                  : !_gluttonyLoaded ? "Gluttony Combo is not installed or not loaded."
+                  : null);
+
         string Mark(bool ok) => ok ? "ready" : "missing";
-        bool mtr;
-        try { mtr = _mtr.IsAvailable && _mtr.ApiVersion >= 6; }
-        catch { mtr = false; }
-        return $"Sonar {Mark(_sonar.Problem == null)} · Mapping The Realm {Mark(mtr)} · Lifestream {Mark(_lifestream.Available)} · Gluttony {Mark(_gluttony.IsLoaded)}";
+        _requirements = $"Sonar {Mark(sonarOk)} · Mapping The Realm {Mark(mtr)} · Lifestream {Mark(lifestream)} · Gluttony {Mark(_gluttonyLoaded)}";
     }
 
     private static void Log(string message) => Plugin.Log.Information($"[LazyHunt] {message}");

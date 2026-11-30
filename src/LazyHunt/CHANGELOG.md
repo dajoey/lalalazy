@@ -3,7 +3,7 @@
 - Which A ranks count: "Follow Sonar's settings" (Sonar's own A-rank report settings decide) or "Choose here" (one checkbox per expansion, A Realm Reborn to Dawntrail, plus this world only or the whole data center).
 - Picks the closest live mark first (same zone and instance, then same zone, then same world, then other worlds on the data center). Marks in another zone below the HP limit (default 30%) are skipped.
 - Travel: Lifestream changes world (same data center only) and instance; Mapping The Realm flies or runs to the mark's last reported spot, then closes in on foot.
-- Fight: targets the mark and turns on Gluttony Combo Auto-Rotation with manual targeting; follows the mark if it moves out of reach. When the mark dies it moves on to the next one.
+- Fight: lands and dismounts next to the mark, targets it and turns on Gluttony Combo Auto-Rotation with manual targeting; follows the mark if it moves out of reach. When the mark dies it moves on to the next one. A mark not reached within 8 minutes is skipped; a mark already being fought is never given up on.
 - Off at load. Start and stop from the window (/lazyhunt), /lazyhunt on and /lazyhunt off, the server info bar entry (stop on one click; start takes two clicks) or the lalalazy hub.
-- Pauses in duties and cutscenes and releases Gluttony Combo. Stop also stops travel and hands Gluttony Combo back to its own settings.
+- Pauses in duties and cutscenes and releases Gluttony Combo. Stop also stops travel (including a world visit or instance change LazyHunt started) and hands Gluttony Combo back to its own settings. Logging out or the character dying stops the hunt.
 - Not in this version: dodging, B and S ranks, data-center travel.

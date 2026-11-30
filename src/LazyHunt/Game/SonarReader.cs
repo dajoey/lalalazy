@@ -76,6 +76,8 @@ internal sealed class SonarReader
     {
         _views = null;
         _reader = null;
+        _sonarHunts = null;
+        _allHunts = null;
         _boundVersion = null;
         _last = new List<HuntMark>();
         Problem = problem;

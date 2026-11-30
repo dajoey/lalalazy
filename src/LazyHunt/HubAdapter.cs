@@ -13,10 +13,13 @@ internal static class HubAdapter
         var svc = plugin.Service;
         ep.Toggle("running", "Hunt A ranks", () => svc.Running, v =>
             {
-                if (v)
-                    svc.Start();
-                else
+                if (!v)
+                {
                     svc.Stop();
+                    return SetOutcome.Success;
+                }
+                var why = svc.Start();
+                return why == null ? SetOutcome.Success : SetOutcome.Refuse(why);
             },
             group: "General", tip: "Travels to A ranks Sonar reports and fights them with Gluttony Combo. Stopping releases Gluttony and stops travel.",
             master: true);

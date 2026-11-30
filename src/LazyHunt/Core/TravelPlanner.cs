@@ -27,6 +27,9 @@ public enum HuntStep
 
     /// <summary>Mark loaded and in reach: target it and let Gluttony fight.</summary>
     Fight,
+
+    /// <summary>The mark cannot be reached from here (its instance no longer exists): skip it.</summary>
+    GiveUp,
 }
 
 /// <summary>What the planner needs to know about this tick. All plain values.</summary>
@@ -76,13 +79,17 @@ public static class TravelPlanner
         if (m.TerritoryId != p.TerritoryId)
             return HuntStep.RouteToZone;
         if (NeedsInstanceChange(t))
+        {
+            if (t.Mark.Instance > t.InstanceCount)
+                return HuntStep.GiveUp;
             return t.CanChangeInstance ? HuntStep.ChangeInstance : HuntStep.GoToAetheryte;
+        }
         if (t.MarkVisible)
             return t.Gap <= t.EngageRange ? HuntStep.Fight : HuntStep.Approach;
         return HuntStep.RouteToMark;
     }
 
-    /// <summary>True when the mark is in a numbered instance this zone still has and the player is in another one.</summary>
+    /// <summary>True when the mark is in a numbered instance, the zone is instanced, and the player is in another instance.</summary>
     public static bool NeedsInstanceChange(in TravelInputs t) =>
         t.Mark.Instance != 0 && t.InstanceCount > 0 && t.Player.Instance != t.Mark.Instance;
 

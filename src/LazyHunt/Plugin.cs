@@ -72,6 +72,7 @@ public sealed class Plugin : IDalamudPlugin
 
         _dtr = new HuntDtr(Service);
         Framework.Update += OnFrameworkUpdate;
+        ClientState.Logout += OnLogout;
 
         Commands.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
@@ -86,6 +87,8 @@ public sealed class Plugin : IDalamudPlugin
     public void SaveConfig() => Pi.SavePluginConfig(Config);
 
     private void OpenWindow() => _window.IsOpen = true;
+
+    private void OnLogout(int type, int code) => Service.Stop("Stopped: logged out.");
 
     private void OnFrameworkUpdate(IFramework framework)
     {
@@ -109,9 +112,14 @@ public sealed class Plugin : IDalamudPlugin
         {
             case "on":
             case "start":
-                Service.Start();
-                Chat.Print("[LazyHunt] Hunting A ranks.");
+            {
+                var why = Service.Start();
+                if (why == null)
+                    Chat.Print("[LazyHunt] Hunting A ranks.");
+                else
+                    Chat.PrintError($"[LazyHunt] Not started: {why}");
                 return;
+            }
             case "off":
             case "stop":
                 Service.Stop("Stopped by command.");
@@ -136,6 +144,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         _hub?.Dispose();   // first: a provider must never outlive its plugin
         Framework.Update -= OnFrameworkUpdate;
+        ClientState.Logout -= OnLogout;
         Service.Dispose();
         _dtr.Dispose();
         _changelog.Dispose();

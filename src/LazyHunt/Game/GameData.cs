@@ -11,7 +11,7 @@ internal sealed class GameData
     private readonly Dictionary<uint, string> _worldNames = new();
     private readonly Dictionary<uint, string> _zoneNames = new();
     private readonly Dictionary<uint, string> _mobNames = new();
-    private readonly Dictionary<uint, uint> _zoneAetheryte = new();
+    private readonly Dictionary<uint, List<(uint Id, System.Numerics.Vector3 Pos)>> _zoneAetherytes = new();
 
     public GameData(IDataManager data) => _data = data;
 
@@ -62,16 +62,38 @@ internal sealed class GameData
         return name;
     }
 
-    /// <summary>The zone's own aetheryte (not an aethernet shard), 0 when it has none.</summary>
-    public uint AetheryteOf(uint territoryId)
+    /// <summary>The zone's aetheryte (not an aethernet shard) nearest to <paramref name="from" />, 0 when it has none.</summary>
+    public uint AetheryteNear(uint territoryId, System.Numerics.Vector3 from)
     {
-        if (!_zoneAetheryte.TryGetValue(territoryId, out var id))
+        if (!_zoneAetherytes.TryGetValue(territoryId, out var list))
         {
-            id = _data.GetExcelSheet<Aetheryte>()
-                .FirstOrDefault(a => a.IsAetheryte && a.Territory.RowId == territoryId).RowId;
-            _zoneAetheryte[territoryId] = id;
+            list = new List<(uint, System.Numerics.Vector3)>();
+            foreach (var a in _data.GetExcelSheet<Aetheryte>())
+            {
+                if (!a.IsAetheryte || a.Territory.RowId != territoryId)
+                    continue;
+                var level = a.Level.Count > 0 ? a.Level[0].ValueNullable : null;
+                var pos = level is { } l ? new System.Numerics.Vector3(l.X, l.Y, l.Z) : new System.Numerics.Vector3(float.NaN);
+                list.Add((a.RowId, pos));
+            }
+            _zoneAetherytes[territoryId] = list;
         }
-        return id;
+        if (list.Count == 0)
+            return 0;
+        var best = list[0];
+        var bestD = float.MaxValue;
+        foreach (var e in list)
+        {
+            if (float.IsNaN(e.Pos.X))
+                continue;
+            var d = System.Numerics.Vector3.Distance(e.Pos, from);
+            if (d < bestD)
+            {
+                best = e;
+                bestD = d;
+            }
+        }
+        return best.Id;
     }
 
     /// <summary>ClassJob.Role: 1 tank, 2 melee, 3 ranged, 4 healer.</summary>
