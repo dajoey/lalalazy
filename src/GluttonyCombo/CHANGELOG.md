@@ -1,4 +1,13 @@
-﻿## v1.0.4.344 (2026-11-27) [testing]
+﻿## v1.0.4.345 (2026-11-30) [testing]
+### Changed
+- **Combo caches now refresh at the top of every cache-update pass, without the fixed one-second delay** (merged from upstream WrathCombo). After a job or zone change the filtered action list is rebuilt before the retargeting and opener work that follows it, instead of only on the job-change step a second later.
+- **Action replacement no longer falls back to the raw button while the game is still loading a player.** The per-button replacement hook dropped its player-available, screen-ready and logged-in bails, so buttons keep resolving their combos during loading screens; the filtered combo list is also built once as a materialized list instead of being re-evaluated on each enumeration.
+- **PvP checks now follow the game client's own PvP state flag instead of looking the current duty up in a content table.**
+- Custom action click handling resolves a button's adjusted action id once, ahead of the custom-action check, instead of computing it twice.
+### Notes
+- Testing channel only; the production channel is unchanged. Not verified in play yet.
+
+## v1.0.4.344 (2026-11-27) [testing]
 ### Changed
 - **The BossMod compatibility checks now read the interface BossMod publishes for other plugins instead of reaching into its internals** (merged from upstream WrathCombo 1.0.4.28). Every conflict check against the original BossMod - auto-targeting, autorotation, custom queueing, smart targeting and AI targeting - now calls that published interface, so the checks keep working when BossMod reorganizes its internals. The BossMod Reborn checks already worked that way and are unchanged.
 - **The plugin conflict list now also flags the original BossMod's smart targeting.** Only BossMod Reborn's smart targeting was flagged before; the original BossMod's setting is now checked the same way. The checks ask for a BossMod build that provides the new interface (version floor 7.5.7.16, up from 0.3.1.0) and read as no-conflict on builds older than that.
