@@ -311,13 +311,13 @@ internal sealed class HuntWindow : Window
     {
         ImGui.TableNextColumn();
         ImGui.AlignTextToFramePadding();
-        // One line per cell: the card's wrap position would otherwise wrap a long word onto a second row.
-        ImGui.PushTextWrapPos(-1f);
+        // One line per cell: a value longer than its column elides with an ellipsis instead of clipping
+        // against the column rule; the hover tooltip keeps the full text reachable.
+        var shown = HuntChrome.FitText(text, ImGui.GetContentRegionAvail().X);
         ImGui.PushStyleColor(ImGuiCol.Text, color);
-        ImGui.TextUnformatted(text);
+        ImGui.TextUnformatted(shown);
         ImGui.PopStyleColor();
-        ImGui.PopTextWrapPos();
-        if (ImGui.IsItemHovered() && ImGui.CalcTextSize(text).X > ImGui.GetColumnWidth())
+        if (ImGui.IsItemHovered() && shown != text)
             ImGui.SetTooltip(text);
     }
 
