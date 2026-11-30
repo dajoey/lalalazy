@@ -93,6 +93,7 @@ TEST BUILD (default for every change):
 2b. Run tests/LalaChangelog.Harness — every plugin PASS, newest CHANGELOG entry == csproj <Version>
 2c. python tools/check-preset-ids.py .  — MUST print 0 duplicate values (silent-breakage gate, see Rules)
 2d. python tools/check-changelog-privacy.py --changelog src/<Plugin>/CHANGELOG.md — MUST print OK (privacy gate; the packager runs it too and refuses to publish on failure)
+2e. python tools/check-window-design.py --plugin <Plugin> — MUST print OK (window design gate; the packager runs it too)
 3. tools/Package-Plugin.ps1 -PluginName <Plugin> -Channel testing   (it commits the release commit itself and pushes it — see step 6)
 4. ** VERIFY: git show HEAD -- pluginmaster.json — ONLY TestingAssemblyVersion + TestingDalamudApiLevel + DownloadLinkTesting moved; AssemblyVersion and the production links untouched, no regression **
 4b. ** VERIFY: DownloadLinkTesting == https://github.com/dajoey/lalalazy/releases/download/<Plugin>-v<version>/<Plugin>-testing.zip (a testing-exclusive plugin's Install/Update move with it). A raw.githubusercontent.com link means the packager printed "GitHub Release publish failed" and pushed the raw fallback: fix the cause, re-run with -Republish **
@@ -140,6 +141,17 @@ next to the repo's traffic.
   release and deletes it).
 - `tools/Migrate-ToReleases.ps1` moved the zips that were live on 2026-09-25 onto Releases; `-Check`
   is the post-merge guard in the checklist above.
+
+## Plugin window design (fixed; enforced by `tools/check-window-design.py`)
+
+Every plugin window is built on the suite shell. There is no other window style.
+
+- **Shell:** the window sets `ImGuiWindowFlags.NoTitleBar` and draws its own top bar: bordered brand chip with the plugin name, fixed-width neutral status pill, 36 px drawn close box with its tooltip. Below it: page header (tile, title, one-line description, count on the right, no divider), stat cards, content cards in main + rail columns (stacked when narrow), and a full-width footer with the state dot, a "State · action" line, a one-line reason and the primary button (one Stop style).
+- **Spacing:** gutter 24 / 16 / 12 px by window width, 68 px header band, 36 px controls, 16 px between cards; first-use height follows the screen and a saved size wins.
+- **Reference implementation:** `src/LazyFishSitter/ConfigWindow.cs` + `FishSitterChrome.cs` (`src/LazyHunt/HuntWindow.cs` + `HuntChrome.cs` are the same chrome). A new window starts as a copy of these. Never build a window on `LalaUiKit.Layout.Shell` or Dalamud's native title bar.
+- **Overlays and HUDs** draw no shell and set `ImGuiWindowFlags.NoDecoration`.
+- **Proof before release:** every window has `tests/<Plugin>.UiHarness` rendering the real source with `--game` (Dalamud font, 1.02 scale, Standard style); layout is judged on those renders. A rewrite of an existing window ends with a capability-parity check against the previous source.
+- **Gate:** `tools/Package-Plugin.ps1` runs `tools/check-window-design.py --plugin <Plugin>` and refuses a release whose window keeps a native title bar or uses `Layout.Shell`. The gate's allowlist (windows that keep a native title bar on purpose) is the owner's decision, never a way through.
 
 ## Build
 
@@ -209,7 +221,7 @@ https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/<slug>-icon.pn
 
 Every shipping plugin should have a `PLUGINS` entry in `docs/plugins.js` and a `docs/mods/<slug>.html`. The slug must equal the icon basename `<slug>-icon.png`.
 
-**Add a plugin** — touch all of: `src/<Plugin>/`, `plugins/<Plugin>/`, `pluginmaster.json` entry, `LalaImages/<slug>-icon.png` (per STYLE.md), `README.md` (table + build list), `docs/plugins.js` (`PLUGINS` entry), `docs/mods/<slug>.html`, the nav-loop neighbors, and `tools/sync-wiki.ps1` (name mapping).
+**Add a plugin** — touch all of: `src/<Plugin>/` (window on the suite shell, see "Plugin window design"), `tests/<Plugin>.UiHarness/`, `src/LazyHub/LazyHub/Core/Catalog.cs` + its 64 px icon, `plugins/<Plugin>/`, `pluginmaster.json` entry, `LalaImages/<slug>-icon.png` (per STYLE.md), `README.md` (table + build list), `docs/plugins.js` (`PLUGINS` entry), `docs/mods/<slug>.html`, the nav-loop neighbors, and `tools/sync-wiki.ps1` (name mapping).
 
 **Remove a plugin** — reverse all of the above. (Done for **LazySightseeing** on 2026-06-06: removed from `src/`, `plugins/`, `pluginmaster.json`, its `LalaImages` icon, the `README` build line, and `tools/sync-wiki.ps1`.)
 

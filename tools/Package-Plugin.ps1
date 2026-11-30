@@ -261,6 +261,17 @@ if ((Test-Path $issueGate) -and (Test-Path $changelogPath)) {
     }
 }
 
+# 0c. Window design gate: every plugin window uses the suite shell (CLAUDE.md "Plugin window design").
+#     A window with Dalamud's native title bar, or one built on the plain LalaUiKit Layout.Shell, is refused.
+$designGate = Join-Path $PSScriptRoot 'check-window-design.py'
+if (Test-Path $designGate) {
+    Write-Host "Running window design gate..."
+    & python $designGate --plugin $PluginName --repo-root "$RepoRoot"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Window design gate FAILED for $PluginName. Build the window on the suite shell (copy src/LazyFishSitter/ConfigWindow.cs and FishSitterChrome.cs). Nothing was built or published."
+    }
+}
+
 # 1. Clean old outputs
 Write-Host "Cleaning build folders..."
 $cleanPaths = @(
