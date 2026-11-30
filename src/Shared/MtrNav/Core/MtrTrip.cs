@@ -28,6 +28,12 @@ public sealed record MtrNpcRequest(uint Territory, uint NpcId, string Label = ""
     public override string Describe() => string.IsNullOrEmpty(Label) ? $"NPC {NpcId}" : Label;
 }
 
+/// <summary>Enter a territory, arriving anywhere inside it (MTR <c>PathToTerritory</c>). Cross-zone.</summary>
+public sealed record MtrTerritoryRequest(uint Territory, string Label = "") : MtrRequest
+{
+    public override string Describe() => string.IsNullOrEmpty(Label) ? $"T{Territory}" : Label;
+}
+
 /// <summary>The cheapest-to-reach of several EObjs across territories (MTR <c>PathToNearestEobj</c>).</summary>
 public sealed record MtrNearestEobjRequest(uint[] EobjIds, string Label) : MtrRequest
 {

@@ -117,6 +117,7 @@ internal static class Program {
         BossModReleaseTests();
         ApproachTests();
         SortOrderResetTests();
+        MappingTheRealmRoutingTests();
 
         Console.WriteLine($"{_pass} pass, {_fail} fail");
         if (_fail == 0) Console.WriteLine("OK");
@@ -575,6 +576,60 @@ internal static class Program {
         Check("Reset to Default restores exactly the shipped default (same entries, same order, same directions)",
             reset != null && reset.SequenceEqual(expected),
             reset == null ? "<unreadable>" : $"{source}: {Describe(reset)}");
+    }
+
+    private static void MappingTheRealmRoutingTests() {
+        Console.WriteLine("-- Mapping the Realm routing (0.0.3.15) --");
+        var fz = FateZoneLogic.ZoneClass.FateZone;
+        var nt = FateZoneLogic.ZoneClass.NoTeleportFateZone;
+        var fy = FateZoneLogic.ZoneClass.ForayZone;
+
+        // zone pool: a no-teleport zone is a swap target ONLY while MTR is available
+        Check("a teleport-aetheryte zone is a swap target with and without MTR",
+            FateZoneLogic.IsSwapTarget(fz, false) && FateZoneLogic.IsSwapTarget(fz, true));
+        Check("Dravanian Hinterlands class (no teleport) is pickable only with MTR",
+            !FateZoneLogic.IsSwapTarget(nt, false) && FateZoneLogic.IsSwapTarget(nt, true));
+        Check("foray / not-a-FATE zones are never swap targets, MTR or not",
+            !FateZoneLogic.IsSwapTarget(fy, true) && !FateZoneLogic.IsSwapTarget(FateZoneLogic.ZoneClass.NotAFateZone, true));
+        var classes = Fixture.ToDictionary(r => r.Id, Classify);
+        Check("real fixtures: 46 swap targets without MTR, 47 with MTR (adds exactly zone 399)",
+            classes.Count(kv => FateZoneLogic.IsSwapTarget(kv.Value, false)) == 46
+            && classes.Where(kv => FateZoneLogic.IsSwapTarget(kv.Value, true)).Select(kv => kv.Key).Except(
+                classes.Where(kv => FateZoneLogic.IsSwapTarget(kv.Value, false)).Select(kv => kv.Key)).SequenceEqual([399u]));
+        Check("currency pools: the no-teleport zone is in a pool only with MTR; default (no MTR) unchanged",
+            FateZoneLogic.ZoneCurrency(1, nt) == null
+            && FateZoneLogic.ZoneCurrency(1, nt, false) == null
+            && FateZoneLogic.ZoneCurrency(1, nt, true) == FateCurrency.CompanySeals
+            && FateZoneLogic.ZoneCurrency(3, fz) == FateCurrency.BicolorGemstones);
+
+        // cross-zone leg (zone swap / revive): MTR first, then today's teleport, else skip - never an impossible TeleportTo
+        Check("MTR available: the cross-zone leg goes through MTR (teleport zone or not)",
+            FateZoneLogic.ChooseCrossZoneRoute(true, true) == FateZoneLogic.CrossZoneRoute.Mtr
+            && FateZoneLogic.ChooseCrossZoneRoute(true, false) == FateZoneLogic.CrossZoneRoute.Mtr);
+        Check("MTR absent / off / failed: a teleport zone falls back to the aetheryte teleport",
+            FateZoneLogic.ChooseCrossZoneRoute(false, true) == FateZoneLogic.CrossZoneRoute.Teleport);
+        Check("MTR absent / failed and no teleport aetheryte: skip, do not call TeleportTo (it would stop the task)",
+            FateZoneLogic.ChooseCrossZoneRoute(false, false) == FateZoneLogic.CrossZoneRoute.Skip);
+
+        // far same-zone leg (allowTeleportIfFaster)
+        Check("far leg goes to MTR only when teleports are allowed, the leg is far, and MTR is available",
+            FateZoneLogic.RouteFarLegViaMtr(true, true, true)
+            && !FateZoneLogic.RouteFarLegViaMtr(false, true, true)   // Twist of Fate / waiting on a collect reward: no teleport, no MTR
+            && !FateZoneLogic.RouteFarLegViaMtr(true, false, true)   // short hop: vnavmesh, no planning pause
+            && !FateZoneLogic.RouteFarLegViaMtr(true, true, false)); // MTR off/absent: today's aetheryte rule
+
+        // source contracts that keep the rest of the plugin on vnavmesh
+        var grind = File.ReadAllText(FindSource("FateGrind.cs")).Replace("\r\n", "\n");
+        var stuck = Regex.Match(grind, @"public MoveStopReason CheckStuck\(.*?var isRunning = Svc\.Navmesh\.IsRunning\(\);", RegexOptions.Singleline);
+        Check("the move tracker stands down while MTR plans or travels (3-4 s planning is not stuck)",
+            stuck.Success && Regex.IsMatch(stuck.Value, @"Plugin\.Mtr is \{ IsBusy: true \}[\s\S]*return MoveStopReason\.None;"));
+        Check("the StuckTeleport escalation still uses the aetheryte teleport, untouched",
+            grind.Contains("await TeleportTo(Player.Territory.RowId, currentFate.Position, allowSameZoneTeleport: true);"));
+        Check("the zone swap and the revive trip go through TravelTo (MTR first, teleport fallback)",
+            grind.Contains("await TravelTo(destination, Vector3.Zero, wholeZone: true)")
+            && grind.Contains("await TravelTo(lastZone.RowId, lastPos)"));
+        Check("no FateGrind path calls the Mapping the Realm IPC directly (in-fate pathing stays on vnavmesh)",
+            !grind.Contains("MappingTheRealmIpc") && !grind.Contains("PathToAsync"));
     }
 
     private static string FindSource(string file) {

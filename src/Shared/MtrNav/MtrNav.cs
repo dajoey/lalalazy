@@ -58,11 +58,18 @@ public sealed class MtrNav : IDisposable
 
     public MtrPhase Phase => _trip.Phase;
 
+    /// <summary>Last failure / refusal text of the trip; empty when none.</summary>
+    public string Detail => _trip.Detail;
+
     /// <summary>One-line status (planning / travelling); empty when idle.</summary>
     public string StatusLine => _trip.StatusLine;
 
     public MtrBegin NavigateTo(uint territory, Vector3 position, Action<string>? onFailed = null, Action? onArrived = null) =>
         Begin(new MtrPositionRequest(territory, position), onFailed, onArrived);
+
+    /// <summary>Enter a whole territory (MTR <c>PathToTerritory</c>); arrives anywhere inside it.</summary>
+    public MtrBegin NavigateToTerritory(uint territory, string label = "", Action<string>? onFailed = null, Action? onArrived = null) =>
+        Begin(new MtrTerritoryRequest(territory, label), onFailed, onArrived);
 
     public MtrBegin NavigateToNpc(uint territory, uint npcId, string label, Action<string>? onFailed = null, Action? onArrived = null) =>
         Begin(new MtrNpcRequest(territory, npcId, label), onFailed, onArrived);
@@ -129,6 +136,7 @@ public sealed class MtrNav : IDisposable
 
         public Task Start(MtrRequest request, CancellationToken token) => request switch
         {
+            MtrTerritoryRequest t => _ipc.PathToTerritoryAsync(t.Territory, token),
             MtrPositionRequest p => _ipc.PathToAsync(p.Territory, p.Position, token),
             MtrNpcRequest n when n.Territory != 0 => _ipc.PathToInteractableAsync(n.Territory, n.NpcId, token, n.Range),
             MtrNpcRequest n => _ipc.PathToEnpcAsync(n.NpcId, token),

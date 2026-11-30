@@ -76,6 +76,91 @@ public abstract class TaskBase : AutoTask {
         ErrorIf(!Svc.Navmesh.IsReady, "Failed to build navmesh for the zone");
     }
 
+    // ---- Mapping the Realm (MTR) cross-zone / long-haul legs (0.0.3.15) -------------------------------------------------
+    // MTR is a soft dependency (src/Shared/MtrNav). Every MTR path below returns "unavailable / failed" instead of throwing,
+    // and the caller then runs today's aetheryte teleport + vnavmesh code unchanged. In-zone pathing never goes through here.
+
+    protected enum MtrLeg {
+        Unavailable, // MTR off / not loaded / busy with someone else's route / refused: nothing started, run the legacy path
+        Arrived,
+        Failed,      // the route started and died: run the legacy path
+        Stopped,     // the caller's stop condition fired; MTR was stopped, do NOT fall back
+    }
+
+    /// <summary>
+    ///     Runs one MTR trip to its end. The 3-4 s planning pause (MTR plans before it moves) shows as the task status and
+    ///     is NOT stuck time: the MoveTracker stands down while <c>Plugin.Mtr.IsBusy</c>. A cancelled task or any exit stops MTR.
+    /// </summary>
+    protected async Task<MtrLeg> MtrTravel(Func<Lalalazy.MtrNav.MtrNav, Action<string>, Lalalazy.MtrNav.MtrBegin> begin, Func<bool>? stopCondition = null) {
+        if (Plugin.Mtr is not { IsAvailable: true } mtr)
+            return MtrLeg.Unavailable;
+
+        using var scope = BeginScope("MtrTravel");
+        Svc.Navmesh.Stop();
+        await WaitWhile(() => Player.IsBusy, "WaitForNotBusyBeforeMtr");
+        if (Svc.Condition[ConditionFlag.InCombat]) {
+            Status = "Waiting for combat to end before travelling";
+            await WaitWhile(() => Svc.Condition[ConditionFlag.InCombat], "WaitForCombatEndMtr");
+        }
+
+        var started = begin(mtr, why => Warning($"Mapping the Realm route failed: {why}"));
+        if (!started.Started) {
+            Log($"Mapping the Realm not used: {started.Reason}");
+            return MtrLeg.Unavailable;
+        }
+
+        using var stop = new OnDispose(() => mtr.Stop());
+        while (mtr.IsBusy) {
+            Status = mtr.StatusLine;
+            if (stopCondition?.Invoke() == true) {
+                mtr.Stop();
+                return MtrLeg.Stopped;
+            }
+            await NextFrame();
+        }
+
+        if (mtr.Phase == Lalalazy.MtrNav.MtrPhase.Arrived)
+            return MtrLeg.Arrived;
+        Warning($"Mapping the Realm route ended as {mtr.Phase}: {mtr.Detail}");
+        return MtrLeg.Failed;
+    }
+
+    /// <summary>
+    ///     Cross-zone travel: Mapping the Realm when it is available (<paramref name="wholeZone"/> = arrive anywhere in the
+    ///     territory, else to the position), otherwise - or when MTR refuses or fails - the aetheryte teleport exactly as before.
+    ///     Returns false only when there is no way in at all (a zone without a teleport aetheryte while MTR is unavailable);
+    ///     the caller must then not pretend it moved.
+    /// </summary>
+    protected async Task<bool> TravelTo(uint territoryId, Vector3 destination, bool wholeZone = false) {
+        using var scope = BeginScope("TravelTo");
+        if (Svc.ClientState.TerritoryType == territoryId)
+            return true; // already in the right zone
+
+        var name = FateToolKit.GetZoneName(territoryId);
+        var route = FateZoneLogic.ChooseCrossZoneRoute(FateZones.MtrOn, FateZones.CanTeleportInto(territoryId));
+        if (route == FateZoneLogic.CrossZoneRoute.Mtr) {
+            var leg = await MtrTravel((mtr, fail) => wholeZone
+                ? mtr.NavigateToTerritory(territoryId, name, fail)
+                : mtr.NavigateTo(territoryId, destination, fail));
+            if (leg == MtrLeg.Arrived) {
+                await WaitUntil(() => Player.Available, "WaitForPlayerAfterMtr");
+                if (Svc.ClientState.TerritoryType == territoryId)
+                    return true;
+                Warning($"Mapping the Realm finished but the player is not in {name}");
+            }
+            Warning($"Mapping the Realm did not reach {name} ({leg}); using the aetheryte teleport instead");
+            route = FateZoneLogic.ChooseCrossZoneRoute(false, FateZones.CanTeleportInto(territoryId));
+        }
+
+        if (route == FateZoneLogic.CrossZoneRoute.Teleport) {
+            await TeleportTo(territoryId, destination);
+            return true;
+        }
+
+        Warning($"No route into {name}: it has no teleport aetheryte and Mapping the Realm is not available");
+        return false;
+    }
+
     protected async Task MoveToFlag(MovementConfig config, bool allowTeleportIfFaster = true, Func<bool>? stopCondition = null, Func<Task>? onStopReached = null) {
         using var scope = BeginScope("MoveToFlag");
         if (FlagMapMarker.Get() is not { } flag) {
@@ -98,7 +183,30 @@ public abstract class TaskBase : AutoTask {
         if (Player.WithinRange(dest, tolerance))
             return;
 
-        if (allowTeleportIfFaster && Coords.IsTeleportingFaster(dest)) {
+        var farLeg = allowTeleportIfFaster && Coords.IsTeleportingFaster(dest);
+        if (FateZoneLogic.RouteFarLegViaMtr(allowTeleportIfFaster, farLeg, FateZones.MtrOn)) {
+            // A long leg: MTR's shortest-route planner decides walk / fly / teleport instead of the fixed aetheryte rule.
+            var leg = await MtrTravel((mtr, fail) => mtr.NavigateTo(Svc.ClientState.TerritoryType, dest, fail), stopCondition);
+            if (leg == MtrLeg.Stopped) {
+                Svc.Navmesh.Stop();
+                if (onStopReached is not null)
+                    await onStopReached();
+                return;
+            }
+            if (leg == MtrLeg.Arrived) {
+                farLeg = false; // vnavmesh finishes the last stretch (usually nothing)
+                if (Player.WithinRange(dest, tolerance)) {
+                    if (config.Movement.HasFlag(MovementOptions.Dismount))
+                        await Dismount();
+                    return;
+                }
+            }
+            else {
+                Warning($"Mapping the Realm leg ended as {leg}; using the aetheryte teleport rule");
+                farLeg = Coords.IsTeleportingFaster(dest); // legacy path, unchanged
+            }
+        }
+        if (farLeg) {
             await TeleportTo(Svc.ClientState.TerritoryType, dest, allowSameZoneTeleport: true);
             await WaitWhile(() => Player.IsBusy, "WaitForAvailable");
         }

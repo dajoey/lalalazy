@@ -194,6 +194,16 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
 
         public MoveStopReason CheckStuck(Vector3 currentPosition) {
             var now = Environment.TickCount64;
+
+            // Mapping the Realm is planning or travelling (it plans 3-4 s before the first step): that is not "stuck".
+            if (Plugin.Mtr is { IsBusy: true }) {
+                LastProgressPosition = currentPosition;
+                LastProgressAt = now;
+                LastPathActivityAt = now;
+                WasRunning = false;
+                return MoveStopReason.None;
+            }
+
             var isRunning = Svc.Navmesh.IsRunning();
             var isPathfinding = Svc.Navmesh.PathfindInProgress();
 
@@ -259,7 +269,7 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
         await WaitWhile(() => Svc.Condition[ConditionFlag.Unconscious], "WaitForAlive");
 
         if (Player.Territory.RowId != lastZone.RowId) {
-            await TeleportTo(lastZone.RowId, lastPos);
+            await TravelTo(lastZone.RowId, lastPos); // Mapping the Realm when available, else the aetheryte teleport
         }
     }
 
@@ -519,7 +529,12 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
 
             var fromTerritoryId = Player.Territory.RowId;
             await Mount();
-            await TeleportTo(destination, Vector3.Zero);
+            // Mapping the Realm plans the whole route when available (and is the only way into a zone with no
+            // teleport aetheryte); otherwise the aetheryte teleport, exactly as before.
+            if (!await TravelTo(destination, Vector3.Zero, wholeZone: true)) {
+                LastEmptyZoneSwapTimeMs = Environment.TickCount64; // cooldown: a hop nothing can route is not retried every frame
+                return;
+            }
             LastEmptyZoneSwapTimeMs = Environment.TickCount64;
             await tweak.GetCurrentMode().OnSwapZone(fromTerritoryId, destination, CancelToken);
         }
@@ -772,14 +787,17 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
             ? agent->Tabs[currentTabIndex].Zones.ToArray()
             : agent->Tabs.ToArray().SelectMany(tab => tab.Zones.ToArray());
 
-        var match = zones.FirstOrDefault(zone => zone.TerritoryTypeId != 0 && zone.NeededFates - zone.FateProgress > 0 && Svc.Data.GetRef<Sheets.TerritoryType>(zone.TerritoryTypeId).Value.Mount && FateZones.HasPrimaryAetheryte(zone.TerritoryTypeId));
+        var mtrOn = FateZones.MtrOn;
+        var match = zones.FirstOrDefault(zone => zone.TerritoryTypeId != 0 && zone.NeededFates - zone.FateProgress > 0 && Svc.Data.GetRef<Sheets.TerritoryType>(zone.TerritoryTypeId).Value.Mount && FateZones.IsSwapTarget(zone.TerritoryTypeId, mtrOn));
         return match.TerritoryTypeId != 0 ? match.TerritoryTypeId : null;
     }
 
     private uint GetRandomSameExpacZone() {
         // aetheryte guard: never pick a zone the aetheryte network cannot teleport into (e.g. the
-        // Dravanian Hinterlands has aethernet shards only; TeleportTo would fail and stop the task)
-        var rows = TerritoryType.Where(x => x.IsInUse && x.TerritoryIntendedUse.Value.StructsEnum is TerritoryIntendedUse.Overworld && x.ExVersion.RowId == Player.Territory.Value.ExVersion.RowId && !x.IsPvpZone && x.Mount && FateZones.HasPrimaryAetheryte(x.RowId)).ToArray();
+        // Dravanian Hinterlands has aethernet shards only; TeleportTo would fail and stop the task) -
+        // unless Mapping the Realm is available, which routes in through a neighbouring zone
+        var mtrOn = FateZones.MtrOn;
+        var rows = TerritoryType.Where(x => x.IsInUse && x.TerritoryIntendedUse.Value.StructsEnum is TerritoryIntendedUse.Overworld && x.ExVersion.RowId == Player.Territory.Value.ExVersion.RowId && !x.IsPvpZone && x.Mount && FateZones.IsSwapTarget(x.RowId, mtrOn)).ToArray();
         if (rows.Length == 0) return Player.Territory.RowId;
         return rows[new Random().Next(rows.Length)].RowId;
     }

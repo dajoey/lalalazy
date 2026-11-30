@@ -977,7 +977,7 @@ public class FateToolKitWindow : MinimisableWindow
                 {
                     _tweak.Config.ExcludedSwapZones.Clear();
                     if (rawPool == null && _tweak.HasSelectedSwapZones)
-                        foreach (var zone in FateZones.All.Where(z => z.ZoneClass == FateZoneLogic.ZoneClass.FateZone))
+                        foreach (var zone in FateZones.All.Where(z => FateZoneLogic.IsSwapTarget(z.ZoneClass, FateZones.MtrOn)))
                             _tweak.Config.SelectedSwapZones.Add(zone.TerritoryId);
                     _tweak.Config.Save();
                 }));
@@ -987,7 +987,7 @@ public class FateToolKitWindow : MinimisableWindow
                         foreach (var zoneId in rawPool)
                             _tweak.Config.ExcludedSwapZones.Add(zoneId);
                     else
-                        foreach (var zone in FateZones.All.Where(z => z.ZoneClass == FateZoneLogic.ZoneClass.FateZone))
+                        foreach (var zone in FateZones.All.Where(z => FateZoneLogic.IsSwapTarget(z.ZoneClass, FateZones.MtrOn)))
                         {
                             _tweak.Config.SelectedSwapZones.Add(zone.TerritoryId);
                             _tweak.Config.ExcludedSwapZones.Add(zone.TerritoryId);
@@ -1023,7 +1023,9 @@ public class FateToolKitWindow : MinimisableWindow
                 if (noTeleport > 0)
                 {
                     FateChrome.Space(8);
-                    FateChrome.Paragraph($"{noTeleport} without a teleport aetheryte");
+                    FateChrome.Paragraph(FateZones.MtrOn
+                        ? $"{noTeleport} without a teleport aetheryte (Mapping the Realm routes into those that are overworld FATE zones)"
+                        : $"{noTeleport} without a teleport aetheryte");
                 }
                 FateChrome.Space(8);
                 DrawZoneToggles(zones);
@@ -1055,7 +1057,9 @@ public class FateToolKitWindow : MinimisableWindow
                 FateChrome.PushRight(left + cell);
                 var isChecked = IsZoneChecked(zone.TerritoryId);
                 var tooltip = zone.ZoneClass == FateZoneLogic.ZoneClass.NoTeleportFateZone
-                    ? "No aetheryte to teleport into this zone; it is never picked by automatic zone swaps."
+                    ? (FateZones.MtrOn
+                        ? "No aetheryte to teleport into this zone; Mapping the Realm routes into it through a neighbouring zone, so automatic zone swaps can pick it."
+                        : "No aetheryte to teleport into this zone; it is only picked by automatic zone swaps while Mapping the Realm is loaded and enabled.")
                     : null;
                 if (FateChrome.Toggle($"zone_{zone.TerritoryId}", zone.Name, ref isChecked, tooltip: tooltip, compact: true))
                     SetZonesChecked([zone], isChecked);
@@ -1092,7 +1096,7 @@ public class FateToolKitWindow : MinimisableWindow
     private (int Allowed, int Total) ZonePoolCounts()
     {
         var pool = _tweak.GetRawSwapZones() ?? FateZones.All
-            .Where(zone => zone.ZoneClass == FateZoneLogic.ZoneClass.FateZone)
+            .Where(zone => FateZoneLogic.IsSwapTarget(zone.ZoneClass, FateZones.MtrOn))
             .Select(zone => zone.TerritoryId)
             .ToHashSet();
         return (pool.Count(id => !_tweak.Config.ExcludedSwapZones.Contains(id)), pool.Count);
@@ -1116,7 +1120,7 @@ public class FateToolKitWindow : MinimisableWindow
         var selected = _tweak.Config.SelectedSwapZones;
         var excluded = _tweak.Config.ExcludedSwapZones;
         var rawPool = _tweak.GetRawSwapZones();
-        var ids = zones.Where(zone => zone.ZoneClass == FateZoneLogic.ZoneClass.FateZone).Select(zone => zone.TerritoryId).ToList();
+        var ids = zones.Where(zone => FateZoneLogic.IsSwapTarget(zone.ZoneClass, FateZones.MtrOn)).Select(zone => zone.TerritoryId).ToList();
 
         if (rawPool != null)
         {
@@ -1153,7 +1157,7 @@ public class FateToolKitWindow : MinimisableWindow
             var removed = ids.ToHashSet();
             selected.Clear();
             foreach (var zone in FateZones.All)
-                if (zone.ZoneClass == FateZoneLogic.ZoneClass.FateZone && !removed.Contains(zone.TerritoryId) && !excluded.Contains(zone.TerritoryId))
+                if (FateZoneLogic.IsSwapTarget(zone.ZoneClass, FateZones.MtrOn) && !removed.Contains(zone.TerritoryId) && !excluded.Contains(zone.TerritoryId))
                     selected.Add(zone.TerritoryId);
         }
         _tweak.Config.Save();
@@ -1188,6 +1192,11 @@ public class FateToolKitWindow : MinimisableWindow
                     () => _tweak.Config.ShowServerBarEntry,
                     value => _tweak.Config.ShowServerBarEntry = value,
                     "The FATE bot's On/Off switch in the game's server info bar. Starting from it requires a confirming second click; the game and Umbra can also hide the entry independently.");
+                FateChrome.Divider();
+                Setting("use_mtr", "Use Mapping the Realm for cross-zone travel",
+                    () => _tweak.Config.UseMappingTheRealm,
+                    value => _tweak.Config.UseMappingTheRealm = value,
+                    "Zone swaps, the trip back after a revive and long hauls to a FATE take the route Mapping the Realm plans (walk, fly, ferry or teleport) when that plugin is loaded. It can pause 3-4 seconds to plan. It also lets zone swaps pick zones with no teleport aetheryte, such as The Dravanian Hinterlands. Off, or when the plugin is missing or fails, the aetheryte teleport and vnavmesh run exactly as before. In-zone pathing always stays on vnavmesh.");
                 FateChrome.Divider();
                 FateChrome.Line("Display name format");
                 FateChrome.Space(8);

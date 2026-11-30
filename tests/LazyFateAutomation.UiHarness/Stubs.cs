@@ -137,6 +137,9 @@ namespace LazyFateAutomation
                orderby g.Key.Id
                select g;
 
+        /// <summary>The harness has no Mapping the Realm: no-teleport zones stay excluded, as in the plugin without MTR.</summary>
+        public static bool MtrOn => false;
+
         public static bool HasPrimaryAetheryte(uint territoryId)
             => All.Any(z => z.TerritoryId == territoryId && z.ZoneClass == FateZoneLogic.ZoneClass.FateZone);
 

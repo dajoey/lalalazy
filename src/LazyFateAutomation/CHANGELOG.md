@@ -1,4 +1,9 @@
-﻿## v0.0.3.14 (2026-11-15) [testing]
+﻿## v0.0.3.15 (2026-11-30) [testing]
+- Zone swaps, the trip back after a revive and long hauls to a far FATE now use the Mapping the Realm plugin when it is loaded. It plans the shortest route (walk, fly, ferry or teleport) instead of the fixed aetheryte teleport. It pauses 3-4 seconds to plan; the status line says so and that wait is never counted as being stuck.
+- Zones with no teleport aetheryte, such as The Dravanian Hinterlands, can now be picked by automatic zone swaps while Mapping the Realm is available. Without it they stay excluded, as before.
+- A new setting, "Use Mapping the Realm for cross-zone travel" (Display page, on by default), turns this off. When it is off, or the plugin is missing or fails, the aetheryte teleport and vnavmesh run exactly as before. FATE pathing, the stuck handling and the combat movement stay on vnavmesh.
+
+## v0.0.3.14 (2026-11-15) [testing]
 - The window was polished for the real in-game font and scale: text no longer clips or sits against card borders.
 - The header has a bordered brand chip, outlined FATEs and Settings tabs, a Minimise button, a status pill and a drawn Close button, each with a tooltip; the tabs stack in two rows when the window is narrow.
 - Page headers show a larger title with the description and counts, and the footer shows a status dot, a two-line status and a fixed-width Start, Stop or Stopping button.

@@ -16,6 +16,8 @@ public class Plugin : IDalamudPlugin {
     public static Configuration Config { get; private set; } = null!;
     public static FateToolKit FateToolKit { get; private set; } = null!;
     public static FateToolKitWindow Window { get; private set; } = null!;
+    /// <summary>Shared Mapping the Realm soft dependency (src/Shared/MtrNav); null only before the constructor runs.</summary>
+    public static Lalalazy.MtrNav.MtrNav? Mtr { get; private set; }
     private ChangelogGate _changelog = null!;
     private readonly LalaHubProvider? _hub;
     private readonly FateSnapshotService _fateSnapshot = new();
@@ -45,6 +47,9 @@ public class Plugin : IDalamudPlugin {
         Service.TextAdvance = new TextAdvanceIpc();
         Service.Gluttony = new GluttonyComboIPC();
         Service.Automation = new Automation();
+
+        Mtr = new Lalalazy.MtrNav.MtrNav(pluginInterface, Svc.Log, Svc.ClientState, Svc.Objects, () => Config.UseMappingTheRealm);
+        Svc.Framework.Update += OnFrameworkUpdateMtr;
 
         FateToolKit = new FateToolKit();
         FateToolKit.Enable();
@@ -98,6 +103,11 @@ public class Plugin : IDalamudPlugin {
         _hub = LalaHubProvider.TryCreate(pluginInterface, Svc.Log, "LazyFateAutomation", typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "", ep => HubAdapter.Declare(ep));
     }
 
+    private void OnFrameworkUpdateMtr(Dalamud.Plugin.Services.IFramework framework) {
+        try { Mtr?.Tick(); }
+        catch (Exception ex) { Svc.Log.Debug($"MTR tick failed: {ex.Message}"); }
+    }
+
     private void OnFrameworkUpdateSnapshot(Dalamud.Plugin.Services.IFramework framework) {
         try {
             _fateSnapshot.Tick();
@@ -116,11 +126,14 @@ public class Plugin : IDalamudPlugin {
         Svc.Commands.RemoveHandler("/lazyfate");
         Svc.Commands.RemoveHandler("/vfate");
         Svc.Framework.Update -= OnFrameworkUpdateDtr;
+        Svc.Framework.Update -= OnFrameworkUpdateMtr;
         _dtr.Dispose();    // remove the server bar entry this load owns
         
         _changelog?.Dispose();
         FateToolKit.Disable();
         Service.Automation.Stop();
+        Mtr?.Dispose();    // stops any route this plugin started
+        Mtr = null;
         Service.Gluttony?.Release();
 
         Svc.Framework.Update -= OnFrameworkUpdateSnapshot;

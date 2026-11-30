@@ -50,10 +50,44 @@ public static class FateZoneLogic {
     ///     Currency rewarded by FATEs in a zone; null when the zone class carries no standard currency
     ///     (NoTeleportFateZone cannot be swapped into; ForayZone fates reward no standard currency).
     /// </summary>
-    public static FateCurrency? ZoneCurrency(uint exVersion, ZoneClass zoneClass) {
-        if (zoneClass != ZoneClass.FateZone) return null;
+    public static FateCurrency? ZoneCurrency(uint exVersion, ZoneClass zoneClass, bool mtrAvailable = false) {
+        if (!IsSwapTarget(zoneClass, mtrAvailable)) return null;
         return exVersion >= 3 ? FateCurrency.BicolorGemstones : FateCurrency.CompanySeals;
     }
+
+    /// <summary>
+    ///     Whether automatic zone swaps may pick a zone of this class. A FateZone always can (aetheryte
+    ///     teleport). A NoTeleportFateZone (The Dravanian Hinterlands) can only be entered on a route
+    ///     Mapping the Realm plans through a neighbouring zone, so it is a swap target ONLY while MTR is
+    ///     loaded and enabled; without it it stays excluded exactly as before. Foray zones never are.
+    /// </summary>
+    public static bool IsSwapTarget(ZoneClass zoneClass, bool mtrAvailable)
+        => zoneClass == ZoneClass.FateZone || (zoneClass == ZoneClass.NoTeleportFateZone && mtrAvailable);
+
+    /// <summary>How a cross-zone leg (zone swap, return after a revive) travels.</summary>
+    public enum CrossZoneRoute {
+        Mtr,      // Mapping the Realm plans and drives the whole route
+        Teleport, // the legacy aetheryte teleport (MTR absent, off, or it just failed)
+        Skip,     // no way in: MTR is out and the zone has no teleport aetheryte; do not call TeleportTo (it would stop the task)
+    }
+
+    /// <summary>
+    ///     MTR first when it is available; otherwise (or after MTR failed: pass <c>false</c>) the aetheryte
+    ///     teleport, which is today's behaviour untouched; a zone with no teleport aetheryte and no MTR is skipped.
+    /// </summary>
+    public static CrossZoneRoute ChooseCrossZoneRoute(bool mtrAvailable, bool canTeleportInto)
+        => mtrAvailable ? CrossZoneRoute.Mtr
+            : canTeleportInto ? CrossZoneRoute.Teleport
+            : CrossZoneRoute.Skip;
+
+    /// <summary>
+    ///     A long same-zone leg (MoveTo's allowTeleportIfFaster) goes to MTR's shortest-route planner only when the
+    ///     caller allows teleports (no Twist of Fate, not waiting on a collect reward), the leg is long enough that
+    ///     the aetheryte rule would have teleported, and MTR is available. Anything shorter stays on vnavmesh so
+    ///     MTR's planning pause is never paid for a short hop.
+    /// </summary>
+    public static bool RouteFarLegViaMtr(bool allowTeleportIfFaster, bool teleportRuleSaysFar, bool mtrAvailable)
+        => allowTeleportIfFaster && teleportRuleSaysFar && mtrAvailable;
 }
 
 /// <summary>

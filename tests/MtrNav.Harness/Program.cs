@@ -151,6 +151,22 @@ var pos = new MtrPositionRequest(130, new Vector3(1, 2, 3));
     Check("label in status", t.StatusLine.Contains("Material Supplier"), t.StatusLine);
 }
 
+// 12. Territory request (zone swap): same decision logic, describes by label, falls back through onFailed once.
+{
+    var b = new FakeBackend();
+    var t = new MtrTrip(b);
+    int failed = 0;
+    var r = t.Begin(new MtrTerritoryRequest(399, "The Dravanian Hinterlands"), _ => failed++);
+    Check("territory: started, planning", r.Started && t.Phase == MtrPhase.Planning && b.Starts == 1);
+    Check("territory: describes by label", t.Request!.Describe() == "The Dravanian Hinterlands" && t.StatusLine.Contains("The Dravanian Hinterlands"), t.StatusLine);
+    Check("territory: unlabeled describes by id", new MtrTerritoryRequest(399).Describe() == "T399");
+    b.Fault(new InvalidOperationException("no route"));
+    t.Poll(false);
+    Check("territory: route fault -> Failed, onFailed once (caller teleports)", t.Phase == MtrPhase.Failed && failed == 1, $"{t.Phase} {failed}");
+}
+var absent = new MtrTrip(new FakeBackend { Loaded = false });
+Check("territory: MTR absent -> refused (legacy path)", !absent.Begin(new MtrTerritoryRequest(399)).Started);
+
 Console.WriteLine($"MtrNav.Harness: {pass} pass, {fail} fail");
 return fail == 0 ? 0 : 1;
 

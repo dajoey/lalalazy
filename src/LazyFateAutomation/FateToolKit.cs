@@ -152,7 +152,8 @@ public class FateToolKit : IFateGrindRunState {
     internal IReadOnlySet<uint>? GetEffectiveSwapZones() {
         var zones = GetRawSwapZones();
         if (zones == null) return null;
-        return zones.Where(z => !Config.ExcludedSwapZones.Contains(z)).ToHashSet();
+        // a zone nothing can route into (no teleport aetheryte, Mapping the Realm unavailable) is never a swap target
+        return zones.Where(z => !Config.ExcludedSwapZones.Contains(z) && !FateZones.IsUnroutable(z)).ToHashSet();
     }
 
     /// <summary>True when the current mode defines its own zones; territory selector is disabled to avoid confusion.</summary>
@@ -174,7 +175,7 @@ public class FateToolKit : IFateGrindRunState {
         var targets = GetCurrentMode().GetZoneItemTargets(this);
         if (targets != null) {
             var incomplete = targets.Where(t => GetItemCount(t.ItemId) < t.RequiredCount).Select(t => t.TerritoryId).Distinct().ToList();
-            incomplete = incomplete.Where(z => !Config.ExcludedSwapZones.Contains(z)).ToList();
+            incomplete = incomplete.Where(z => !Config.ExcludedSwapZones.Contains(z) && !FateZones.IsUnroutable(z)).ToList();
             if (incomplete.Count > 0) {
                 var next = incomplete.FirstOrDefault(z => z != currentTerritoryId);
                 if (next != 0) return next;

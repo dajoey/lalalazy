@@ -76,6 +76,11 @@ public class Configuration : IPluginConfiguration {
     // plugins' entries; it can also be hidden per-plugin in Umbra or /xlsettings.
     public bool ShowServerBarEntry = true;
 
+    // 0.0.3.15: cross-zone / long-haul travel through the Mapping the Realm plugin when it is loaded
+    // (zone swaps, the trip back after a revive, far FATEs); off or MTR missing/failing = the aetheryte
+    // teleport + vnavmesh path exactly as before. In-zone pathing never uses it. Default on.
+    public bool UseMappingTheRealm = true;
+
     /// <summary>Newest CHANGELOG version the in-game "What's new" popup has shown (shared LalaChangelog gate).</summary>
     public string? LastSeenChangelogVersion { get; set; }
 
