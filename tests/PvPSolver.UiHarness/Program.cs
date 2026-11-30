@@ -16,6 +16,7 @@ using RotationSolver.Basic.Configuration.RotationConfig;
 using RotationSolver.Basic.Data;
 using RotationSolver.Decisions;
 using RotationSolver.Helpers;
+using RotationSolver.UI;
 using RotationSolver.UI.Pvp;
 using RotationSolver.Updaters;
 
@@ -82,6 +83,12 @@ internal static class Program
         public bool RetryEveryFrame { get; init; }
         public bool BreakDisplayColour { get; init; }
         public bool ExpectError { get; init; }
+
+        /// <summary>Renders the easter-egg window instead of the settings window (at its own first-use size).</summary>
+        public bool EasterEgg { get; init; }
+
+        /// <summary>With <see cref="EasterEgg"/>: sets a finished game the player won before drawing.</summary>
+        public bool EggPlayerWon { get; init; }
 
         /// <summary>Whether built-in (hermetic) mode renders it too; game mode renders every scenario.</summary>
         public bool InBuiltIn { get; init; }
@@ -204,6 +211,12 @@ internal static class Program
         // ---- scale evidence ----
         new("scale150-job-mnk", "My Job", "Evidence only: the Monk options at global scale 1.5.")
         { Configure = Typical, PickedJob = "MNK", Scale = 1.5f, ScrollY = 3f },
+
+        // ---- easter-egg window (the suite-shell tic-tac-toe) ----
+        new("easter-egg-new-game", "EasterEgg", "The tic-tac-toe easter egg at its first-use size: header band with the pill and drawn close, the empty board on a card, footer with Reset.")
+        { EasterEgg = true, InBuiltIn = true },
+        new("easter-egg-player-won", "EasterEgg", "The tic-tac-toe easter egg with a game the player won: You win pill, the state line and Reset.")
+        { EasterEgg = true, EggPlayerWon = true },
     ];
 
     public static int Main(string[] args)
@@ -225,12 +238,12 @@ internal static class Program
             VerifyCatalogBindings();
             var scenarios = AllScenarios.Where(s => Options.IsGame || s.InBuiltIn).ToArray();
             var sizes = ReadWindowSizes();
-            Console.WriteLine($"Window first-use size {sizes.FirstUse.X}x{sizes.FirstUse.Y}, smallest allowed {sizes.Narrow.X}x{sizes.Narrow.Y} (read from PvpSettingsWindow).");
+            Console.WriteLine($"Window first-use size {sizes.FirstUse.X}x{sizes.FirstUse.Y}, smallest allowed {sizes.Narrow.X}x{sizes.Narrow.Y} (read from PvpSettingsWindow); easter egg {sizes.Egg.X}x{sizes.Egg.Y}.");
 
             var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var scenario in scenarios)
             {
-                var size = scenario.Size switch
+                var size = scenario.EasterEgg ? sizes.Egg : scenario.Size switch
                 {
                     SizeKind.Narrow => sizes.Narrow,
                     SizeKind.NarrowWidth => new Vector2(sizes.Narrow.X, sizes.FirstUse.Y),
@@ -306,12 +319,14 @@ internal static class Program
         Console.WriteLine($"Catalog bindings: {checkedCount} settings answer through the harness Configs with the catalog defaults.");
     }
 
-    private static (Vector2 FirstUse, Vector2 Narrow) ReadWindowSizes()
+    private static (Vector2 FirstUse, Vector2 Narrow, Vector2 Egg) ReadWindowSizes()
     {
         var window = new PvpSettingsWindow();
         var first = window.Size ?? throw new InvalidOperationException("The settings window declares no Size.");
         var narrow = window.SizeConstraints?.MinimumSize ?? throw new InvalidOperationException("The settings window declares no minimum size.");
-        return (first, narrow);
+        var egg = new EasterEggWindow();
+        var eggSize = egg.Size ?? throw new InvalidOperationException("The easter-egg window declares no Size.");
+        return (first, narrow, eggSize);
     }
 
     // ---- rendering -----------------------------------------------------------------------------------------------
@@ -344,6 +359,9 @@ internal static class Program
 
     private static RenderResult RenderScenario(Scenario scenario, string name, Vector2 size)
     {
+        if (scenario.EasterEgg)
+            return RenderEasterEgg(scenario, name, size);
+
         ResetState();
         Player.Available = scenario.Situation != Situation.NoCharacter;
         if (Player.Available)
@@ -436,6 +454,83 @@ internal static class Program
         {
             ImGui.DestroyContext(context);
         }
+    }
+
+    /// <summary>
+    ///     Renders the easter-egg window at its own first-use size. The board state of the finished-game
+    ///     scenario is written straight into the window's private fields, the way a real win would leave them.
+    /// </summary>
+    private static RenderResult RenderEasterEgg(Scenario scenario, string name, Vector2 size)
+    {
+        ResetState();
+        var window = new EasterEggWindow();
+        window.OnOpen();
+        if (scenario.EggPlayerWon)
+            SetEasterEggWon(window);
+
+        var context = ImGui.CreateContext();
+        try
+        {
+            var io = ImGui.GetIO();
+            io.DisplaySize = size;
+            io.DisplayFramebufferScale = Vector2.One;
+            io.DeltaTime = 1f / 60f;
+            io.MousePos = new Vector2(-10000, -10000);
+            var look = UiLook.Apply(Options);
+            for (var frame = 0; frame < 3; frame++)
+            {
+                ImGui.NewFrame();
+                ImGui.SetNextWindowPos(Vector2.Zero);
+                ImGui.SetNextWindowSize(size);
+                var open = true;
+                window.PreDraw();
+                ImGui.Begin(window.WindowName, ref open, window.Flags |
+                    ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoMove |
+                    ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoSavedSettings);
+                window.Draw();
+                ImGui.End();
+                window.PostDraw();
+                ImGui.Render();
+            }
+
+            var width = (int)size.X;
+            var height = (int)size.Y;
+            var pixels = new byte[width * height * 4];
+            Fill(pixels, 20, 20, 24);
+            var drawData = ImGui.GetDrawData();
+            if (!drawData.Valid || drawData.TotalVtxCount == 0)
+                throw new InvalidOperationException($"{name}: the real Draw method produced no draw data.");
+            var stats = CpuRasterizer.Render(drawData, pixels, width, height, look.Textures);
+            var path = Path.Combine(OutputDirectory, name + ".png");
+            PngWriter.Write(path, pixels, width, height);
+
+            var errors = PluginLog.Errors.Count;
+            if (errors != 0)
+                throw new InvalidOperationException($"{name}: expected no error in the plugin log, found {errors}: {string.Join(" | ", PluginLog.Errors.Select(e => e.Split('\n')[0]))}");
+            return new RenderResult(path, stats.Triangles);
+        }
+        finally
+        {
+            ImGui.DestroyContext(context);
+        }
+    }
+
+    // Forces a finished game the player won: X through the top row, O twice, the real status text.
+    private static void SetEasterEggWon(EasterEggWindow window)
+    {
+        var type = typeof(EasterEggWindow);
+        var board = (Array)(type.GetField("_board", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(window)!);
+        var cellType = board.GetType().GetElementType()!;
+        var x = Enum.ToObject(cellType, 1);
+        var o = Enum.ToObject(cellType, 2);
+        board.SetValue(x, 0);
+        board.SetValue(x, 1);
+        board.SetValue(x, 2);
+        board.SetValue(o, 3);
+        board.SetValue(o, 4);
+        type.GetField("_gameOver", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(window, true);
+        type.GetField("_playerTurn", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(window, false);
+        type.GetField("_status", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(window, "You win!");
     }
 
     private static void Fill(byte[] target, byte r, byte g, byte b)

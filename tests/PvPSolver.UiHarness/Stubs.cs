@@ -62,6 +62,8 @@ namespace ECommons.Logging
         public static List<string> Errors { get; } = [];
 
         public static void Error(string message) => Errors.Add(message);
+
+        public static void Warning(string message) { }
     }
 }
 
@@ -71,7 +73,14 @@ namespace ECommons.DalamudServices
     {
         public static HarnessPluginInterface PluginInterface { get; } = new();
 
+        public static HarnessClientState ClientState { get; } = new();
+
         public static HarnessToasts Toasts { get; } = new();
+    }
+
+    internal sealed class HarnessClientState
+    {
+        public bool IsLoggedIn { get; set; } = true;
     }
 
     internal sealed class HarnessToasts
@@ -161,6 +170,19 @@ namespace RotationSolver.Basic
 
 namespace RotationSolver.Basic.Configuration
 {
+    /// <summary>The record the easter-egg window writes its win star to; the harness never saves it.</summary>
+    internal static class OtherConfiguration
+    {
+        public sealed record HarnessRecord
+        {
+            public bool TicTacToeWinStar { get; set; }
+        }
+
+        public static HarnessRecord RotationSolverRecord { get; } = new();
+
+        public static void SaveRotationSolverRecord() { }
+    }
+
     internal sealed class ConditionBoolean
     {
         private readonly bool _default;

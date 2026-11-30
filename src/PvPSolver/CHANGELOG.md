@@ -1,3 +1,7 @@
+## v0.1.2.40 (2026-11-30) [testing]
+- The tic-tac-toe easter egg window now uses the plugin window style: a drawn top bar with the PvP Solver brand, a status pill that reads Your turn while a game is in progress and You win, RSR wins or Draw when it is over, a drawn close box, the board on a card with the status line under it, and a footer with the state line and a Reset button. The window no longer carries the native title bar, and the game itself is unchanged: same board, same computer opponent, same messages.
+- With this the release gate's allowlist of windows that keep the native title bar is empty; no window in the plugin set uses the old window style any more.
+
 ## v0.1.2.39 (2026-11-29) [testing]
 - Rotations that fail to load are now retried: every five seconds the failed list is re-attempted, and a rotation that now loads is re-inserted at its place in the group order, so a slow disk or a transient game-state miss no longer leaves the rotation missing until relog.
 - A rotation that throws while initializing after a territory change now logs a warning and keeps the update pass running instead of aborting it; failures during the initial rotation scan are reported once with a system warning.

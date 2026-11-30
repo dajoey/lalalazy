@@ -17,11 +17,9 @@ import sys
 from pathlib import Path
 
 # Windows that keep a native title bar on purpose. Each entry needs a reason; adding one is a design
-# decision for the owner, not a way to get a release through.
-ALLOWED = {
-    "src/PvPSolver/PvPSolver/UI/EasterEggWindow.cs":
-        "upstream RotationSolver tic-tac-toe easter egg; conversion to the suite shell is a filed task",
-}
+# decision for the owner, not a way to get a release through. Empty since PvPSolver 0.1.2.40: the
+# tic-tac-toe easter egg draws the suite shell too, so no lalalazy window keeps the old look.
+ALLOWED = {}
 
 SKIP_DIRS = {"bin", "obj", "ECommons", "KamiToolKit", "Shared"}
 

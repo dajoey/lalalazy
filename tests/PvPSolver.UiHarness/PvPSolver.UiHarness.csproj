@@ -52,6 +52,7 @@
     <!-- The other windows of the plugin: the real HUD base and the real first-start tutorial. -->
     <Compile Include="$(PvpSrc)\UI\CtrlWindow.cs" Link="Real\UI\CtrlWindow.cs" />
     <Compile Include="$(PvpSrc)\UI\FirstStartTutorialWindow.cs" Link="Real\UI\FirstStartTutorialWindow.cs" />
+    <Compile Include="$(PvpSrc)\UI\EasterEggWindow.cs" Link="Real\UI\EasterEggWindow.cs" />
     <Compile Include="$(LalaSourceRoot)\src\Shared\LalaUiKit\**\*.cs" Link="Real\LalaUiKit\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
