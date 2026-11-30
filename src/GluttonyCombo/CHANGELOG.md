@@ -1,4 +1,11 @@
-﻿## v1.0.4.345 (2026-11-30) [testing]
+﻿## v1.0.4.346 (2026-11-30) [testing]
+### Changed
+- **The debug log's running-combo line reads the filtered combo list directly instead of copying it into an array first** (merged from upstream WrathCombo). The logged count and combo names are unchanged.
+- **The loaded-plugin list in the debug file is now sorted by plugin name.**
+### Notes
+- Testing channel only; the production channel is unchanged. Not verified in play yet.
+
+## v1.0.4.345 (2026-11-30) [testing]
 ### Changed
 - **Combo caches now refresh at the top of every cache-update pass, without the fixed one-second delay** (merged from upstream WrathCombo). After a job or zone change the filtered action list is rebuilt before the retargeting and opener work that follows it, instead of only on the job-change step a second later.
 - **Action replacement no longer falls back to the raw button while the game is still loading a player.** The per-button replacement hook dropped its player-available, screen-ready and logged-in bails, so buttons keep resolving their combos during loading screens; the filtered combo list is also built once as a materialized list instead of being re-evaluated on each enumeration.
