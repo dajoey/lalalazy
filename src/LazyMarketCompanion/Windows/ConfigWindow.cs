@@ -42,6 +42,26 @@ public sealed class ConfigWindow : Window
   private string _lastSearch = string.Empty;
   private bool _searchHq;
 
+  // Auto-Market entries list: search box + quick filters (0.2.8.29). Window state only - never saved, and
+  // OnClose resets it, so the list opens unfiltered. The view caches the filtered rows (see
+  // AutoMarketEntriesFilter.View): names are resolved and rows sorted when a filter or the list changes,
+  // not every frame.
+  private string _entriesText = string.Empty;
+  private int _entriesState;
+  private int _entriesQuality;
+  private uint _entriesCategory;
+  private readonly AutoMarketEntriesFilter.View _entriesView = new();
+  private AutoMarketEntriesFilter.Criteria _entriesLogged = AutoMarketEntriesFilter.Criteria.Default;
+  private string[] _entriesCategoryNames = ["Any category"];
+  private int _entriesCategoryNamesAt = -1;
+  private static readonly string[] EntriesStateItems = ["Any state", "On only", "Off only"];
+  private static readonly string[] EntriesQualityItems = ["Any quality", "HQ only", "NQ only"];
+
+  // Narrow layout: wrapped line count of each entry's name card, so a card scrolled out of view costs a
+  // cached lookup, not a text wrap and a dozen widgets. Cleared when the wrap width changes.
+  private readonly Dictionary<string, int> _cardNameLines = [];
+  private float _cardNameWidth;
+
   /// <summary>
   /// 0.1.53.0: read-only feed for the quarantined-moves list below (wired in Plugin.cs to the
   /// live reconciliation ledger). A Func, not a reference, so the window never owns automation
@@ -100,6 +120,15 @@ public sealed class ConfigWindow : Window
   public override void PostDraw()
   {
     ImGui.PopStyleVar();
+  }
+
+  /// <summary>The entries list's search box and quick filters are a search box's state: gone when the window closes.</summary>
+  public override void OnClose()
+  {
+    _entriesText = string.Empty;
+    _entriesState = 0;
+    _entriesQuality = 0;
+    _entriesCategory = 0;
   }
 
   public override void Draw()
@@ -556,18 +585,37 @@ public sealed class ConfigWindow : Window
     ImGui.EndChild();
   }
 
-  private static void DrawEntriesTable(Configuration c)
+  private void DrawEntriesTable(Configuration c)
   {
-    MarketChrome.CardHeader("Auto-Market entries", "Per-item toggles and limits retain their existing save behavior.", $"{c.AutoMarketItems.Count} entries");
+    var asked = new AutoMarketEntriesFilter.Criteria(
+      _entriesText, (AutoMarketEntriesFilter.StateFilter)_entriesState, (AutoMarketEntriesFilter.QualityFilter)_entriesQuality, _entriesCategory);
+    if (_entriesView.Refresh(c.AutoMarketItems, asked, ItemNameResolver.GetItemName, ItemNameResolver.SearchCategoryId, ItemNameResolver.GetSearchCategoryName))
+      LogEntriesFilter();
+    var rows = _entriesView.Rows;
+    var effective = _entriesView.Effective;
+    if (effective.CategoryId != _entriesCategory)
+      _entriesCategory = effective.CategoryId; // the category left the list: the filter reads Any, never a hidden empty list
+
+    MarketChrome.CardHeader(
+      "Auto-Market entries",
+      "Per-item toggles and limits retain their existing save behavior.",
+      AutoMarketEntriesFilter.CountText(effective, rows.Count, _entriesView.Total));
+    DrawEntriesFilterBar();
+    if (rows.Count == 0)
+    {
+      MarketChrome.Secondary("No entries match the search and filters. Clear the search box, or set the quick filters back to Any.");
+      return;
+    }
+
     AutoMarketItem? remove = null;
     var avail = MarketChrome.Avail();
     if (avail < 960)
     {
-      DrawEntryCards(c, avail);
+      DrawEntryCards(c, avail, rows);
       return;
     }
     var flags = ImGuiTableFlags.None;
-    var frozenHeight = MarketChrome.FrozenTableHeight(c.AutoMarketItems.Count);
+    var frozenHeight = MarketChrome.FrozenTableHeight(rows.Count);
     if (frozenHeight > 0)
       flags |= ImGuiTableFlags.ScrollY;
     if (MarketChrome.BeginTable("##autoMarketTable", 10, flags, new Vector2(avail, frozenHeight)))
@@ -586,74 +634,85 @@ public sealed class ConfigWindow : Window
       ImGui.TableSetupColumn("Remove", ImGuiTableColumnFlags.WidthFixed, 72f);
       MarketChrome.TableHeader(("On", false), ("Item", false), ("Skip routing", false), ("Stack", false), ("Keep bags", false), ("Keep ret.", false), ("Max/ret.", false), ("Source", false), ("Fixed price", false), ("", false));
 
-      foreach (var entry in c.AutoMarketItems.OrderBy(e => ItemNameResolver.GetItemName(e.ItemId)).ThenBy(e => e.HQ).ToList())
+      // 1,300+ entries: only the rows in view are built (the rows are uniform height).
+      var clipper = ImGui.ImGuiListClipper();
+      clipper.Begin(rows.Count);
+      while (clipper.Step())
       {
-        ImGui.PushID(entry.Key);
-        ImGui.TableNextRow();
-
-        ImGui.TableNextColumn();
-        var on = entry.Enabled;
-        if (MarketChrome.Toggle("##on", ref on)) { entry.Enabled = on; c.Save(); }
-
-        ImGui.TableNextColumn();
-        ImGui.AlignTextToFramePadding();
-        MarketChrome.CellText(MarketChrome.ItemLabel(ItemNameResolver.GetItemName(entry.ItemId), entry.HQ), null, entry.HQ ? MarketChrome.HqMark : "");
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip($"Item ID: {entry.ItemId}  max stack {ItemNameResolver.MaxStack(entry.ItemId)}");
-
-        ImGui.TableNextColumn();
-        var skipRouting = entry.ExcludeFromCategoryRouting;
-        if (MarketChrome.Toggle("##skiprouting", ref skipRouting)) { entry.ExcludeFromCategoryRouting = skipRouting; c.Save(); }
-        Tip("Keeps this item out of category routing. It still sells normally, from wherever it sits, on every retainer - unaffected by any category-routing rule above.");
-
-        ImGui.TableNextColumn();
-        ImGui.SetNextItemWidth(-1);
-        var stack = entry.StackSize;
-        var listingCap = LazyMarketCompanion.AutoMarket.MarketListingCap.For((int)ItemNameResolver.MaxStack(entry.ItemId));
-        if (ImGui.InputInt("##stack", ref stack, 0, 0)) { entry.StackSize = Math.Clamp(stack, 0, listingCap); c.Save(); }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip($"Units per listing. 0 = the market's maximum ({listingCap}). The market accepts at most {listingCap} of this item per listing; larger values are clamped.");
-
-        ImGui.TableNextColumn();
-        ImGui.SetNextItemWidth(-1);
-        var keepB = entry.KeepInBags;
-        if (ImGui.InputInt("##keepb", ref keepB, 0, 0)) { entry.KeepInBags = Math.Max(keepB, 0); c.Save(); }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Never sell below this many from your bags.");
-
-        ImGui.TableNextColumn();
-        ImGui.SetNextItemWidth(-1);
-        var keepR = entry.KeepInRetainer;
-        if (ImGui.InputInt("##keepr", ref keepR, 0, 0)) { entry.KeepInRetainer = Math.Max(keepR, 0); c.Save(); }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Never sell below this many from the retainer's own inventory.");
-
-        ImGui.TableNextColumn();
-        ImGui.SetNextItemWidth(-1);
-        var max = entry.MaxListingsPerRetainer;
-        if (ImGui.InputInt("##max", ref max, 0, 0)) { entry.MaxListingsPerRetainer = Math.Max(max, 0); c.Save(); }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Max listings of this item on one retainer at once (existing ones count). 0 = no cap.");
-
-        ImGui.TableNextColumn();
-        var srcIdx = entry.SourceOverride.HasValue ? (int)entry.SourceOverride.Value + 1 : 0;
-        if (MarketChrome.Combo("##src", ref srcIdx, ["(global)", "Bags", "Retainer", "Both"], ImGui.GetContentRegionAvail().X))
+        for (var i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
         {
-          entry.SourceOverride = srcIdx == 0 ? null : (StockSource)(srcIdx - 1);
-          c.Save();
+          var entry = rows[i];
+          ImGui.PushID(entry.Key);
+          ImGui.TableNextRow();
+
+          ImGui.TableNextColumn();
+          var on = entry.Enabled;
+          if (MarketChrome.Toggle("##on", ref on)) { entry.Enabled = on; c.Save(); }
+
+          ImGui.TableNextColumn();
+          ImGui.AlignTextToFramePadding();
+          MarketChrome.CellText(MarketChrome.ItemLabel(ItemNameResolver.GetItemName(entry.ItemId), entry.HQ), null, entry.HQ ? MarketChrome.HqMark : "");
+          if (ImGui.IsItemHovered()) ImGui.SetTooltip($"Item ID: {entry.ItemId}  max stack {ItemNameResolver.MaxStack(entry.ItemId)}");
+
+          ImGui.TableNextColumn();
+          var skipRouting = entry.ExcludeFromCategoryRouting;
+          if (MarketChrome.Toggle("##skiprouting", ref skipRouting)) { entry.ExcludeFromCategoryRouting = skipRouting; c.Save(); }
+          Tip("Keeps this item out of category routing. It still sells normally, from wherever it sits, on every retainer - unaffected by any category-routing rule above.");
+
+          ImGui.TableNextColumn();
+          ImGui.SetNextItemWidth(-1);
+          var stack = entry.StackSize;
+          var listingCap = LazyMarketCompanion.AutoMarket.MarketListingCap.For((int)ItemNameResolver.MaxStack(entry.ItemId));
+          if (ImGui.InputInt("##stack", ref stack, 0, 0)) { entry.StackSize = Math.Clamp(stack, 0, listingCap); c.Save(); }
+          if (ImGui.IsItemHovered()) ImGui.SetTooltip($"Units per listing. 0 = the market's maximum ({listingCap}). The market accepts at most {listingCap} of this item per listing; larger values are clamped.");
+
+          ImGui.TableNextColumn();
+          ImGui.SetNextItemWidth(-1);
+          var keepB = entry.KeepInBags;
+          if (ImGui.InputInt("##keepb", ref keepB, 0, 0)) { entry.KeepInBags = Math.Max(keepB, 0); c.Save(); }
+          if (ImGui.IsItemHovered()) ImGui.SetTooltip("Never sell below this many from your bags.");
+
+          ImGui.TableNextColumn();
+          ImGui.SetNextItemWidth(-1);
+          var keepR = entry.KeepInRetainer;
+          if (ImGui.InputInt("##keepr", ref keepR, 0, 0)) { entry.KeepInRetainer = Math.Max(keepR, 0); c.Save(); }
+          if (ImGui.IsItemHovered()) ImGui.SetTooltip("Never sell below this many from the retainer's own inventory.");
+
+          ImGui.TableNextColumn();
+          ImGui.SetNextItemWidth(-1);
+          var max = entry.MaxListingsPerRetainer;
+          if (ImGui.InputInt("##max", ref max, 0, 0)) { entry.MaxListingsPerRetainer = Math.Max(max, 0); c.Save(); }
+          if (ImGui.IsItemHovered()) ImGui.SetTooltip("Max listings of this item on one retainer at once (existing ones count). 0 = no cap.");
+
+          ImGui.TableNextColumn();
+          var srcIdx = entry.SourceOverride.HasValue ? (int)entry.SourceOverride.Value + 1 : 0;
+          if (MarketChrome.Combo("##src", ref srcIdx, ["(global)", "Bags", "Retainer", "Both"], ImGui.GetContentRegionAvail().X))
+          {
+            entry.SourceOverride = srcIdx == 0 ? null : (StockSource)(srcIdx - 1);
+            c.Save();
+          }
+
+          ImGui.TableNextColumn();
+          ImGui.SetNextItemWidth(-1);
+          var fixedPrice = entry.FixedPrice;
+          if (ImGui.InputInt("##fixed", ref fixedPrice, 0, 0)) { entry.FixedPrice = Math.Max(fixedPrice, 0); c.Save(); }
+          if (ImGui.IsItemHovered()) ImGui.SetTooltip("List at exactly this unit price instead of matching. 0 = match the board.");
+
+          ImGui.TableNextColumn();
+          if (ImGui.Button("Remove"))
+            remove = entry;
+
+          ImGui.PopID();
         }
-
-        ImGui.TableNextColumn();
-        ImGui.SetNextItemWidth(-1);
-        var fixedPrice = entry.FixedPrice;
-        if (ImGui.InputInt("##fixed", ref fixedPrice, 0, 0)) { entry.FixedPrice = Math.Max(fixedPrice, 0); c.Save(); }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("List at exactly this unit price instead of matching. 0 = match the board.");
-
-        ImGui.TableNextColumn();
-        if (ImGui.Button("Remove"))
-          remove = entry;
-
-        ImGui.PopID();
       }
+      clipper.End();
+      clipper.Destroy();
 
       ImGui.EndTable();
     }
 
+    // A removal takes effect after the rows are drawn and the filtered list is rebuilt on the NEXT frame, so
+    // no row shifts under the cursor within one frame. Only that entry leaves the config.
     if (remove != null)
     {
       c.AutoMarketItems.Remove(remove);
@@ -661,8 +720,76 @@ public sealed class ConfigWindow : Window
     }
   }
 
+  /// <summary>
+  /// The search box and quick filters above the entries list: a text box with a clear button, then On/Off,
+  /// HQ/NQ and category combos. One row when wide, two when narrow. Window state only (never saved).
+  /// </summary>
+  private void DrawEntriesFilterBar()
+  {
+    const float gap = 8f;
+    var avail = MarketChrome.Avail();
+    var h = ImGui.GetFrameHeight();
+    var narrow = avail < 640f;
+    var comboW = narrow ? (avail - (2 * gap)) / 3f : MathF.Min(180f, MathF.Max(120f, avail * 0.15f));
+    var textW = narrow ? avail - h - gap : avail - h - gap - ((3 * comboW) + (3 * gap));
+
+    ImGui.SetNextItemWidth(MathF.Max(80f, textW));
+    ImGui.InputTextWithHint("##entriesFilter", "filter the list: type part of an item name", ref _entriesText, 64);
+    ImGui.SameLine(0, gap);
+    if (_entriesText.Length > 0)
+    {
+      if (ImGui.Button("X##entriesClear", new Vector2(h, h)))
+        _entriesText = string.Empty;
+      if (ImGui.IsItemHovered()) ImGui.SetTooltip("Clear the search box");
+    }
+    else
+    {
+      ImGui.Dummy(new Vector2(h, h));
+    }
+
+    if (!narrow)
+      ImGui.SameLine(0, gap);
+
+    // category choices: rebuilt only when the list was rebuilt (names come from the item-category sheet)
+    if (_entriesCategoryNamesAt != _entriesView.Recomputes)
+    {
+      _entriesCategoryNames = ["Any category", .. _entriesView.Categories.Select(ItemNameResolver.GetSearchCategoryName)];
+      _entriesCategoryNamesAt = _entriesView.Recomputes;
+    }
+
+    MarketChrome.Combo("##entriesState", ref _entriesState, EntriesStateItems, comboW);
+    Tip("Show only entries that are switched on (or off) in the On column.");
+    ImGui.SameLine(0, gap);
+    MarketChrome.Combo("##entriesQuality", ref _entriesQuality, EntriesQualityItems, comboW);
+    Tip("HQ and NQ are separate entries; show only one kind.");
+    ImGui.SameLine(0, gap);
+    var catIndex = 0;
+    for (var i = 0; i < _entriesView.Categories.Count; i++)
+      if (_entriesView.Categories[i] == _entriesCategory)
+        catIndex = i + 1;
+    if (MarketChrome.Combo("##entriesCategory", ref catIndex, _entriesCategoryNames, comboW))
+      _entriesCategory = catIndex == 0 || catIndex > _entriesView.Categories.Count ? 0u : _entriesView.Categories[catIndex - 1];
+    Tip("Show only one market-board category (the categories on the list).");
+    MarketChrome.RowsDone();
+    ImGui.Dummy(new Vector2(0, 6));
+  }
+
+  /// <summary>One log line per filter change, so a passive log read shows the filter ran and what it matched.</summary>
+  private void LogEntriesFilter()
+  {
+    var effective = _entriesView.Effective;
+    if (effective == _entriesLogged)
+      return; // rebuilt for a list change, not a filter change
+    _entriesLogged = effective;
+    Svc.Log.Information(AutoMarketEntriesFilter.LogLine(
+      effective,
+      effective.CategoryId == 0 ? string.Empty : ItemNameResolver.GetSearchCategoryName(effective.CategoryId),
+      _entriesView.Rows.Count,
+      _entriesView.Total));
+  }
+
   /// <summary>Narrow layout of the entries table: one card per entry, the same edits with the same clamps.</summary>
-  private static void DrawEntryCards(Configuration c, float avail)
+  private void DrawEntryCards(Configuration c, float avail, IReadOnlyList<AutoMarketItem> rows)
   {
     const float pad = 12f;
     AutoMarketItem? remove = null;
@@ -670,10 +797,30 @@ public sealed class ConfigWindow : Window
     var sub = MarketChrome.LineHeight(Theme.SecondaryScale);
     var inner = avail - (2 * pad);
     var half = (inner - 8) / 2f;
-    foreach (var entry in c.AutoMarketItems.OrderBy(e => ItemNameResolver.GetItemName(e.ItemId)).ThenBy(e => e.HQ).ToList())
+    var wrapWidth = inner - (44 + 10);
+    if (MathF.Abs(wrapWidth - _cardNameWidth) > 0.5f)
     {
+      _cardNameLines.Clear();
+      _cardNameWidth = wrapWidth;
+    }
+    for (var i = 0; i < rows.Count; i++)
+    {
+      var entry = rows[i];
+      var cardPos = ImGui.GetCursorScreenPos();
+      if (!_cardNameLines.TryGetValue(entry.Key, out var lineCount))
+      {
+        var cardName = $"{ItemNameResolver.GetItemName(entry.ItemId)}{(entry.HQ ? " (HQ)" : "")}";
+        lineCount = MarketChrome.WrapText(cardName, wrapWidth, 1f, 2, entry.HQ ? MarketChrome.HqMark : "").Count;
+        _cardNameLines[entry.Key] = lineCount;
+      }
+      var cardHeight = pad + MathF.Max(line, lineCount * MarketChrome.LineHeight()) + (4 * (8 + line)) + pad;
+      if (!ImGui.IsRectVisible(cardPos, cardPos + new Vector2(avail, cardHeight + 8)))
+      {
+        ImGui.Dummy(new Vector2(avail, cardHeight + 8)); // out of view: same height, nothing built
+        continue;
+      }
       ImGui.PushID(entry.Key);
-      var pos = ImGui.GetCursorScreenPos();
+      var pos = cardPos;
       var draw = ImGui.GetWindowDrawList();
       var name = $"{ItemNameResolver.GetItemName(entry.ItemId)}{(entry.HQ ? " (HQ)" : "")}";
       var left = pos.X + pad + 44 + 10;
@@ -689,8 +836,8 @@ public sealed class ConfigWindow : Window
       var on = entry.Enabled;
       if (MarketChrome.Toggle("##on", ref on)) { entry.Enabled = on; c.Save(); }
       var textTop = y + ((nameH - (nameLines.Count * MarketChrome.LineHeight())) / 2f);
-      for (var i = 0; i < nameLines.Count; i++)
-        MarketChrome.DrawText(draw, new Vector2(left, textTop + (i * MarketChrome.LineHeight())), nameLines[i], Theme.TextPrimary);
+      for (var li = 0; li < nameLines.Count; li++)
+        MarketChrome.DrawText(draw, new Vector2(left, textTop + (li * MarketChrome.LineHeight())), nameLines[li], Theme.TextPrimary);
       ImGui.SetCursorScreenPos(new Vector2(left, y));
       ImGui.Dummy(new Vector2(MathF.Max(1, pos.X + pad + inner - left), nameH));
       if (ImGui.IsItemHovered()) ImGui.SetTooltip($"{name}\nItem ID: {entry.ItemId}  max stack {ItemNameResolver.MaxStack(entry.ItemId)}");

@@ -43,6 +43,8 @@
   <!-- 0.2.8.12: the Auto-Market panel's Dalamud-free core - list model, dock math, knob coercion. -->
   <Compile Include="..\..\src\LazyMarketCompanion\AutoMarket\AutoMarketPanelModel.cs" />
   <Compile Include="..\..\src\LazyMarketCompanion\AutoMarket\PanelDock.cs" />
+  <!-- 0.2.8.29: the Auto-Market entries list's search and quick filters. -->
+  <Compile Include="..\..\src\LazyMarketCompanion\AutoMarket\AutoMarketEntriesFilter.cs" />
   <Compile Include="..\..\src\LazyMarketCompanion\AutoMarket\PanelKnobs.cs" />
   <Compile Include="..\..\src\LazyMarketCompanion\AutoMarket\OverlayPlacement.cs" />
   <Compile Include="..\..\src\LazyMarketCompanion\AutoMarket\MarkerStability.cs" />
@@ -71,6 +73,7 @@
     <Compile Include="PanelFilterCases.cs" />
     <Compile Include="PanelSettingsCases.cs" />
     <Compile Include="PanelStatusCases.cs" />
+    <Compile Include="EntriesFilterCases.cs" />
     <Compile Include="OverlayPlacementCases.cs" />
     <Compile Include="PinchKeyCases.cs" />
     <Compile Include="MannequinCases.cs" />

@@ -1,4 +1,15 @@
-﻿## v0.2.8.28 (2026-11-30) [testing]
+﻿## v0.2.8.29 (2026-11-30) [testing]
+### Added
+- Auto-Market page, "Auto-Market entries" list: a search box now sits at the top of the card ("filter the list: type part of an item name"). Typing narrows the list as it is typed to the entries whose item name contains the text, ignoring capital letters; an X button beside the box empties it. Next to it are three quick filters: On / Off (entries switched on or off), HQ / NQ, and a market-board category picked from the categories that are on the list. Every filter starts on "any", and while one is active the card's count reads "showing N of M" instead of the plain entry count. The wide table and the narrow card layout are both filtered, and every control on a shown row (the On toggle, stack, keep, max, source, fixed price, skip routing, Remove) edits that entry exactly as before. Removing an entry while filtered removes only that entry, and a toggle or removal takes effect from the next frame, so the rows never shift under the cursor mid-frame (AutoMarket/AutoMarketEntriesFilter.cs; Windows/ConfigWindow.cs, DrawEntriesTable and DrawEntriesFilterBar).
+- Each change to the search or the quick filters writes one line to the Dalamud log (`[LMC] entries filter -> text="..." on=.. hq=.. cat=.. showing=N of M`), so a log read shows what the filter matched.
+### Changed
+- The entries list now draws only the rows in view and keeps its sorted order between frames, instead of resolving the name of every entry and re-sorting the whole list on every frame. The narrow layout skips the cards scrolled out of view the same way. Both are lighter with over a thousand entries (Windows/ConfigWindow.cs, DrawEntriesTable and DrawEntryCards).
+- The search text and the quick filters are not saved: they reset when the window closes.
+### Notes
+- Untried build: tested offline, not yet in the game.
+- Testing channel only; the production channel is unchanged.
+
+## v0.2.8.28 (2026-11-30) [testing]
 ### Added
 - The docked Auto-Market panel's title line now carries the status filter as three pills with counts: "All", "Not on list" and "On list". One click narrows the panel to the marketable stacks the Auto-Market list is missing, to the ones already on it, or back to everything, with no trip to the main window. The pills set the same remembered setting as the Status dropdown in the main window's "Inventory panel" card, so a choice made in either place shows in both (Windows/AutoMarketPanelWindow.cs, DrawFrame; AutoMarket/AutoMarketPanelModel.cs, StatusPills and StatusFromPill).
 ### Changed

@@ -5930,6 +5930,9 @@ PullCases.Run((name, ok, detail) => Check(name, ok, detail));
 // 184-187. The panel title line's status-filter pills (0.2.8.28): see PanelStatusCases.cs.
 PanelStatusCases.Run((name, ok, detail) => Check(name, ok, detail));
 
+// 188-194. The Auto-Market entries list's search box and quick filters (0.2.8.29): see EntriesFilterCases.cs.
+EntriesFilterCases.Run((name, ok, detail) => Check(name, ok, detail));
+
 Console.WriteLine(failures == 0 ? "OK" : $"{failures} FAILED");
 return failures == 0 ? 0 : 1;
 
