@@ -228,7 +228,7 @@ internal sealed class HuntService : IDisposable
             {
                 if (!inCombat)
                     _gluttony.Pause();
-                Status = _sonar.Problem ?? "Waiting for Sonar to report an A rank that passes the filter.";
+                Status = _sonar.Problem ?? WhyNothing(Rows);
                 return;
             }
             BeginMark(next, now);
@@ -713,6 +713,17 @@ internal sealed class HuntService : IDisposable
 
         string Mark(bool ok) => ok ? "ready" : "missing";
         _requirements = $"Sonar {Mark(sonarOk)} · Mapping The Realm {Mark(mtr)} · Lifestream {Mark(lifestream)} · Gluttony {Mark(_gluttonyLoaded)}";
+    }
+
+    /// <summary>"No A rank to hunt: Sonar lists 12 (8 filtered out, 3 too low to reach, 1 dead)."</summary>
+    private static string WhyNothing(IReadOnlyList<MarkRow> rows)
+    {
+        if (rows.Count == 0)
+            return "Waiting for Sonar to report an A rank.";
+        var parts = rows.GroupBy(r => r.Verdict)
+            .OrderByDescending(g => g.Count())
+            .Select(g => $"{g.Count()} {MarkPicker.Describe(g.Key).ToLowerInvariant()}");
+        return $"No A rank to hunt right now: Sonar lists {rows.Count} ({string.Join(", ", parts)}).";
     }
 
     private static void Log(string message) => Plugin.Log.Information($"[LazyHunt] {message}");

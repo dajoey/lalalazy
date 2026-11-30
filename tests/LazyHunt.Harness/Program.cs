@@ -89,8 +89,10 @@ internal static class Program
             J(Mark("a", world: OtherDcWorld), ChooseAll) == MarkVerdict.OtherDataCenter);
         Check("10 a dead mark is never a candidate",
             J(Mark("a", alive: false), FollowSonar) == MarkVerdict.Dead);
-        Check("11 a mark Sonar has not heard about for over 5 minutes is stale",
-            J(Mark("a", seenAgo: 301), FollowSonar) == MarkVerdict.Stale);
+        Check("11 follow-Sonar: an untouched 100% mark Sonar still lists 40 minutes after its last update is a candidate (Sonar keeps A ranks listed for an hour)",
+            J(Mark("a", seenAgo: 40 * 60), FollowSonar) == MarkVerdict.Candidate);
+        Check("11b choose-here: a mark not heard about for over an hour (Sonar's own display time) is stale",
+            J(Mark("a", seenAgo: 3601), ChooseAll) == MarkVerdict.Stale && J(Mark("a", seenAgo: 40 * 60), ChooseAll) == MarkVerdict.Candidate);
 
         Check("12 another zone below the HP limit is too low to reach",
             J(Mark("a", zone: ZoneB, hp: 20), FollowSonar) == MarkVerdict.TooLow);

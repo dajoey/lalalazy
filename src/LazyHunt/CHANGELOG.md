@@ -1,4 +1,8 @@
-﻿## v0.1.0.0 (2026-11-30) [testing]
+﻿## v0.1.0.1 (2026-11-30) [testing]
+- Fixed the hunt never starting while Sonar listed live A ranks: marks Sonar had not had an update on for 5 minutes were treated as stale, but an untouched mark at 100% gets no updates and Sonar keeps it listed for an hour. "Follow Sonar's settings" now uses Sonar's own list as it is; "Choose here" treats a mark as stale after an hour, like Sonar.
+- When no A rank qualifies, the status line says how many Sonar lists and why each was skipped.
+
+## v0.1.0.0 (2026-11-30) [testing]
 - New plugin: hunts A-rank marks that Sonar reports. It reads Sonar's live hunt list (Sonar has no API, so LazyHunt reads Sonar's own tracker; if a Sonar update changes it, LazyHunt says so in one line and stays idle).
 - Which A ranks count: "Follow Sonar's settings" (Sonar's own A-rank report settings decide) or "Choose here" (one checkbox per expansion, A Realm Reborn to Dawntrail, plus this world only or the whole data center).
 - Picks the closest live mark first (same zone and instance, then same zone, then same world, then other worlds on the data center). Marks in another zone below the HP limit (default 30%) are skipped.

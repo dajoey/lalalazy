@@ -32,8 +32,13 @@ public sealed record PickerSettings
     /// <summary>A mark outside the current zone is skipped below this HP percent: it will be dead before arrival.</summary>
     public float MinHpToTravel { get; init; } = 30f;
 
-    /// <summary>A mark Sonar has not heard about for longer than this is treated as stale.</summary>
-    public double StaleAfterSeconds { get; init; } = 300;
+    /// <summary>
+    ///     Choose-here mode: a mark Sonar has not heard about for longer than this is treated as stale. Matches
+    ///     Sonar's own default display time for A and S ranks (DisplayHuntUpdateTimer, 3600 s): an untouched
+    ///     mark at 100% gets no updates, yet stays up. Follow-Sonar mode uses Sonar's own list, which already
+    ///     applies Sonar's display timers, so it has no staleness check of its own.
+    /// </summary>
+    public double StaleAfterSeconds { get; init; } = 3600;
 }
 
 public enum MarkVerdict
@@ -71,7 +76,7 @@ public static class MarkPicker
     {
         if (!m.Alive)
             return MarkVerdict.Dead;
-        if (m.LastSeenAgoSeconds > s.StaleAfterSeconds)
+        if (s.Mode == FilterMode.ChooseHere && m.LastSeenAgoSeconds > s.StaleAfterSeconds)
             return MarkVerdict.Stale;
         if (m.WorldId != p.WorldId && !sameDataCenter(m.WorldId))
             return MarkVerdict.OtherDataCenter;
