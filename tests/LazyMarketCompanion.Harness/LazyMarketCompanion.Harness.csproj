@@ -70,6 +70,7 @@
     <Compile Include="ConfigurationStubs.cs" />
     <Compile Include="PanelFilterCases.cs" />
     <Compile Include="PanelSettingsCases.cs" />
+    <Compile Include="PanelStatusCases.cs" />
     <Compile Include="OverlayPlacementCases.cs" />
     <Compile Include="PinchKeyCases.cs" />
     <Compile Include="MannequinCases.cs" />

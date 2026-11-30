@@ -16,11 +16,14 @@ namespace LazyMarketCompanion.Windows;
 /// The Auto-Market panel: a normal-titled window that docks beside the inventory window and lists
 /// every marketable stack in the player's bags, whether it is on the Auto-Market list, and quick
 /// add/remove + per-item knobs - the LIST answer to the same question the bag dots answer at each
-/// slot. Since 0.2.8.25 it shows nothing else: a title line with its close button, then the stacks.
-/// Where the panel sits, whether it stays open, the status/category filters that narrow it, the
-/// counts and the bulk add/remove actions are the main window's "Inventory panel" card
-/// (<c>ConfigWindow.DrawInventoryPanelCard</c>); the global Auto-Market settings were never a
-/// second surface and live only in the main window.
+/// slot. Since 0.2.8.25 it shows nothing else: a title line, then the stacks - and since 0.2.8.28
+/// the title line itself carries the status filter as three pills with counts (All / Not on list /
+/// On list), so a stack can be hidden or shown in one click from where it is added. The pills
+/// write the SAME saved setting (<c>AutoMarketPanelStatus</c>) the main window's "Inventory panel"
+/// card does - one source of truth, either window's change shows in both. The category filter, the
+/// Excluded status, the placement, stay-open, the counts and the bulk add/remove actions remain
+/// the main window's card (<c>ConfigWindow.DrawInventoryPanelCard</c>); the global Auto-Market
+/// settings were never a second surface and live only in the main window.
 ///
 /// BEHAVIOUR (the task's contract):
 /// - Docks beside the inventory window (right when there is room, else left, else floats at a
@@ -30,9 +33,11 @@ namespace LazyMarketCompanion.Windows;
 /// - Opens automatically with the inventory while dock-to-inventory is on; closes with it unless
 ///   pinned; <c>/lmc panel</c> toggles it any time.
 /// - Lists marketable stacks only (<see cref="AutoMarketPanelModel.PanelRows"/>), narrowed by the
-///   status and category filters saved in the configuration. Single-row edits are the same config
-///   writes the main window's table makes (GetOrAddAutoMarketItem / AutoMarketItems.Remove), so
-///   the two can never disagree.
+///   status (pills here, dropdown on the main window) and category filters saved in the
+///   configuration. Single-row edits are the same config writes the main window's table makes
+///   (GetOrAddAutoMarketItem / AutoMarketItems.Remove), so the two can never disagree; a row
+///   added under the "Not on list" filter leaves the list on the NEXT frame's recomputation
+///   (the frame the click lands in keeps its layout, so no second click can land shifted).
 ///
 /// The list covers the player's four bag containers only (InventoryService.ReadBags), which is
 /// what Auto-Market's "bags" stock source draws from; retainer stock has its own view (the
@@ -207,29 +212,46 @@ internal sealed unsafe class AutoMarketPanelWindow : Window, IDisposable
 
     var c = Plugin.Configuration;
 
-    // ---- the list, straight from the bags: marketable stacks only, narrowed by the filters saved
-    // from the main window's "Inventory panel" card ----
+    // ---- the list, straight from the bags: marketable stacks only, narrowed by the saved filters.
+    // Since 0.2.8.28 the status filter also has its one-click home here on the title line; the
+    // category filter stays on the main window's "Inventory panel" card. ----
     var all = AutoMarketBagView.ReadRows(_inventory, c);
+    var counts = AutoMarketPanelModel.Count(all);
     var visible = AutoMarketPanelModel.PanelRows(all, c.AutoMarketPanelStatus, c.AutoMarketPanelCategory);
-    var filtered = AutoMarketPanelModel.ResolveVisibleStatus(c.AutoMarketPanelStatus) != AutoMarketPanelModel.StatusFilter.All
-      || AutoMarketPanelModel.ResolveVisibleCategory(c.AutoMarketPanelCategory, AutoMarketPanelModel.PresentCategories(all)) != 0;
+    var status = AutoMarketPanelModel.ResolveVisibleStatus(c.AutoMarketPanelStatus);
+    var categoryNarrowed = AutoMarketPanelModel.ResolveVisibleCategory(c.AutoMarketPanelCategory, AutoMarketPanelModel.PresentCategories(all)) != 0;
 
     if (!_loggedOpen)
     {
       _loggedOpen = true;
-      var counts = AutoMarketPanelModel.Count(all);
       Svc.Log.Information(
         $"[LMC] Auto-Market panel opened: dock={_lastMode} pos=({windowPos.X:0.#},{windowPos.Y:0.#}) size=({windowSize.X:0.#},{windowSize.Y:0.#})" +
         $" viewport=({ImGui.GetMainViewport().Pos.X:0.#},{ImGui.GetMainViewport().Pos.Y:0.#})+({ImGui.GetMainViewport().Size.X:0.#},{ImGui.GetMainViewport().Size.Y:0.#})" +
         $" inventory={(_invOpen ? $"({_invRect.Pos.X:0.#},{_invRect.Pos.Y:0.#})+({_invRect.Size.X:0.#},{_invRect.Size.Y:0.#}) scale={_invScale:0.00}" : "not readable")}" +
-        $" rows: on-list={counts.OnList} not-listed={counts.NotListed} excluded={counts.Excluded} unmarketable={counts.NotMarketable} showing={visible.Count}");
+        $" filter={status} rows: on-list={counts.OnList} not-listed={counts.NotListed} excluded={counts.Excluded} unmarketable={counts.NotMarketable} showing={visible.Count}");
     }
 
-    MarketChrome.HeaderBand("Auto-Market", CurrentState(c), [], out _, out _, out var closeClicked);
+    // the title line: brand, the three status-filter pills with counts, state pill, close. The
+    // pills write the SAME saved setting (AutoMarketPanelStatus) the main window's Inventory
+    // panel card does, so a change in either window shows in both on the next frame.
+    var pills = AutoMarketPanelModel.StatusPills(counts, c.AutoMarketPanelStatus);
+    var nav = pills.Select(p => new MarketChrome.NavTab(p.Label, p.Selected)).ToArray();
+    MarketChrome.HeaderBand("Auto-Market", CurrentState(c), nav, out var pillClicked, out _, out var closeClicked);
     if (closeClicked)
       IsOpen = false;
+    if (pillClicked >= 0)
+    {
+      var picked = AutoMarketPanelModel.StatusFromPill(pillClicked, c.AutoMarketPanelStatus);
+      if (picked != c.AutoMarketPanelStatus)
+      {
+        c.AutoMarketPanelStatus = picked;
+        c.Save();
+        Svc.Log.Information(
+          $"[LMC] Auto-Market panel filter -> {picked} (on-list={counts.OnList} not-listed={counts.NotListed}); the list narrows on the next frame");
+      }
+    }
     if (MarketChrome.BeginBody(0f))
-      DrawTable(c, visible, filtered);
+      DrawTable(c, visible, status, categoryNarrowed, counts.OnList + counts.NotListed > 0);
     MarketChrome.EndBody();
   }
 
@@ -237,16 +259,14 @@ internal sealed unsafe class AutoMarketPanelWindow : Window, IDisposable
   // the list: one card per bag group (the Item column keeps the room it needs at any width)
   // =====================================================================================
 
-  private static void DrawTable(Configuration c, List<AutoMarketPanelModel.Row> visible, bool filtered)
+  private static void DrawTable(Configuration c, List<AutoMarketPanelModel.Row> visible, AutoMarketPanelModel.StatusFilter status, bool categoryNarrowed, bool anyMarketable)
   {
     MarketChrome.Card("bag_groups", () =>
     {
       MarketChrome.CardHeader("Marketable stacks", "Live quantities and the same per-item edits as the main window.", $"{visible.Count} groups");
       if (visible.Count == 0)
       {
-        MarketChrome.Notice(filtered
-          ? "Empty · no marketable stacks match the status or category filter. Change it in the main window's Inventory panel card."
-          : "Empty · nothing marketable is in the bags right now.", UiState.Empty);
+        MarketChrome.Notice(AutoMarketPanelModel.EmptyStateText(status, categoryNarrowed, anyMarketable), UiState.Empty);
         return;
       }
       foreach (var row in visible)

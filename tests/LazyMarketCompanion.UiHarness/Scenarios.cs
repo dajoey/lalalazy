@@ -75,6 +75,7 @@ internal static class Scenarios
       Panel("panel-busy-narrowest-360x420", 360, 420, new PanelSetup { Busy = true }),
       Panel("panel-busy-narrow-360x640", 360, 640, new PanelSetup { Busy = true }),
       Panel("panel-not-listed-filter-380x1200", 380, 1200, new PanelSetup { Status = AutoMarket.AutoMarketPanelModel.StatusFilter.NotOnList }),
+      Panel("panel-on-list-filter-narrow-360x640", 360, 640, new PanelSetup { Status = AutoMarket.AutoMarketPanelModel.StatusFilter.OnList }),
       // ---- owner tooltip (frameless overlay under the game's item tooltip) ----
       Tooltip("tooltip-owners-several-700x520", 700, 520, 5502, true, Fixtures.TypicalInventory),
       Tooltip("tooltip-owners-nothing-ar-missing-700x420", 700, 420, 4551, false, Fixtures.BlankInventory),

@@ -1,4 +1,13 @@
-﻿## v0.2.8.27 (2026-11-28) [testing]
+﻿## v0.2.8.28 (2026-11-30) [testing]
+### Added
+- The docked Auto-Market panel's title line now carries the status filter as three pills with counts: "All", "Not on list" and "On list". One click narrows the panel to the marketable stacks the Auto-Market list is missing, to the ones already on it, or back to everything, with no trip to the main window. The pills set the same remembered setting as the Status dropdown in the main window's "Inventory panel" card, so a choice made in either place shows in both (Windows/AutoMarketPanelWindow.cs, DrawFrame; AutoMarket/AutoMarketPanelModel.cs, StatusPills and StatusFromPill).
+### Changed
+- When a filter hides every stack, the panel now says which side of the list is empty ("everything marketable in your bags is already on the list", "nothing in your bags is on the Auto-Market list right now") instead of a generic no-match notice (AutoMarket/AutoMarketPanelModel.cs, EmptyStateText).
+### Notes
+- Untried build: tested offline, not yet in the game.
+- Testing channel only; the production channel is unchanged.
+
+## v0.2.8.27 (2026-11-28) [testing]
 ### Changed
 - A market pull the server accepted but whose market slot still read occupied right after the pull (the game's market data updating a moment late) now logs at debug level instead of warning. The pull itself succeeded and is treated as done; the next board pass corrects any stale slot state exactly as before, so only the log line changed (AutoMarket/AutoMarketService.cs, ApplyPullResult).
 ### Notes

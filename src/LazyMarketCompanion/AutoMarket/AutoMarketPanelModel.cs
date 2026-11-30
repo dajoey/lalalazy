@@ -111,6 +111,61 @@ public static class AutoMarketPanelModel
     return false;
   }
 
+  /// <summary>One pill of the panel title line's status filter (0.2.8.28): its label, and whether it is the active filter.</summary>
+  public sealed record StatusPill(string Label, bool Selected);
+
+  /// <summary>
+  /// The panel title line's three filter pills (0.2.8.28): All / Not on list / On list, each with
+  /// the number of rows picking it would show. Counted over every marketable grouped stack BEFORE
+  /// any filter - the same numbers the open log line carries. The saved value resolves exactly as
+  /// everywhere else (a value outside the enum shows as All); the fourth setting, Excluded, stays
+  /// reachable from the main window's Status dropdown and simply leaves every pill unselected until
+  /// one is picked here. Pure data: the window maps these onto its chrome's nav pills.
+  /// </summary>
+  public static List<StatusPill> StatusPills(Counts counts, StatusFilter saved)
+  {
+    var status = ResolveVisibleStatus(saved);
+    return
+    [
+      new StatusPill($"All ({counts.OnList + counts.NotListed})", status == StatusFilter.All),
+      new StatusPill($"Not on list ({counts.NotListed})", status == StatusFilter.NotOnList),
+      new StatusPill($"On list ({counts.OnList})", status == StatusFilter.OnList),
+    ];
+  }
+
+  /// <summary>
+  /// The saved status a pill click stands for, in <see cref="StatusPills"/> order (All, Not on
+  /// list, On list). An index outside the pills keeps the saved setting - a stray click index can
+  /// never set a filter the panel draws no pill for.
+  /// </summary>
+  public static StatusFilter StatusFromPill(int pillIndex, StatusFilter saved)
+    => pillIndex switch
+    {
+      0 => StatusFilter.All,
+      1 => StatusFilter.NotOnList,
+      2 => StatusFilter.OnList,
+      _ => ResolveVisibleStatus(saved),
+    };
+
+  /// <summary>
+  /// The panel's empty-state notice (0.2.8.28): while a status filter other than All hides
+  /// everything, the notice says WHICH side of the list is empty instead of a generic no-match
+  /// line. A narrowed category (or the Excluded setting, which the pills do not carry) keeps the
+  /// generic wording - the status-only text would claim more than the filters show - and bags
+  /// holding no marketable stack at all keep the plain "nothing marketable" line.
+  /// </summary>
+  public static string EmptyStateText(StatusFilter saved, bool categoryNarrowed, bool anyMarketable)
+  {
+    if (!anyMarketable)
+      return "Empty · nothing marketable is in the bags right now.";
+    var status = ResolveVisibleStatus(saved);
+    if (categoryNarrowed || status is StatusFilter.Excluded or StatusFilter.All)
+      return "Empty · no marketable stacks match the status or category filters. Change the status filter on the panel, or the category in the main window's Inventory panel card.";
+    return status == StatusFilter.NotOnList
+      ? "Empty · everything marketable in your bags is already on the list."
+      : "Empty · nothing in your bags is on the Auto-Market list right now.";
+  }
+
   /// <summary>
   /// Rows by status, counted over EVERY grouped stack BEFORE filtering - the numbers the open log
   /// line carries and the "unmarketable" filter label shows. <see cref="Excluded"/> counts rows
