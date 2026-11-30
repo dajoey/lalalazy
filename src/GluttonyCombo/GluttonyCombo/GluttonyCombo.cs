@@ -162,12 +162,12 @@ public sealed partial class GluttonyCombo : IDalamudPlugin
         ActionRequestIPCProvider.ResetAllRequests();
         UpcomingPositionalHintService.Reset();
         CustomComboFunctions.CleanupExpiredLineOfSightCache();
-        TM.DelayNext(1000);
         TM.Enqueue(() =>
         {
             if (!Player.Available)
                 return false;
 
+            Service.ActionReplacer.UpdateFilteredCombos();
             WrathOpener.SelectOpener();
             P.ActionRetargeting.ClearCachedRetargets();
             if (onJobChange)
@@ -176,7 +176,6 @@ public sealed partial class GluttonyCombo : IDalamudPlugin
             {
                 WrathOpener.CurrentOpener?.CacheReady = false;
                 WrathOpener.CurrentOpener?.ResetOpener(); //Clears opener values, just in case
-                Service.ActionReplacer.UpdateFilteredCombos();
                 Svc.Framework.RunOnTick(Provider.BuildCachesAction());
                 P.IPCSearch.UpdateActiveJobPresets();
                 P.IPC.Leasing.SuspendLeases(CancellationReason.JobChanged);

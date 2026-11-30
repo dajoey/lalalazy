@@ -604,7 +604,8 @@ public static class ActionWatching
 
             if (actionType is ActionType.Action)
             {
-                if (P.CustomActions.Manager.Actions.TryGetFirst(x => x.Id == actionManager->GetAdjustedActionId(actionId), out var customAct))
+                var replacedWith = actionManager->GetAdjustedActionId(actionId);
+                if (P.CustomActions.Manager.Actions.TryGetFirst(x => x.Id == replacedWith, out var customAct))
                 {
                     if (customAct.OnClick != null)
                     {
@@ -613,7 +614,6 @@ public static class ActionWatching
                     }
                 }
 
-                var replacedWith = actionManager->GetAdjustedActionId(actionId);
                 var queuedAct = actionManager->GetAdjustedActionId(actionManager->QueuedActionId);
 
                 // One IC| line per instant-cast press (Swiftcast, Triplecast, ...) naming who sent it

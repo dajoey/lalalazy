@@ -106,10 +106,6 @@ internal sealed class ActionReplacer : IDisposable
             if (FilteredCombos is null)
                 UpdateFilteredCombos();
 
-            // Bail if not wanting to replace actions in this manner
-            if (!Player.Available)
-                return OriginalHook(actionID);
-
             // Only refresh every so often. Fork (1.0.4.325): both returns pass the treasure-dungeon
             // mandragora hold - the cache also holds the auto-rotation's raw combo pick (InvokeCombo
             // writes it), and the game re-resolves the auto-rotation's ActionChanging press through
@@ -143,9 +139,6 @@ internal sealed class ActionReplacer : IDisposable
         try
         {
             if (ClassLocked() ||
-                Player.Object is null ||
-                !GenericHelpers.IsScreenReady() ||
-                !Svc.ClientState.IsLoggedIn ||
                 (DisabledJobsPVE.Any(x => x == Player.Job) && !Svc.ClientState.IsPvP) ||
                 (DisabledJobsPVP.Any(x => x == Player.Job) && Svc.ClientState.IsPvP))
                 return OriginalHook(actionID);
@@ -239,7 +232,7 @@ internal sealed class ActionReplacer : IDisposable
                 // Job Specific - Match against the upgraded job
                 _ => presetData.JobInfo.Job == upgradedJob
             };
-        });
+        }).ToList();
 
         var filteredCombos = FilteredCombos as CustomCombo[] ?? FilteredCombos.ToArray();
 
