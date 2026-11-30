@@ -98,6 +98,18 @@ public sealed class Configuration : IPluginConfiguration
     /// </summary>
     public bool WalkToBellWhenBlocked { get; set; } = true;
 
+    // ---- 0.1.7.16: Mapping the Realm cross-zone travel (new field; no config migration needed) ----
+
+    /// <summary>
+    /// Route the cross-zone legs (vendor stop, market-board trip, summoning-bell trip) through the Mapping the
+    /// Realm plugin when it is loaded: it plans the shortest walk / fly / ferry / teleport route and travels it,
+    /// instead of Lifestream's teleport to the nearest aetheryte (vendors) or fixed alias (<c>/li mb</c>,
+    /// <c>/li inn</c>). ON by default; a new field, so older configs take the default. Off, or MTR missing, too
+    /// old, busy with another plugin's route or failing mid-route, runs exactly the Lifestream hand-offs that
+    /// shipped before. Independent of the retired hidden <see cref="VnavWalkToVendor"/> field, which stays unread.
+    /// </summary>
+    public bool UseMappingTheRealm { get; set; } = true;
+
     // ---- v7 (currency-shop naming + routing, card t_b431de3a) ----
 
     /// <summary>

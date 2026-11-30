@@ -1,8 +1,13 @@
+using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.Text.SeStringHandling;
 using Dalamud.Game.Text.SeStringHandling.Payloads;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Ipc;
 using Dalamud.Plugin.Services;
+using FFXIVClientStructs.FFXIV.Client.Game.Control;
+using Lalalazy.MtrNav;
+using CSGameObject = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 
 namespace LazyCrafter.Adapters.Dispatch;
 
@@ -35,10 +40,24 @@ namespace LazyCrafter.Adapters.Dispatch;
 /// plugins already rely on), so <c>inn</c> is the same kind of "existing destination" the <c>mb</c> walk was -
 /// just one that does not open anything.
 /// </para>
+/// <para>
+/// 0.1.7.16: cross-zone legs go through Mapping the Realm (<see cref="MtrNav"/>) when it is loaded and the
+/// "Use MappingTheRealm for cross-zone travel" setting is on: vendor stops route to the vendor NPC, the market
+/// trip to the nearest market board (and opens it on arrival, like <c>/li mb</c> did), the bell trip to the
+/// nearest summoning bell. MTR absent, switched off, busy with another plugin's route, or failing mid-route
+/// falls back to exactly the Lifestream calls above. <see cref="IsBusy"/> also reports an MTR trip in flight, so
+/// every existing "navigation in flight" hold gate waits out MTR's planning pause and the walk itself.
+/// </para>
 /// </summary>
 public sealed class LifestreamDispatch
 {
     public const string InternalName = "Lifestream";
+
+    // EObj base ids from the game's EObjName sheet ("market board" / "summoning bell" rows next to each other in
+    // the city-plaza id blocks); 2000442 is also the board Lifestream's own Ul'dah alias interacts with. MTR keeps
+    // only the placements it has indexed, so an id with no reachable placement costs nothing.
+    private static readonly uint[] MarketBoardEobjIds = [2000402, 2000440, 2000442, 2010285];
+    private static readonly uint[] SummoningBellEobjIds = [2000401, 2000403, 2000439, 2000441, 2010284];
 
     private readonly IDalamudPluginInterface _pi;
     private readonly IGameGui _gameGui;
@@ -47,13 +66,24 @@ public sealed class LifestreamDispatch
     private readonly ICallGateSubscriber<uint, byte, bool> _teleport;
     private readonly ICallGateSubscriber<bool> _isBusy;
     private readonly ICallGateSubscriber<string, object> _executeCommand;
+    private readonly MtrNav? _mtr;
+    private readonly IObjectTable? _objects;
+    private readonly ITargetManager? _targets;
+    private readonly ICondition? _condition;
+    private DateTime _openBoardUntilUtc = DateTime.MinValue;
+    private DateTime _nextInteractUtc = DateTime.MinValue;
 
-    public LifestreamDispatch(IDalamudPluginInterface pi, IGameGui gameGui, IChatGui chat, IPluginLog log)
+    public LifestreamDispatch(IDalamudPluginInterface pi, IGameGui gameGui, IChatGui chat, IPluginLog log,
+        MtrNav? mtr = null, IObjectTable? objects = null, ITargetManager? targets = null, ICondition? condition = null)
     {
         _pi = pi;
         _gameGui = gameGui;
         _chat = chat;
         _log = log;
+        _mtr = mtr;
+        _objects = objects;
+        _targets = targets;
+        _condition = condition;
         _teleport = pi.GetIpcSubscriber<uint, byte, bool>($"{InternalName}.Teleport");
         _isBusy = pi.GetIpcSubscriber<bool>($"{InternalName}.IsBusy");
         _executeCommand = pi.GetIpcSubscriber<string, object>($"{InternalName}.ExecuteCommand");
@@ -61,10 +91,53 @@ public sealed class LifestreamDispatch
 
     public bool Installed => _pi.InstalledPlugins.Any(p => p.InternalName == InternalName && p.IsLoaded);
 
+    /// <summary>True while Lifestream is busy OR a Mapping the Realm trip is planning/travelling (every hold gate keys off this).</summary>
     public bool? IsBusy()
     {
+        if (_mtr?.IsBusy == true) return true;
         try { return _isBusy.InvokeFunc(); }
         catch { return null; }
+    }
+
+    /// <summary>Framework-update hook: advances the MTR trip and, after a market-board arrival, opens the board.</summary>
+    public void Tick()
+    {
+        _mtr?.Tick();
+        if (_openBoardUntilUtc == DateTime.MinValue) return;
+        if (DateTime.UtcNow > _openBoardUntilUtc || IsMarketBoardOpen()) { _openBoardUntilUtc = DateTime.MinValue; return; }
+        if (DateTime.UtcNow < _nextInteractUtc) return;
+        _nextInteractUtc = DateTime.UtcNow.AddMilliseconds(800);
+        try { InteractNearestBoard(); }
+        catch (Exception ex) { _log.Debug("opening the market board after the MTR trip failed: {Msg}", ex.Message); }
+    }
+
+    /// <summary>Stop an in-flight MTR trip (the Stop button / unload). Never runs the legacy fallback.</summary>
+    public void StopMtr()
+    {
+        _openBoardUntilUtc = DateTime.MinValue;
+        _mtr?.Stop();
+    }
+
+    /// <summary>The one-line MTR status for the UI / logs; empty when no trip is running.</summary>
+    public string MtrStatusLine => _mtr?.StatusLine ?? "";
+
+    private unsafe void InteractNearestBoard()
+    {
+        if (_objects is null || _targets is null) return;
+        var me = _objects.LocalPlayer;
+        if (me is null) return;
+        if (_condition is not null && (_condition[ConditionFlag.Casting] || _condition[ConditionFlag.OccupiedInQuestEvent] || _condition[ConditionFlag.BetweenAreas])) return;
+        Dalamud.Game.ClientState.Objects.Types.IGameObject? best = null;
+        var bestDist = 12f;
+        foreach (var o in _objects)
+        {
+            if (o.ObjectKind != ObjectKind.EventObj || !o.IsTargetable || Array.IndexOf(MarketBoardEobjIds, o.BaseId) < 0) continue;
+            var d = Vector3.Distance(o.Position, me.Position);
+            if (d < bestDist) { best = o; bestDist = d; }
+        }
+        if (best is null) return;
+        if (_targets.Target?.GameObjectId != best.GameObjectId) { _targets.Target = best; return; }
+        TargetSystem.Instance()->InteractWithObject((CSGameObject*)best.Address, false);
     }
 
     /// <summary>
@@ -89,6 +162,37 @@ public sealed class LifestreamDispatch
             _chat.Print(sb.Build());
 
             if (!teleport) return null;
+            // Cross-zone leg through Mapping the Realm when it is usable; any refusal falls through to the
+            // Lifestream teleport below, unchanged.
+            if (_mtr is { IsAvailable: true } && IsBusy() != true)
+            {
+                var r = _mtr.NavigateToNpc(where.TerritoryId, where.NpcId, $"{where.NpcName} ({where.TerritoryName})",
+                    onFailed: why =>
+                    {
+                        _chat.Print($"[LazyCrafter] MappingTheRealm could not finish the route to {where.NpcName} ({why}); falling back to the Lifestream teleport.");
+                        _ = LegacyVendorTeleport(where, list);
+                    });
+                if (r.Started)
+                {
+                    _chat.Print($"[LazyCrafter] MappingTheRealm: routing to {where.NpcName} ({where.TerritoryName}); planning can take a few seconds.");
+                    _log.Information("MTR route to vendor {Npc} ({NpcId}) in {Territory}: {List}", where.NpcName, where.NpcId, where.TerritoryId, list);
+                    return null;
+                }
+            }
+            return LegacyVendorTeleport(where, list);
+        }
+        catch (Exception ex)
+        {
+            _log.Error(ex, "vendor hand-off failed");
+            return Refuse($"{ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    /// <summary>Today's vendor travel, unchanged: Lifestream.Teleport to the aetheryte nearest the vendor. Also the MTR fallback.</summary>
+    private string? LegacyVendorTeleport(VendorLocator.Location where, string list)
+    {
+        try
+        {
             if (!Installed) return Refuse("Lifestream is not installed - the vendor is flagged on your map; teleport manually.");
             if (IsBusy() == true) return Refuse("Lifestream is busy (another teleport / world change in progress).");
             var ok = _teleport.InvokeFunc(where.AetheryteId, 0);
@@ -188,6 +292,27 @@ public sealed class LifestreamDispatch
     /// </summary>
     public string? GoToMarketBoard()
     {
+        if (_mtr is { IsAvailable: true } && IsBusy() != true)
+        {
+            var r = _mtr.NavigateToNearestEobj(MarketBoardEobjIds, "the nearest market board",
+                onFailed: why =>
+                {
+                    _chat.Print($"[LazyCrafter] MappingTheRealm could not finish the route to the market board ({why}); falling back to /li mb.");
+                    _ = LegacyMarketBoard();
+                },
+                onArrived: () => _openBoardUntilUtc = DateTime.UtcNow.AddSeconds(8));
+            if (r.Started)
+            {
+                _chat.Print("[LazyCrafter] MappingTheRealm: routing to the nearest market board; planning can take a few seconds.");
+                return null;
+            }
+        }
+        return LegacyMarketBoard();
+    }
+
+    /// <summary>Today's market trip, unchanged: Lifestream's <c>/li mb</c>. Also the MTR fallback.</summary>
+    private string? LegacyMarketBoard()
+    {
         if (!Installed) return Refuse("Lifestream is not installed - open a market board manually.");
         if (IsBusy() == true) return Refuse("Lifestream is busy.");
         try
@@ -219,6 +344,36 @@ public sealed class LifestreamDispatch
     /// </para>
     /// </summary>
     public string? GoToSummoningBell(bool closeBoardFirst)
+    {
+        if (_mtr is { IsAvailable: true } && IsBusy() != true)
+        {
+            try
+            {
+                if (closeBoardFirst && IsMarketBoardOpen())
+                {
+                    CloseMarketBoard();
+                    _chat.Print("[LazyCrafter] closed the market board first (the bell trip cannot start under a window).");
+                }
+            }
+            catch (Exception ex) { _log.Debug("closing the market board before the MTR bell trip failed: {Msg}", ex.Message); }
+            var r = _mtr.NavigateToNearestEobj(SummoningBellEobjIds, "the nearest summoning bell",
+                onFailed: why =>
+                {
+                    _chat.Print($"[LazyCrafter] MappingTheRealm could not finish the route to a summoning bell ({why}); falling back to /li inn.");
+                    var err = LegacyBell(closeBoardFirst: false);
+                    if (err is not null) _chat.PrintError("[LazyCrafter] " + err);
+                });
+            if (r.Started)
+            {
+                _chat.Print("[LazyCrafter] MappingTheRealm: routing to the nearest summoning bell; planning can take a few seconds.");
+                return null;
+            }
+        }
+        return LegacyBell(closeBoardFirst);
+    }
+
+    /// <summary>Today's bell trip, unchanged: Lifestream's <c>/li inn</c>. Also the MTR fallback.</summary>
+    private string? LegacyBell(bool closeBoardFirst)
     {
         if (!Installed) return "Lifestream is not installed - walk to a summoning bell yourself (they stand in every inn room and at any aetheryte plaza).";
         if (IsBusy() == true) return "Lifestream is busy - walk to a summoning bell yourself (they stand in every inn room).";

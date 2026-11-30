@@ -160,6 +160,8 @@ public sealed class SettingsTab
             "Uses Artisan's retainer withdrawal at a summoning bell. Off leaves retrieval as a manual shopping step.");
         Setting("Walk to a summoning bell when retrieval or listed materials need one", () => cfg.WalkToBellWhenBlocked, value => cfg.WalkToBellWhenBlocked = value,
             "Uses the existing Lifestream route, never mid-craft. Off refuses an unreachable fetch and leaves listing-blocked runs as a summary.", true);
+        Setting("Use MappingTheRealm for cross-zone travel", () => cfg.UseMappingTheRealm, value => cfg.UseMappingTheRealm = value,
+            "When MappingTheRealm is loaded, vendor stops, the market-board trip and the summoning-bell trip take its shortest route (walk, fly, ferry or teleport) instead of a Lifestream teleport. It can pause a few seconds to plan. Off, or MappingTheRealm missing or failing, uses the Lifestream route.", true);
         Setting("Walk to gil vendors during a cart run", () => cfg.WalkToVendorsOnCart, value => cfg.WalkToVendorsOnCart = value,
             "Stops at one vendor at a time so the player can buy and press Resume. It never buys directly and falls back to a map flag when travel is unavailable.", true);
         Setting("Prefer an affordable currency shop over the market board", () => cfg.PreferCurrencyShops, value => cfg.PreferCurrencyShops = value,

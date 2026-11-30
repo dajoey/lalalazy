@@ -49,6 +49,9 @@ public sealed unsafe class Plugin : IDalamudPlugin
     public string Version;
     public bool Problem = false;
     internal TaskManager TaskManager;
+
+    // Shared Mapping the Realm soft dependency (src/Shared/MtrNav): cross-zone TP travel, Location.Teleport falls back to the aetheryte teleport.
+    internal Lalalazy.MtrNav.MtrNav? Mtr;
     public List<TrackedCurrency> Currencies;
 
     public TrackedCurrency? GetCurrency(uint itemId) =>
@@ -66,6 +69,8 @@ public sealed unsafe class Plugin : IDalamudPlugin
         //config = PluginInterface.GetPluginConfig() as Config ?? new Config();
         ECommonsMain.Init(pluginInterface, this, Module.DalamudReflector);
         P = this;
+        Mtr = new Lalalazy.MtrNav.MtrNav(pluginInterface, Service.Log, Service.ClientState, Service.ObjectTable, () => config?.UseMappingTheRealm ?? false);
+        Service.Framework.Update += OnMtrTick;
         changelogPath = Path.Combine(PluginInterface.AssemblyLocation.Directory?.FullName!, "CHANGELOG.md");
 
         CommandManager.AddHandler("/cur", new CommandInfo(OnCommand)
@@ -163,8 +168,16 @@ public sealed unsafe class Plugin : IDalamudPlugin
         _hub = LalaHubProvider.TryCreate(pluginInterface, Service.Log, "LazyCurrencySpender", typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "", ep => HubAdapter.Declare(ep));
     }
 
+    private void OnMtrTick(IFramework _)
+    {
+        try { Mtr?.Tick(); }
+        catch (Exception ex) { Service.Log.Debug("MTR tick failed: {Msg}", ex.Message); }
+    }
+
     public void Dispose()
     {
+        Service.Framework.Update -= OnMtrTick;
+        Mtr?.Dispose();
         _hub?.Dispose();   // first: a provider must never outlive its plugin
         _changelog?.Dispose();
         PluginInterface.UiBuilder.Draw -= ws.Draw;

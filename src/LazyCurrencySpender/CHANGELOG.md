@@ -1,4 +1,13 @@
-﻿## v1.3.1.8 (2026-11-15) [testing]
+﻿## v1.3.1.9 (2026-11-30) [testing]
+### Added
+- **The TP button can travel with the Mapping the Realm plugin.** When Mapping the Realm is loaded, TP routes all the way to the shop NPC by the shortest walk, flight, ferry or teleport route it plans, instead of teleporting to the nearest aetheryte. Planning can pause for a few seconds; chat shows a routing line. A shop that can only be reached from inside its own zone keeps the aetheryte teleport.
+- A new setting, "Use MappingTheRealm for the TP button", on the settings page (on by default).
+### Changed
+- With Mapping the Realm absent, switched off, busy with another plugin's route or failing, TP is exactly the aetheryte teleport that shipped before. A route that fails after it started falls back to that teleport once and says so in chat.
+### Notes
+- Testing channel only; the production channel is unchanged.
+
+## v1.3.1.8 (2026-11-15) [testing]
 - The windows were polished for the real in-game font and scale: text no longer clips or sits against card borders.
 - The main, settings, spending-guide, debug and setup windows share one look: a header bar with brand, status and window buttons, a navigation band, a page title block and a status footer.
 - Currency balances and spending-guide tables use fixed, right-aligned number columns and framed Flag, TP and Spend it buttons; long names are shortened with the full name on hover.

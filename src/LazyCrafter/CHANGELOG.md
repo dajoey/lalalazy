@@ -1,4 +1,13 @@
-﻿## v0.1.7.15 (2026-11-21) [testing]
+﻿## v0.1.7.16 (2026-11-30) [testing]
+### Added
+- **Cross-zone travel can use the Mapping the Realm plugin.** When Mapping the Realm is loaded, a vendor stop routes to the vendor itself, the market-board trip routes to the nearest market board and opens it on arrival, and the summoning-bell trip routes to the nearest summoning bell, each by the shortest walk, flight, ferry or teleport route Mapping the Realm plans. Planning can pause for a few seconds; chat shows a planning line and then a travelling line, and the fetch and shopping holds wait for the trip like they wait for a Lifestream teleport.
+- A new setting, "Use MappingTheRealm for cross-zone travel", under Dispatch behavior (on by default).
+### Changed
+- With Mapping the Realm absent, switched off, busy with another plugin's route or failing mid-route, travel is exactly the Lifestream route that shipped before: the teleport to the aetheryte nearest the vendor, `/li mb` and `/li inn`. A failed Mapping the Realm route falls back once and says so in chat. Stop also cancels a running Mapping the Realm trip.
+### Notes
+- Testing channel only; the production channel is unchanged.
+
+## v0.1.7.15 (2026-11-21) [testing]
 ### Fixed
 - Crafts that were waiting on a material WahTools handed back no longer run into a wall of failed-craft lines in the same pass. They are pulled out of the wave's craft queue the moment the hand-back happens, their rows on the Run tab show them waiting for the next pass, and the re-plan remakes them on the material's new route.
 - Crafts no longer start while WahTools Hunter is still driving the character after a hunt. The hand-off to Artisan now waits for WahTools to go idle, the same gate the other WahTools hand-offs use, and logs one line when it does.

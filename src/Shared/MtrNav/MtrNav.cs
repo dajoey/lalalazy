@@ -1,0 +1,141 @@
+using System;
+using System.Numerics;
+using System.Threading;
+using System.Threading.Tasks;
+using Dalamud.Plugin;
+using Dalamud.Plugin.Services;
+using MappingTheRealm.Ipc;
+
+namespace Lalalazy.MtrNav;
+
+/// <summary>
+/// Shared soft-dependency wrapper over Mapping the Realm (MTR), the cross-zone route planner that sits above
+/// vnavmesh. Shared SOURCE (src/Shared/MtrNav), never a shared DLL: each plugin lives in its own
+/// AssemblyLoadContext. MTR absent, too old, switched off in the plugin's own settings, busy with another
+/// plugin's route, or failing mid-route: <see cref="NavigateTo"/> and friends say so and the caller runs its
+/// legacy Lifestream + vnavmesh path unchanged.
+/// <para>
+/// IPC surface (from MTR's own docs/IPC.md and docs/MappingTheRealmIpc.cs, API 6): ApiVersion, IsPathing, PathTo,
+/// PathToInteractableById, PathToEnpc, PathToNearestEobj, Stop. All route calls complete on arrival or fault; one
+/// route runs at a time. MTR plans every route before moving (3-4 s typical), shown by <see cref="StatusLine"/>.
+/// </para>
+/// Framework thread only: call <see cref="Tick"/> from IFramework.Update.
+/// </summary>
+public sealed class MtrNav : IDisposable
+{
+    private readonly MtrTrip _trip;
+    private readonly Func<bool> _enabled;
+    private readonly IPluginLog _log;
+    private readonly IClientState _clientState;
+    private readonly IObjectTable _objects;
+    private uint _startTerritory;
+    private Vector3 _startPos;
+
+    public MtrNav(IDalamudPluginInterface pi, IPluginLog log, IClientState clientState, IObjectTable objects, Func<bool> enabled)
+    {
+        _log = log;
+        _clientState = clientState;
+        _objects = objects;
+        _enabled = enabled;
+        _trip = new MtrTrip(new Backend(new MappingTheRealmIpc(pi)));
+    }
+
+    /// <summary>The plugin's own "use MappingTheRealm" setting is on AND MTR answers with a usable API.</summary>
+    public bool IsAvailable => _enabled() && _trip.IsAvailable(out _);
+
+    /// <summary>Why <see cref="IsAvailable"/> is false (setting off / MTR missing / too old); empty when available.</summary>
+    public string UnavailableReason
+    {
+        get
+        {
+            if (!_enabled()) return "MappingTheRealm is switched off in this plugin's settings";
+            return _trip.IsAvailable(out var why) ? "" : why;
+        }
+    }
+
+    /// <summary>A trip is planning or travelling. Stuck detectors and hold gates treat this as "navigation in flight".</summary>
+    public bool IsBusy => _trip.IsActive;
+
+    public MtrPhase Phase => _trip.Phase;
+
+    /// <summary>One-line status (planning / travelling); empty when idle.</summary>
+    public string StatusLine => _trip.StatusLine;
+
+    public MtrBegin NavigateTo(uint territory, Vector3 position, Action<string>? onFailed = null, Action? onArrived = null) =>
+        Begin(new MtrPositionRequest(territory, position), onFailed, onArrived);
+
+    public MtrBegin NavigateToNpc(uint territory, uint npcId, string label, Action<string>? onFailed = null, Action? onArrived = null) =>
+        Begin(new MtrNpcRequest(territory, npcId, label), onFailed, onArrived);
+
+    public MtrBegin NavigateToNearestEobj(uint[] eobjIds, string label, Action<string>? onFailed = null, Action? onArrived = null) =>
+        Begin(new MtrNearestEobjRequest(eobjIds, label), onFailed, onArrived);
+
+    public void Stop() => _trip.Stop();
+
+    private MtrBegin Begin(MtrRequest request, Action<string>? onFailed, Action? onArrived)
+    {
+        if (!_enabled()) return MtrBegin.Refused("MappingTheRealm is switched off in this plugin's settings");
+        var r = _trip.Begin(request, onFailed, onArrived);
+        if (r.Started)
+        {
+            (_startTerritory, _startPos) = PlayerNow();
+            _log.Information("[MtrNav] route started: {Dest}", request.Describe());
+        }
+        else _log.Information("[MtrNav] not used ({Why}); legacy path", r.Reason ?? "");
+        return r;
+    }
+
+    /// <summary>Framework-update tick: advances the trip and logs phase changes.</summary>
+    public void Tick()
+    {
+        if (!_trip.IsActive) return;
+        var (terr, pos) = PlayerNow();
+        var progressed = terr != _startTerritory || Vector3.Distance(pos, _startPos) > 2f;
+        var before = _trip.Phase;
+        _trip.Poll(progressed);
+        if (_trip.Phase != before)
+            _log.Information("[MtrNav] {From} -> {To} {Detail}", before, _trip.Phase, _trip.Detail);
+    }
+
+    private (uint, Vector3) PlayerNow()
+    {
+        var p = _objects.LocalPlayer;
+        return (_clientState.TerritoryType, p?.Position ?? Vector3.Zero);
+    }
+
+    public void Dispose() => _trip.Stop();
+
+    private sealed class Backend : IMtrBackend
+    {
+        private readonly MappingTheRealmIpc _ipc;
+        public Backend(MappingTheRealmIpc ipc) => _ipc = ipc;
+
+        public bool TryProbe(out int apiVersion)
+        {
+            apiVersion = 0;
+            try
+            {
+                if (!_ipc.IsAvailable) return false;
+                apiVersion = _ipc.ApiVersion;
+                return true;
+            }
+            catch { return false; }
+        }
+
+        public bool IsPathing
+        {
+            get { try { return _ipc.IsPathing; } catch { return false; } }
+        }
+
+        public Task Start(MtrRequest request, CancellationToken token) => request switch
+        {
+            MtrPositionRequest p => _ipc.PathToAsync(p.Territory, p.Position, token),
+            MtrNpcRequest n when n.Territory != 0 => _ipc.PathToInteractableAsync(n.Territory, n.NpcId, token, n.Range),
+            MtrNpcRequest n => _ipc.PathToEnpcAsync(n.NpcId, token),
+            MtrNearestEobjRequest e => _ipc.PathToNearestEobjAsync(e.EobjIds, token),
+            _ => throw new NotSupportedException(request.GetType().Name),
+        };
+
+        public void Stop() => _ipc.Stop();
+    }
+}

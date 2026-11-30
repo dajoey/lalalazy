@@ -316,15 +316,24 @@ public sealed class DispatchService : IDisposable
         Gbr = new GbrDispatch(Plugin.Pi, Guard, chat, log);
         WahTools = new WahToolsDispatch(Plugin.Pi, log);
         Arc = new ArcDispatch(Plugin.Pi, Guard, chat, log);
-        Lifestream = new LifestreamDispatch(Plugin.Pi, Plugin.GameGui, chat, log);
+        // 0.1.7.16: shared soft dependency on Mapping the Realm for the cross-zone legs; every refusal falls back to Lifestream.
+        Mtr = new Lalalazy.MtrNav.MtrNav(Plugin.Pi, log, Plugin.ClientState, Plugin.Objects, () => _plugin.Config.UseMappingTheRealm);
+        Lifestream = new LifestreamDispatch(Plugin.Pi, Plugin.GameGui, chat, log, Mtr, Plugin.Objects, Plugin.Targets, Plugin.Condition);
         PriceMatch = new PriceMatchDispatch(Plugin.Pi, chat);
         Fetch = new RetainerFetch(Guard, log);
         _framework.Update += Tick;
     }
 
+    /// <summary>Shared Mapping the Realm navigation wrapper (soft dependency).</summary>
+    public Lalalazy.MtrNav.MtrNav Mtr { get; }
+
+    private string _lastMtrStatus = "";
+
     public void Dispose()
     {
         _framework.Update -= Tick;
+        Lifestream.StopMtr();
+        Mtr.Dispose();
         // Unloading mid-run: WahTools saves its holds, so leaving them set would protect those fish indefinitely.
         StopWahToolsIfRunning();
         ReleaseWahTools();
@@ -584,6 +593,7 @@ public sealed class DispatchService : IDisposable
 
     public void Stop(string why = "stopped by user")
     {
+        Lifestream.StopMtr();   // 0.1.7.16: a Stop also cancels an in-flight Mapping the Realm trip (never falls back to Lifestream)
         if (!Running && _plan is null) { Say("nothing is running."); return; }
         if (Current is Phase.BatchRetrieve or Phase.BatchWait or Phase.Retrieve or Phase.WaitRetrieve) Fetch.Abort();
         if (Current is Phase.WaitGather or Phase.Gathers) Gbr.Stop();
@@ -1331,6 +1341,18 @@ public sealed class DispatchService : IDisposable
 
     private void Tick(IFramework _)
     {
+        // MTR trips outlive a run (the bell trip fires after one ends), so this runs before the Running gate.
+        try
+        {
+            Lifestream.Tick();
+            var mtrLine = Lifestream.MtrStatusLine;
+            if (mtrLine != _lastMtrStatus)
+            {
+                _lastMtrStatus = mtrLine;
+                if (mtrLine.Length > 0) Say(mtrLine);
+            }
+        }
+        catch (Exception ex) { _log.Debug("MTR tick failed: {Msg}", ex.Message); }
         if (_plan is null || !Running) return;
         try
         {

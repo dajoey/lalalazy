@@ -36,6 +36,13 @@ public class Config
     public bool UseLifestream = false;
     public bool UseVnavmesh = false;
 
+    /// <summary>
+    /// Route the TP button through the Mapping the Realm plugin when it is loaded: it plans the shortest walk, flight,
+    /// ferry or teleport route to the shop NPC and travels it. Off, or MTR missing, busy or failing, keeps the
+    /// aetheryte teleport that shipped before. New field, so older configs take the default (on).
+    /// </summary>
+    public bool UseMappingTheRealm = true;
+
     public bool ShowButton = true;
     public bool OpenAutomatically = false;
     public bool HideInLoadingScreens = true;

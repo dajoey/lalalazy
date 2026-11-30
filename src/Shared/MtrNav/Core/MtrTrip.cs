@@ -1,0 +1,213 @@
+using System;
+using System.Numerics;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Lalalazy.MtrNav;
+
+// Pure-BCL core of the shared Mapping the Realm (MTR) navigation helper. No Dalamud types live here, so the
+// offline harness (tests/MtrNav.Harness) compiles this folder directly and proves the fallback logic.
+// Dalamud-facing glue is ../MtrNav.cs; MTR's own IPC client is ../MappingTheRealmIpc.cs (verbatim upstream).
+
+/// <summary>What to travel to. One of the three shapes the plugins need.</summary>
+public abstract record MtrRequest
+{
+    /// <summary>Short human label for status lines and logs.</summary>
+    public abstract string Describe();
+}
+
+/// <summary>A world position in a territory (MTR <c>PathTo</c>). Cross-zone allowed.</summary>
+public sealed record MtrPositionRequest(uint Territory, Vector3 Position) : MtrRequest
+{
+    public override string Describe() => $"T{Territory} ({Position.X:0},{Position.Y:0},{Position.Z:0})";
+}
+
+/// <summary>An indexed NPC (MTR <c>PathToInteractableById</c> when a territory is given, else <c>PathToEnpc</c>).</summary>
+public sealed record MtrNpcRequest(uint Territory, uint NpcId, string Label = "", float Range = 0f) : MtrRequest
+{
+    public override string Describe() => string.IsNullOrEmpty(Label) ? $"NPC {NpcId}" : Label;
+}
+
+/// <summary>The cheapest-to-reach of several EObjs across territories (MTR <c>PathToNearestEobj</c>).</summary>
+public sealed record MtrNearestEobjRequest(uint[] EobjIds, string Label) : MtrRequest
+{
+    public override string Describe() => Label;
+}
+
+/// <summary>The IPC surface the trip needs. The Dalamud glue implements it over MappingTheRealmIpc.</summary>
+public interface IMtrBackend
+{
+    /// <summary>True when MTR's call gates answer; <paramref name="apiVersion"/> is its reported IPC version.</summary>
+    bool TryProbe(out int apiVersion);
+
+    /// <summary>MTR reports an active route (any plugin's).</summary>
+    bool IsPathing { get; }
+
+    /// <summary>Start a route. May throw synchronously; the task completes on arrival or faults.</summary>
+    Task Start(MtrRequest request, CancellationToken token);
+
+    /// <summary>Cancel the route this plugin started.</summary>
+    void Stop();
+}
+
+public enum MtrPhase
+{
+    Idle,
+    /// <summary>Route asked for; MTR is planning (it can pause 3-4 s, sometimes longer) and has not moved the character yet.</summary>
+    Planning,
+    Travelling,
+    Arrived,
+    Failed,
+    Cancelled,
+}
+
+/// <summary>Result of <see cref="MtrTrip.Begin"/>. <c>Started == false</c> means the caller runs its legacy path now.</summary>
+public readonly record struct MtrBegin(bool Started, string? Reason)
+{
+    public static MtrBegin Ok() => new(true, null);
+    public static MtrBegin Refused(string why) => new(false, why);
+}
+
+/// <summary>
+/// One MTR trip's state machine: refuses cleanly when MTR is absent, too old or busy (the caller falls back to
+/// the legacy path), reports Planning vs Travelling so stuck detectors can stand down, and calls
+/// <c>onFailed</c> exactly once if the route dies after it started (the caller then runs the legacy path).
+/// Everything runs on the framework thread: <see cref="Begin"/> and <see cref="Poll"/> are not thread-safe.
+/// </summary>
+public sealed class MtrTrip
+{
+    /// <summary>First MTR IPC version that carries every route call the shared client uses.</summary>
+    public const int MinApiVersion = 6;
+
+    public static readonly TimeSpan DefaultPlanningWindow = TimeSpan.FromSeconds(8);
+    public static readonly TimeSpan DefaultTimeout = TimeSpan.FromMinutes(10);
+
+    private readonly IMtrBackend _backend;
+    private readonly Func<DateTime> _now;
+    private readonly TimeSpan _planningWindow;
+    private readonly TimeSpan _timeout;
+
+    private Task? _route;
+    private CancellationTokenSource? _cts;
+    private DateTime _startedAt;
+    private Action<string>? _onFailed;
+    private Action? _onArrived;
+    private MtrRequest? _request;
+
+    public MtrTrip(IMtrBackend backend, Func<DateTime>? now = null, TimeSpan? planningWindow = null, TimeSpan? timeout = null)
+    {
+        _backend = backend;
+        _now = now ?? (() => DateTime.UtcNow);
+        _planningWindow = planningWindow ?? DefaultPlanningWindow;
+        _timeout = timeout ?? DefaultTimeout;
+    }
+
+    public MtrPhase Phase { get; private set; } = MtrPhase.Idle;
+
+    /// <summary>Last failure / refusal text; empty when none.</summary>
+    public string Detail { get; private set; } = "";
+
+    /// <summary>True from Begin until the route ends: planning or travelling. Stuck detectors must not fire while true.</summary>
+    public bool IsActive => Phase is MtrPhase.Planning or MtrPhase.Travelling;
+
+    public MtrRequest? Request => _request;
+
+    /// <summary>True when MTR answers and speaks an API this client can use.</summary>
+    public bool IsAvailable(out string reason)
+    {
+        try
+        {
+            if (!_backend.TryProbe(out var api)) { reason = "MappingTheRealm is not loaded"; return false; }
+            if (api < MinApiVersion) { reason = $"MappingTheRealm IPC API {api} is older than the required {MinApiVersion}"; return false; }
+            reason = "";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            reason = $"MappingTheRealm probe failed: {ex.Message}";
+            return false;
+        }
+    }
+
+    public MtrBegin Begin(MtrRequest request, Action<string>? onFailed = null, Action? onArrived = null)
+    {
+        if (IsActive) return MtrBegin.Refused("an MTR trip is already running");
+        if (!IsAvailable(out var why)) { Detail = why; return MtrBegin.Refused(why); }
+        try
+        {
+            // MTR runs one route at a time. Another plugin's route in flight is theirs: do not stomp it.
+            if (_backend.IsPathing)
+            {
+                const string busy = "MappingTheRealm is busy with another route";
+                Detail = busy;
+                return MtrBegin.Refused(busy);
+            }
+            _cts = new CancellationTokenSource();
+            _route = _backend.Start(request, _cts.Token);
+        }
+        catch (Exception ex)
+        {
+            _cts?.Dispose(); _cts = null; _route = null;
+            Detail = $"MappingTheRealm refused the route: {ex.Message}";
+            return MtrBegin.Refused(Detail);
+        }
+        _request = request;
+        _onFailed = onFailed;
+        _onArrived = onArrived;
+        _startedAt = _now();
+        Phase = MtrPhase.Planning;
+        Detail = "";
+        return MtrBegin.Ok();
+    }
+
+    /// <summary>Framework-thread tick. <paramref name="progressed"/> = the character moved or changed zone since Begin.</summary>
+    public void Poll(bool progressed)
+    {
+        if (!IsActive || _route is null) return;
+        var route = _route;
+        if (route.IsCompleted)
+        {
+            if (route.IsCompletedSuccessfully) End(MtrPhase.Arrived, "");
+            else End(MtrPhase.Failed, route.Exception?.GetBaseException().Message ?? "the route was cancelled");
+            return;
+        }
+        if (Phase == MtrPhase.Planning && (progressed || _now() - _startedAt >= _planningWindow))
+            Phase = MtrPhase.Travelling;
+        if (_now() - _startedAt >= _timeout)
+        {
+            try { _backend.Stop(); } catch { /* the failure below is the report */ }
+            End(MtrPhase.Failed, "timed out");
+        }
+    }
+
+    /// <summary>Plugin- or user-initiated cancel. Never runs the legacy fallback.</summary>
+    public void Stop()
+    {
+        if (!IsActive) return;
+        try { _backend.Stop(); } catch { /* best effort */ }
+        _onFailed = null; _onArrived = null;
+        End(MtrPhase.Cancelled, "stopped");
+    }
+
+    /// <summary>One-line status for chat / UI; empty when idle.</summary>
+    public string StatusLine => Phase switch
+    {
+        MtrPhase.Planning => $"MappingTheRealm: planning route to {_request?.Describe()} (can take several seconds)...",
+        MtrPhase.Travelling => $"MappingTheRealm: travelling to {_request?.Describe()}",
+        MtrPhase.Failed => $"MappingTheRealm failed ({Detail}); legacy path used",
+        _ => "",
+    };
+
+    private void End(MtrPhase phase, string detail)
+    {
+        Phase = phase;
+        Detail = detail;
+        var failed = _onFailed;
+        var arrived = _onArrived;
+        _onFailed = null; _onArrived = null;
+        _route = null;
+        _cts?.Dispose(); _cts = null;
+        if (phase == MtrPhase.Arrived) arrived?.Invoke();
+        else if (phase == MtrPhase.Failed) failed?.Invoke(detail);
+    }
+}

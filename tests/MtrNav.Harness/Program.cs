@@ -1,0 +1,189 @@
+using System.Numerics;
+using Lalalazy.MtrNav;
+
+// Offline harness for the shared MtrNav core: MTR-or-legacy decision, planning/travelling phases, one-shot
+// onFailed, cancel, timeout. Exit code 0 = all pass.
+var pass = 0; var fail = 0;
+void Check(string name, bool ok, string detail = "")
+{
+    if (ok) pass++; else { fail++; Console.WriteLine($"FAIL {name} {detail}"); }
+}
+
+var pos = new MtrPositionRequest(130, new Vector3(1, 2, 3));
+
+// 1. MTR not loaded -> refused, nothing started, trip stays idle (caller runs the legacy path).
+{
+    var b = new FakeBackend { Loaded = false };
+    var t = new MtrTrip(b);
+    var r = t.Begin(pos);
+    Check("absent: refused", !r.Started && r.Reason!.Contains("not loaded"), r.Reason ?? "");
+    Check("absent: idle", t.Phase == MtrPhase.Idle && !t.IsActive);
+    Check("absent: nothing started", b.Starts == 0);
+}
+// 2. API older than 6 -> refused with the version in the reason.
+{
+    var b = new FakeBackend { Api = 5 };
+    var t = new MtrTrip(b);
+    var r = t.Begin(pos);
+    Check("old api: refused", !r.Started && r.Reason!.Contains("5") && r.Reason.Contains("6"), r.Reason ?? "");
+    Check("old api: nothing started", b.Starts == 0);
+}
+// 3. Probe throws -> treated as unavailable, never propagates.
+{
+    var b = new FakeBackend { ProbeThrows = true };
+    var t = new MtrTrip(b);
+    var r = t.Begin(pos);
+    Check("probe throws: refused, no exception", !r.Started && r.Reason!.Contains("probe failed"), r.Reason ?? "");
+}
+// 4. Another plugin's route in flight -> refused (never stomp it), no Stop issued.
+{
+    var b = new FakeBackend { Pathing = true };
+    var t = new MtrTrip(b);
+    var r = t.Begin(pos);
+    Check("busy: refused", !r.Started && r.Reason!.Contains("busy"), r.Reason ?? "");
+    Check("busy: no stop sent", b.Stops == 0);
+}
+// 5. Start throws synchronously -> refused, idle, no half-state.
+{
+    var b = new FakeBackend { StartThrows = true };
+    var t = new MtrTrip(b);
+    var r = t.Begin(pos);
+    Check("start throws: refused", !r.Started && r.Reason!.Contains("refused the route"), r.Reason ?? "");
+    Check("start throws: idle", t.Phase == MtrPhase.Idle && !t.IsActive);
+}
+// 6. Happy path: Planning -> Travelling on progress -> Arrived; onArrived once, onFailed never.
+{
+    var b = new FakeBackend();
+    var t = new MtrTrip(b);
+    int arrived = 0, failed = 0;
+    var r = t.Begin(pos, _ => failed++, () => arrived++);
+    Check("happy: started", r.Started && t.Phase == MtrPhase.Planning && t.IsActive);
+    Check("happy: status says planning", t.StatusLine.Contains("planning"), t.StatusLine);
+    t.Poll(false);
+    Check("happy: still planning without progress", t.Phase == MtrPhase.Planning);
+    t.Poll(true);
+    Check("happy: travelling on progress", t.Phase == MtrPhase.Travelling && t.StatusLine.Contains("travelling"), t.StatusLine);
+    b.Complete();
+    t.Poll(true); t.Poll(true);
+    Check("happy: arrived", t.Phase == MtrPhase.Arrived && !t.IsActive);
+    Check("happy: onArrived exactly once", arrived == 1 && failed == 0, $"arrived={arrived} failed={failed}");
+}
+// 7. Planning window by clock, no movement at all (MTR planning pause) -> flips to Travelling at the window, not before.
+{
+    var now = new DateTime(2026, 11, 30, 12, 0, 0, DateTimeKind.Utc);
+    var b = new FakeBackend();
+    var t = new MtrTrip(b, () => now, planningWindow: TimeSpan.FromSeconds(8));
+    t.Begin(pos);
+    now = now.AddSeconds(7); t.Poll(false);
+    Check("planning: still planning at 7 s", t.Phase == MtrPhase.Planning);
+    now = now.AddSeconds(2); t.Poll(false);
+    Check("planning: travelling after window", t.Phase == MtrPhase.Travelling);
+}
+// 8. Route faults mid-trip -> Failed, onFailed once with MTR's message (caller runs legacy path), repeated polls do not repeat it.
+{
+    var b = new FakeBackend();
+    var t = new MtrTrip(b);
+    var msgs = new List<string>();
+    t.Begin(pos, msgs.Add);
+    t.Poll(true);
+    b.Fault(new InvalidOperationException("no route to destination"));
+    t.Poll(true); t.Poll(true); t.Poll(true);
+    Check("fault: failed", t.Phase == MtrPhase.Failed && !t.IsActive);
+    Check("fault: onFailed once with message", msgs.Count == 1 && msgs[0].Contains("no route to destination"), string.Join("|", msgs));
+    Check("fault: status names fallback", t.StatusLine.Contains("legacy"), t.StatusLine);
+}
+// 9. MTR cancels its own route (task cancelled) -> Failed (not silently Arrived), onFailed once.
+{
+    var b = new FakeBackend();
+    var t = new MtrTrip(b);
+    int failed = 0;
+    t.Begin(pos, _ => failed++);
+    b.Cancel();
+    t.Poll(true);
+    Check("mtr-cancelled: failed + onFailed", t.Phase == MtrPhase.Failed && failed == 1, $"{t.Phase} {failed}");
+}
+// 10. Stop: backend stopped, Cancelled, NO fallback callback (a user stop must not start the legacy teleport).
+{
+    var b = new FakeBackend();
+    var t = new MtrTrip(b);
+    int failed = 0, arrived = 0;
+    t.Begin(pos, _ => failed++, () => arrived++);
+    t.Poll(true);
+    t.Stop();
+    Check("stop: backend stopped once", b.Stops == 1, b.Stops.ToString());
+    Check("stop: cancelled, inactive", t.Phase == MtrPhase.Cancelled && !t.IsActive);
+    Check("stop: no fallback or arrival callbacks", failed == 0 && arrived == 0);
+    t.Stop();
+    Check("stop: idempotent", b.Stops == 1);
+}
+// 11. Timeout -> backend stopped, Failed("timed out"), onFailed once.
+{
+    var now = new DateTime(2026, 11, 30, 12, 0, 0, DateTimeKind.Utc);
+    var b = new FakeBackend();
+    var t = new MtrTrip(b, () => now, timeout: TimeSpan.FromMinutes(10));
+    string? msg = null;
+    t.Begin(pos, m => msg = m);
+    now = now.AddMinutes(11); t.Poll(true);
+    Check("timeout: stopped + failed", b.Stops == 1 && t.Phase == MtrPhase.Failed && msg == "timed out", $"{b.Stops} {t.Phase} {msg}");
+}
+// 12. Second Begin while one is active is refused and leaves the first untouched.
+{
+    var b = new FakeBackend();
+    var t = new MtrTrip(b);
+    t.Begin(pos);
+    var r2 = t.Begin(new MtrNpcRequest(129, 1001, "vendor"));
+    Check("double begin: refused", !r2.Started && r2.Reason!.Contains("already running"));
+    Check("double begin: first still active, one start", t.IsActive && b.Starts == 1);
+}
+// 13. After a finished trip a new Begin works again (state fully reset).
+{
+    var b = new FakeBackend();
+    var t = new MtrTrip(b);
+    t.Begin(pos); b.Complete(); t.Poll(true);
+    var r = t.Begin(new MtrNearestEobjRequest([2000442], "market board"));
+    Check("reuse: second trip starts", r.Started && t.Phase == MtrPhase.Planning && t.Request is MtrNearestEobjRequest);
+}
+// 14. Request labels feed the status line.
+{
+    var b = new FakeBackend();
+    var t = new MtrTrip(b);
+    t.Begin(new MtrNpcRequest(129, 1001, "Material Supplier"));
+    Check("label in status", t.StatusLine.Contains("Material Supplier"), t.StatusLine);
+}
+
+Console.WriteLine($"MtrNav.Harness: {pass} pass, {fail} fail");
+return fail == 0 ? 0 : 1;
+
+sealed class FakeBackend : IMtrBackend
+{
+    public bool Loaded = true;
+    public int Api = 6;
+    public bool Pathing;
+    public bool ProbeThrows;
+    public bool StartThrows;
+    public int Starts;
+    public int Stops;
+    private TaskCompletionSource? _tcs;
+
+    public bool TryProbe(out int apiVersion)
+    {
+        if (ProbeThrows) throw new InvalidOperationException("ipc blew up");
+        apiVersion = Loaded ? Api : 0;
+        return Loaded;
+    }
+
+    public bool IsPathing => Pathing;
+
+    public Task Start(MtrRequest request, CancellationToken token)
+    {
+        if (StartThrows) throw new InvalidOperationException("nope");
+        Starts++;
+        _tcs = new TaskCompletionSource();
+        return _tcs.Task;
+    }
+
+    public void Stop() => Stops++;
+    public void Complete() => _tcs!.SetResult();
+    public void Fault(Exception ex) => _tcs!.SetException(ex);
+    public void Cancel() => _tcs!.SetCanceled();
+}

@@ -66,6 +66,8 @@ internal class ConfigTab
                     ImGui.Dummy(new Vector2(1, 4));
                     CurrencyChrome.Toggle("Open automatically with the Currency window", ref C.OpenAutomatically,
                         "Open the main window whenever the game Currency window opens.");
+                    CurrencyChrome.Toggle("Use MappingTheRealm for the TP button", ref C.UseMappingTheRealm,
+                        "When the MappingTheRealm plugin is loaded, TP travels all the way to the shop NPC by the shortest walk, flight, ferry or teleport route (planning can take a few seconds). Off, or MappingTheRealm missing or failing, teleports to the nearest aetheryte.");
                 });
 
                 CurrencyChrome.Card("setup_diagnostics", () =>

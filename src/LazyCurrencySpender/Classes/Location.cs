@@ -64,6 +64,34 @@ namespace CurrencySpender.Classes
 
         public void Teleport()
         {
+            if (TryMtrTravel()) return;
+            LegacyTeleport();
+        }
+
+        /// <summary>
+        /// Cross-zone travel through Mapping the Realm (shared MtrNav helper) when it is loaded and the setting is on.
+        /// Returns false - and the caller runs the aetheryte teleport exactly as before - when MTR is unusable, the shop
+        /// NPC can only be reached from inside its own zone (NeedsPresence), or MTR refuses the route; a route that
+        /// fails after it started falls back to the same teleport once.
+        /// </summary>
+        private bool TryMtrTravel()
+        {
+            var mtr = P.Mtr;
+            if (mtr is not { IsAvailable: true } || mtr.IsBusy || NpcId == 0) return false;
+            if (NeedsPresence && Service.ClientState.TerritoryType != TerritoryId) return false;
+            var r = mtr.NavigateToNpc(TerritoryId, NpcId, Zone, onFailed: why =>
+            {
+                PluginLog.Warning($"MappingTheRealm route to NPC {NpcId} failed ({why}); falling back to the aetheryte teleport");
+                Service.Chat.Print($"[Lazy Currency Spender] MappingTheRealm could not finish the route ({why}); teleporting to the nearest aetheryte instead.");
+                LegacyTeleport();
+            });
+            if (!r.Started) return false;
+            Service.Chat.Print($"[Lazy Currency Spender] MappingTheRealm: routing to {Zone}; planning can take a few seconds.");
+            return true;
+        }
+
+        private void LegacyTeleport()
+        {
             TeleportInfo info;
             bool found = false;
             if (AetheryteId != null)
