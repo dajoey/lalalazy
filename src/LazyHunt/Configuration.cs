@@ -21,6 +21,9 @@ public class Configuration : IPluginConfiguration
     /// <summary>Marks outside the current zone below this HP percent are skipped.</summary>
     public float MinHpToTravel { get; set; } = 30f;
 
+    /// <summary>When nothing is left to hunt (a minute after the last mark), Lifestream takes the character home: home world, then the house.</summary>
+    public bool GoHomeWhenIdle { get; set; } = true;
+
     /// <summary>Newest CHANGELOG version the in-game "What's new" popup has shown (shared LalaChangelog gate).</summary>
     public string? LastSeenChangelogVersion { get; set; }
 

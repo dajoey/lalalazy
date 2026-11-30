@@ -52,6 +52,7 @@ internal static class Program
 
         Picker();
         Planner();
+        HomeTrips();
         Dtr();
         Contract(args);
 
@@ -189,6 +190,25 @@ internal static class Program
             HuntTimers.ShouldGiveUp(HuntTimers.MarkTimeoutMs + 1, engaged: true, inCombat: false));
         Check("37 Sonar coordinates: Sonar Y is the game's Z and Sonar Z is height",
             SonarContract.ToGame(1, 2, 3) == new Vector3(1, 3, 2));
+    }
+
+    private static void HomeTrips()
+    {
+        const long idle = HomeTrip.IdleBeforeHomeMs;
+        Check("50 home: after hunting and a minute with nothing to hunt, a character on another world goes to the home world first",
+            HomeTrip.Next(true, true, idle + 1, onHomeWorld: false, ready: true, inCombat: false, lifestreamBusy: false) == HomeStep.ChangeToHomeWorld);
+        Check("51 home: on the home world, the house teleport",
+            HomeTrip.Next(true, true, idle + 1, onHomeWorld: true, ready: true, inCombat: false, lifestreamBusy: false) == HomeStep.TeleportToHouse);
+        Check("52 home: not before a minute of nothing to hunt",
+            HomeTrip.Next(true, true, idle - 1, false, true, false, false) == HomeStep.None);
+        Check("53 home: never when the hunt has not gone anywhere since the last trip home",
+            HomeTrip.Next(true, false, idle * 10, false, true, false, false) == HomeStep.None);
+        Check("54 home: not in combat, not while Lifestream is travelling, not while the character cannot act",
+            HomeTrip.Next(true, true, idle + 1, true, true, inCombat: true, false) == HomeStep.None
+            && HomeTrip.Next(true, true, idle + 1, true, true, false, lifestreamBusy: true) == HomeStep.None
+            && HomeTrip.Next(true, true, idle + 1, true, ready: false, false, false) == HomeStep.None);
+        Check("55 home: the setting off means never",
+            HomeTrip.Next(false, true, idle * 10, false, true, false, false) == HomeStep.None);
     }
 
     private static void Dtr()

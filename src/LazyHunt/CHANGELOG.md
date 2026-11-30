@@ -1,4 +1,9 @@
-﻿## v0.1.0.1 (2026-11-30) [testing]
+﻿## v0.1.0.2 (2026-11-30) [testing]
+- The window now uses the same design as the other lalalazy plugins: drawn top bar with the plugin name, status and close button; page header; Target, To hunt and Plugins cards; the list of A ranks on Sonar's list beside the settings card; a footer with the live state and the Start hunting / Stop button. The list's columns can be resized and hidden.
+- New setting "Go home when nothing is left" (on by default): a minute after the last mark with nothing else to hunt, Lifestream takes the character to the home world, then the house. It runs once per hunting spell and only after the hunt went somewhere.
+- The plugin check line (Sonar, Mapping The Realm, Lifestream, Gluttony Combo) lives in the settings card.
+
+## v0.1.0.1 (2026-11-30) [testing]
 - Fixed the hunt never starting while Sonar listed live A ranks: marks Sonar had not had an update on for 5 minutes were treated as stale, but an untouched mark at 100% gets no updates and Sonar keeps it listed for an hour. "Follow Sonar's settings" now uses Sonar's own list as it is; "Choose here" treats a mark as stale after an hour, like Sonar.
 - When no A rank qualifies, the status line says how many Sonar lists and why each was skipped.
 

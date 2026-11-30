@@ -14,6 +14,7 @@ internal sealed class LifestreamIpc
     private readonly ICallGateSubscriber<int> _currentInstance;
     private readonly ICallGateSubscriber<int, object> _changeInstance;
     private readonly ICallGateSubscriber<uint, byte, bool> _teleport;
+    private readonly ICallGateSubscriber<bool> _teleportToHome;
 
     public LifestreamIpc(IDalamudPluginInterface pi)
     {
@@ -25,6 +26,7 @@ internal sealed class LifestreamIpc
         _currentInstance = pi.GetIpcSubscriber<int>("Lifestream.GetCurrentInstance");
         _changeInstance = pi.GetIpcSubscriber<int, object>("Lifestream.ChangeInstance");
         _teleport = pi.GetIpcSubscriber<uint, byte, bool>("Lifestream.Teleport");
+        _teleportToHome = pi.GetIpcSubscriber<bool>("Lifestream.TeleportToHome");
     }
 
     public bool Available
@@ -44,4 +46,7 @@ internal sealed class LifestreamIpc
     public int CurrentInstance() => _currentInstance.InvokeFunc();
     public void ChangeInstance(int number) => _changeInstance.InvokeAction(number);
     public bool Teleport(uint aetheryteId) => _teleport.InvokeFunc(aetheryteId, 0);
+
+    /// <summary>Lifestream's house teleport (/li home). Returns false when Lifestream refuses it.</summary>
+    public bool TeleportToHome() => _teleportToHome.InvokeFunc();
 }

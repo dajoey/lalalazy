@@ -75,6 +75,10 @@ internal sealed class HuntService : IDisposable
     private long _dismountSince;
     private long _nextDismount;
 
+    /// <summary>LazyHunt went somewhere for a mark since the hunt started or since the last trip home.</summary>
+    private bool _huntedSinceHome;
+    private long _idleSince;
+
     public HuntService(Plugin p)
     {
         _p = p;
@@ -119,6 +123,8 @@ internal sealed class HuntService : IDisposable
         }
         Running = true;
         Paused = false;
+        _huntedSinceHome = false;
+        _idleSince = 0;
         Status = "Looking for an A rank.";
         Log("Started.");
         return null;
@@ -229,8 +235,12 @@ internal sealed class HuntService : IDisposable
                 if (!inCombat)
                     _gluttony.Pause();
                 Status = _sonar.Problem ?? WhyNothing(Rows);
+                if (_idleSince == 0)
+                    _idleSince = now;
+                GoHomeIfIdle(now, inCombat);
                 return;
             }
+            _idleSince = 0;
             BeginMark(next, now);
         }
 
@@ -433,6 +443,46 @@ internal sealed class HuntService : IDisposable
         }
     }
 
+    /// <summary>Nothing to hunt for a minute after hunting: Lifestream takes the character home (home world, then the house).</summary>
+    private void GoHomeIfIdle(long now, bool inCombat)
+    {
+        var homeWorld = Plugin.PlayerState.HomeWorld.RowId;
+        var onHomeWorld = homeWorld == 0 || Plugin.PlayerState.CurrentWorld.RowId == homeWorld;
+        var step = HomeTrip.Next(_p.Config.GoHomeWhenIdle, _huntedSinceHome, now - _idleSince, onHomeWorld,
+            PlayerReady(), inCombat, LifestreamBusy());
+        switch (step)
+        {
+            case HomeStep.ChangeToHomeWorld:
+                if (_action == ActionKind.WorldChange && now - _actionStarted < WorldChangeTimeoutMs)
+                    return;
+                CancelRoute();
+                bool accepted;
+                try { accepted = _lifestream.ChangeWorld(homeWorld); }
+                catch (Exception ex) { accepted = false; Log($"Lifestream world change home threw: {ex.Message}"); }
+                if (!accepted)
+                {
+                    _huntedSinceHome = false;
+                    Log($"Lifestream refused the trip back to {_data.WorldName(homeWorld)}; staying here.");
+                    return;
+                }
+                _lifestreamOurs = true;
+                SetAction(ActionKind.WorldChange, now);
+                Status = $"Nothing left to hunt: going home to {_data.WorldName(homeWorld)}.";
+                Log(Status);
+                break;
+            case HomeStep.TeleportToHouse:
+                _huntedSinceHome = false;
+                _action = ActionKind.None;
+                bool ok;
+                try { ok = _lifestream.TeleportToHome(); }
+                catch (Exception ex) { ok = false; Log($"Lifestream house teleport threw: {ex.Message}"); }
+                _lifestreamOurs = ok;
+                Status = ok ? "Nothing left to hunt: going home to the house." : "Nothing left to hunt; Lifestream could not teleport to the house.";
+                Log(Status);
+                break;
+        }
+    }
+
     /// <summary>
     ///     In reach but still mounted (Gluttony does not fight from a mount): press Dismount, which also lands a
     ///     flying mount. If that has not worked after a few seconds, ask Mapping The Realm for an unmounted,
@@ -621,6 +671,7 @@ internal sealed class HuntService : IDisposable
 
     private void BeginMark(HuntMark mark, long now)
     {
+        _huntedSinceHome = true;
         _current = mark;
         _markStarted = now;
         _engaged = false;
