@@ -62,8 +62,9 @@ internal static class Program
     {
         p.Service.SetMarks(SonarList(), OnHyperion);
         p.Service.Running = true;
-        p.Service.Current = p.Service.Rows[0].Mark;
-        p.Service.Status = "Changing world to Famfrit. Target: Melt (Famfrit, East Shroud 2, 100%).";
+        var m = p.Service.Rows[0].Mark;
+        p.Service.Current = m;
+        p.Service.Status = $"Changing world to {p.Service.Data.WorldName(m.WorldId)}. Target: {m.Name} ({p.Service.Data.WorldName(m.WorldId)}, {p.Service.Data.ZoneName(m.TerritoryId)} {m.Instance}, 100%).";
     }
 
     private static readonly Scenario[] Scenarios =

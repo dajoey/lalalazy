@@ -139,8 +139,8 @@ internal sealed class HuntWindow : Window
             return new LiveStatus(UiState.Running, svc.Current != null ? $"Hunting {svc.Current.Name}" : "Looking for an A rank", svc.Status);
         var n = Candidates(svc);
         return n > 0
-            ? new LiveStatus(UiState.Ready, "Off", $"{n} A {(n == 1 ? "rank" : "ranks")} to hunt. Start hunting to go after {(n == 1 ? "it" : "them")}.")
-            : new LiveStatus(UiState.Idle, "Off", svc.Status);
+            ? new LiveStatus(UiState.Ready, "Not hunting", $"{n} A {(n == 1 ? "rank" : "ranks")} to hunt. Start hunting to go after {(n == 1 ? "it" : "them")}.")
+            : new LiveStatus(UiState.Idle, "Not hunting", svc.Status);
     }
 
     private float DrawTopBar(Vector2 winPos, float width, float gutter, bool compact, UiState state)
@@ -233,7 +233,7 @@ internal sealed class HuntWindow : Window
                     : "Picks the closest live mark"),
             new HuntStat("To hunt", n.ToString(), null, null, $"of {svc.Rows.Count} on Sonar's list"),
             new HuntStat("Plugins", svc.Blocker == null ? "Ready" : "Missing", null, null,
-                svc.Blocker ?? "Sonar, Mapping The Realm, Lifestream, Gluttony Combo", svc.Blocker != null));
+                svc.Blocker ?? "All four required plugins answer", svc.Blocker != null));
 
         HuntChrome.Columns("body",
             () => HuntChrome.Card(() => DrawMarksCard(svc), fill: true),
@@ -262,12 +262,12 @@ internal sealed class HuntWindow : Window
         {
             if (!ImGui.BeginTable("##lazy_hunt_marks", 6, flags, new Vector2(HuntChrome.Avail(), 0)))
                 return;
-            ImGui.TableSetupColumn("Mark", ImGuiTableColumnFlags.WidthStretch, 2.2f);
-            ImGui.TableSetupColumn("World", ImGuiTableColumnFlags.WidthStretch, 1.2f);
-            ImGui.TableSetupColumn("Zone", ImGuiTableColumnFlags.WidthStretch, 2f);
-            ImGui.TableSetupColumn("Inst", ImGuiTableColumnFlags.WidthStretch, 0.5f);
+            ImGui.TableSetupColumn("Mark", ImGuiTableColumnFlags.WidthStretch, 2.0f);
+            ImGui.TableSetupColumn("World", ImGuiTableColumnFlags.WidthStretch, 1.1f);
+            ImGui.TableSetupColumn("Zone", ImGuiTableColumnFlags.WidthStretch, 2.7f);
+            ImGui.TableSetupColumn("Inst", ImGuiTableColumnFlags.WidthStretch, 0.45f);
             ImGui.TableSetupColumn("HP", ImGuiTableColumnFlags.WidthStretch, 0.6f);
-            ImGui.TableSetupColumn("Status", ImGuiTableColumnFlags.WidthStretch, 1.6f);
+            ImGui.TableSetupColumn("Status", ImGuiTableColumnFlags.WidthStretch, 1.7f);
             ImGui.TableHeadersRow();
 
             var current = svc.Current?.Key;
@@ -301,9 +301,12 @@ internal sealed class HuntWindow : Window
     {
         ImGui.TableNextColumn();
         ImGui.AlignTextToFramePadding();
+        // One line per cell: the card's wrap position would otherwise wrap a long word onto a second row.
+        ImGui.PushTextWrapPos(-1f);
         ImGui.PushStyleColor(ImGuiCol.Text, color);
         ImGui.TextUnformatted(text);
         ImGui.PopStyleColor();
+        ImGui.PopTextWrapPos();
         if (ImGui.IsItemHovered() && ImGui.CalcTextSize(text).X > ImGui.GetColumnWidth())
             ImGui.SetTooltip(text);
     }
