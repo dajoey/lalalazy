@@ -75,9 +75,13 @@ internal sealed class HuntService : IDisposable
     private long _dismountSince;
     private long _nextDismount;
 
-    /// <summary>LazyHunt went somewhere for a mark since the hunt started or since the last trip home.</summary>
-    private bool _huntedSinceHome;
+    /// <summary>Where the hunt started (or the last trip home ended); 0 until known.</summary>
+    private uint _baseWorld, _baseTerritory;
+    private bool _rebase;
+    private bool _leftHome;
     private long _idleSince;
+    private bool _homeTripRunning;
+    private string? _homeStatus;
 
     public HuntService(Plugin p)
     {
@@ -123,8 +127,11 @@ internal sealed class HuntService : IDisposable
         }
         Running = true;
         Paused = false;
-        _huntedSinceHome = false;
+        _leftHome = false;
+        _rebase = true;
         _idleSince = 0;
+        _homeTripRunning = false;
+        _homeStatus = null;
         Status = "Looking for an A rank.";
         Log("Started.");
         return null;
@@ -190,6 +197,18 @@ internal sealed class HuntService : IDisposable
 
         if (_lifestreamOurs && !LifestreamBusy())
             _lifestreamOurs = false;
+        if (_homeTripRunning && !_lifestreamOurs)
+            _homeTripRunning = false;
+
+        // Remember where the hunt starts (and where a trip home ends); count the character away once it is elsewhere.
+        if (_rebase && !_lifestreamOurs && PlayerReady())
+        {
+            _baseWorld = place.WorldId;
+            _baseTerritory = place.TerritoryId;
+            _rebase = false;
+        }
+        if (!_rebase && HomeTrip.LeftHome(_baseWorld, _baseTerritory, place.WorldId, place.TerritoryId))
+            _leftHome = true;
 
         if (InDutyOrCutscene())
         {
@@ -203,6 +222,7 @@ internal sealed class HuntService : IDisposable
                 Log("Paused: duty or cutscene.");
             }
             Status = "Paused: in a duty or cutscene.";
+            _idleSince = 0;
             return;
         }
         Paused = false;
@@ -234,7 +254,7 @@ internal sealed class HuntService : IDisposable
             {
                 if (!inCombat)
                     _gluttony.Pause();
-                Status = _sonar.Problem ?? WhyNothing(Rows);
+                Status = _sonar.Problem ?? (_homeTripRunning && _homeStatus != null ? _homeStatus : WhyNothing(Rows));
                 if (_idleSince == 0)
                     _idleSince = now;
                 GoHomeIfIdle(now, inCombat);
@@ -443,44 +463,26 @@ internal sealed class HuntService : IDisposable
         }
     }
 
-    /// <summary>Nothing to hunt for a minute after hunting: Lifestream takes the character home (home world, then the house).</summary>
+    /// <summary>
+    ///     Nothing to hunt for a minute after leaving: Lifestream's house teleport, which goes back to the home world
+    ///     itself when needed. Once per hunting spell.
+    /// </summary>
     private void GoHomeIfIdle(long now, bool inCombat)
     {
-        var homeWorld = Plugin.PlayerState.HomeWorld.RowId;
-        var onHomeWorld = homeWorld == 0 || Plugin.PlayerState.CurrentWorld.RowId == homeWorld;
-        var step = HomeTrip.Next(_p.Config.GoHomeWhenIdle, _huntedSinceHome, now - _idleSince, onHomeWorld,
-            PlayerReady(), inCombat, LifestreamBusy());
-        switch (step)
-        {
-            case HomeStep.ChangeToHomeWorld:
-                if (_action == ActionKind.WorldChange && now - _actionStarted < WorldChangeTimeoutMs)
-                    return;
-                CancelRoute();
-                bool accepted;
-                try { accepted = _lifestream.ChangeWorld(homeWorld); }
-                catch (Exception ex) { accepted = false; Log($"Lifestream world change home threw: {ex.Message}"); }
-                if (!accepted)
-                {
-                    _huntedSinceHome = false;
-                    Log($"Lifestream refused the trip back to {_data.WorldName(homeWorld)}; staying here.");
-                    return;
-                }
-                _lifestreamOurs = true;
-                SetAction(ActionKind.WorldChange, now);
-                Status = $"Nothing left to hunt: going home to {_data.WorldName(homeWorld)}.";
-                Log(Status);
-                break;
-            case HomeStep.TeleportToHouse:
-                _huntedSinceHome = false;
-                _action = ActionKind.None;
-                bool ok;
-                try { ok = _lifestream.TeleportToHome(); }
-                catch (Exception ex) { ok = false; Log($"Lifestream house teleport threw: {ex.Message}"); }
-                _lifestreamOurs = ok;
-                Status = ok ? "Nothing left to hunt: going home to the house." : "Nothing left to hunt; Lifestream could not teleport to the house.";
-                Log(Status);
-                break;
-        }
+        if (!HomeTrip.ShouldGoHome(_p.Config.GoHomeWhenIdle, _leftHome, now - _idleSince, PlayerReady(), inCombat, LifestreamBusy()))
+            return;
+        _leftHome = false;
+        _rebase = true;
+        CancelRoute();
+        _action = ActionKind.None;
+        bool ok;
+        try { ok = _lifestream.TeleportToHome(); }
+        catch (Exception ex) { ok = false; Log($"Lifestream house teleport threw: {ex.Message}"); }
+        _lifestreamOurs = ok;
+        _homeTripRunning = ok;
+        _homeStatus = ok ? "Nothing left to hunt: Lifestream is taking the character home to the house." : null;
+        Status = _homeStatus ?? "Nothing left to hunt; Lifestream could not start the trip to the house.";
+        Log(Status);
     }
 
     /// <summary>
@@ -671,7 +673,14 @@ internal sealed class HuntService : IDisposable
 
     private void BeginMark(HuntMark mark, long now)
     {
-        _huntedSinceHome = true;
+        if (_homeTripRunning)
+        {
+            // A new mark beats the trip home.
+            AbortOurLifestream();
+            _homeTripRunning = false;
+            _homeStatus = null;
+            _rebase = false;
+        }
         _current = mark;
         _markStarted = now;
         _engaged = false;

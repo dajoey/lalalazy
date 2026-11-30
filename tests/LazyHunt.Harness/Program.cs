@@ -195,20 +195,20 @@ internal static class Program
     private static void HomeTrips()
     {
         const long idle = HomeTrip.IdleBeforeHomeMs;
-        Check("50 home: after hunting and a minute with nothing to hunt, a character on another world goes to the home world first",
-            HomeTrip.Next(true, true, idle + 1, onHomeWorld: false, ready: true, inCombat: false, lifestreamBusy: false) == HomeStep.ChangeToHomeWorld);
-        Check("51 home: on the home world, the house teleport",
-            HomeTrip.Next(true, true, idle + 1, onHomeWorld: true, ready: true, inCombat: false, lifestreamBusy: false) == HomeStep.TeleportToHouse);
+        Check("50 home: after leaving and a minute with nothing to hunt, the house teleport (Lifestream crosses worlds itself)",
+            HomeTrip.ShouldGoHome(true, leftHome: true, idle + 1, ready: true, inCombat: false, lifestreamBusy: false));
+        Check("51 home: away means another world or another zone than where the hunt started; same place is not away",
+            HomeTrip.LeftHome(40, 339, 41, 339) && HomeTrip.LeftHome(40, 339, 40, 1187) && !HomeTrip.LeftHome(40, 339, 40, 339));
         Check("52 home: not before a minute of nothing to hunt",
-            HomeTrip.Next(true, true, idle - 1, false, true, false, false) == HomeStep.None);
-        Check("53 home: never when the hunt has not gone anywhere since the last trip home",
-            HomeTrip.Next(true, false, idle * 10, false, true, false, false) == HomeStep.None);
+            !HomeTrip.ShouldGoHome(true, true, idle - 1, true, false, false));
+        Check("53 home: never when the character has not left (Start pressed in the house, mark gone before the teleport landed)",
+            !HomeTrip.ShouldGoHome(true, leftHome: false, idle * 10, true, false, false) && !HomeTrip.LeftHome(0, 0, 40, 339));
         Check("54 home: not in combat, not while Lifestream is travelling, not while the character cannot act",
-            HomeTrip.Next(true, true, idle + 1, true, true, inCombat: true, false) == HomeStep.None
-            && HomeTrip.Next(true, true, idle + 1, true, true, false, lifestreamBusy: true) == HomeStep.None
-            && HomeTrip.Next(true, true, idle + 1, true, ready: false, false, false) == HomeStep.None);
+            !HomeTrip.ShouldGoHome(true, true, idle + 1, true, inCombat: true, false)
+            && !HomeTrip.ShouldGoHome(true, true, idle + 1, true, false, lifestreamBusy: true)
+            && !HomeTrip.ShouldGoHome(true, true, idle + 1, ready: false, false, false));
         Check("55 home: the setting off means never",
-            HomeTrip.Next(false, true, idle * 10, false, true, false, false) == HomeStep.None);
+            !HomeTrip.ShouldGoHome(false, true, idle * 10, true, false, false));
     }
 
     private static void Dtr()

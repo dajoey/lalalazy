@@ -1,6 +1,7 @@
 ﻿## v0.1.0.2 (2026-11-30) [testing]
 - The window now uses the same design as the other lalalazy plugins: drawn top bar with the plugin name, status and close button; page header; Target, To hunt and Plugins cards; the list of A ranks on Sonar's list beside the settings card; a footer with the live state and the Start hunting / Stop button. The list's columns can be resized and hidden.
-- New setting "Go home when nothing is left" (on by default): a minute after the last mark with nothing else to hunt, Lifestream takes the character to the home world, then the house. It runs once per hunting spell and only after the hunt went somewhere.
+- New setting "Go home when nothing is left" (on by default): a minute after the last mark with nothing else to hunt, Lifestream's house teleport takes the character home to the house (via the home world). It runs once per hunting spell and only after the character left the place where the hunt started; a new mark cancels the trip home.
+- A stop reason (for example after the character died) stays visible in the footer; typed HP slider values are kept within 0-90%.
 - The plugin check line (Sonar, Mapping The Realm, Lifestream, Gluttony Combo) lives in the settings card.
 
 ## v0.1.0.1 (2026-11-30) [testing]

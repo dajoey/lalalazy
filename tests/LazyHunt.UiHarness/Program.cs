@@ -91,6 +91,7 @@ internal static class Program
         {
             p.Service.Blocker = "Sonar is not installed or not loaded.";
             p.Service.Sonar.Problem = p.Service.Blocker;
+            p.Service.Requirements = "Sonar missing · Mapping The Realm ready · Lifestream ready · Gluttony ready";
         }) { Shows = "empty list with Sonar's problem" },
         new("hunting", SizeKind.Narrowest, Hunting) { Shows = "narrowest window: stacked columns, stacked footer" },
         new("hunting-compact", SizeKind.Custom, Hunting) { Width = 960, Height = 600, Shows = "short window: header scrolls with the body" },

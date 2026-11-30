@@ -138,6 +138,8 @@ internal sealed class HuntWindow : Window
         if (svc.Running)
             return new LiveStatus(UiState.Running, svc.Current != null ? $"Hunting {svc.Current.Name}" : "Looking for an A rank", svc.Status);
         var n = Candidates(svc);
+        if (svc.Status.StartsWith("Stopped", StringComparison.Ordinal) || svc.Status.StartsWith("Not started", StringComparison.Ordinal))
+            return new LiveStatus(n > 0 ? UiState.Ready : UiState.Idle, "Not hunting", svc.Status);
         return n > 0
             ? new LiveStatus(UiState.Ready, "Not hunting", $"{n} A {(n == 1 ? "rank" : "ranks")} to hunt. Start hunting to go after {(n == 1 ? "it" : "them")}.")
             : new LiveStatus(UiState.Idle, "Not hunting", svc.Status);
@@ -365,7 +367,7 @@ internal sealed class HuntWindow : Window
         ImGui.PushStyleColor(ImGuiCol.Border, Theme.SurfaceBorder);
         ImGui.PushStyleColor(ImGuiCol.SliderGrab, Theme.Accent);
         ImGui.PushStyleColor(ImGuiCol.SliderGrabActive, Theme.AccentActive);
-        if (ImGui.SliderFloat("##lazy_hunt_minhp", ref hp, 0f, 90f, "%.0f%% HP"))
+        if (ImGui.SliderFloat("##lazy_hunt_minhp", ref hp, 0f, 90f, "%.0f%% HP", ImGuiSliderFlags.AlwaysClamp))
         {
             config.MinHpToTravel = hp;
             changed = true;
@@ -380,7 +382,7 @@ internal sealed class HuntWindow : Window
         HuntChrome.Gap(12);
         var home = config.GoHomeWhenIdle;
         if (HuntChrome.Toggle("Go home when nothing is left", ref home,
-                "A minute after the last mark with nothing else to hunt, Lifestream takes the character to the home world, then the house."))
+                "A minute after the last mark with nothing else to hunt, Lifestream takes the character home to the house (via the home world). Only after the hunt went somewhere."))
         {
             config.GoHomeWhenIdle = home;
             changed = true;
