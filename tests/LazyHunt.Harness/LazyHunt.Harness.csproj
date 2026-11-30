@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>LazyHunt.Harness</RootNamespace>
+    <AssemblyName>LazyHunt.Harness</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <!-- Compiles the REAL decision source. A plain console app does not inherit the Dalamud SDK, so if
+       anything under Core/ takes a Dalamud dependency this project stops compiling. -->
+  <ItemGroup>
+    <Compile Include="..\..\src\LazyHunt\Core\**\*.cs" LinkBase="Core" />
+    <Compile Include="Program.cs" />
+    <Compile Include="SonarContractCheck.cs" />
+    <Compile Include="SonarLiveCheck.cs" />
+  </ItemGroup>
+</Project>

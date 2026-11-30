@@ -178,5 +178,18 @@ const PLUGINS = [
       { t: 'Safe mode', d: '/lazy safe switches to a plain window if the full one ever misbehaves, and back again.' },
     ],
   },
+  {
+    slug: 'lazyhunt', name: 'LazyHunt', origin: 'Original', hasWindow: true,
+    short: 'Sonar finds the A ranks, LazyHunt goes and kills them: world hops, flies there and fights with Gluttony Combo.',
+    tag: 'Sonar finds the A ranks. LazyHunt goes and kills them.',
+    command: '/lazyhunt', credit: 'Original plugin by dajoey \u00b7 uses Sonar, Mapping The Realm, Lifestream and Gluttony Combo',
+    features: [
+      { t: 'Reads Sonar', d: 'Watches the A-rank hunt marks Sonar knows about: world, zone, instance, position and HP, live.' },
+      { t: 'Your filter or Sonar\u2019s', d: 'Follow Sonar\u2019s own A-rank report settings, or tick the expansions you want here, A Realm Reborn to Dawntrail, on this world or the whole data center.' },
+      { t: 'Gets there', d: 'Lifestream changes world and instance, Mapping The Realm flies or runs to the mark, then closes in on foot. Closest mark first.' },
+      { t: 'Kills it', d: 'Targets the mark and lets Gluttony Combo fight it, follows it if it moves, then moves on to the next one.' },
+      { t: 'Easy to stop', d: 'Off at load. One click on the server info bar stops it; Stop also stops travel and hands Gluttony Combo back to its own settings. Pauses in duties and cutscenes.' },
+    ],
+  },
 ];
 if (typeof module !== 'undefined') module.exports = PLUGINS;

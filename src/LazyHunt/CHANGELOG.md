@@ -1,0 +1,9 @@
+﻿## v0.1.0.0 (2026-11-30) [testing]
+- New plugin: hunts A-rank marks that Sonar reports. It reads Sonar's live hunt list (Sonar has no API, so LazyHunt reads Sonar's own tracker; if a Sonar update changes it, LazyHunt says so in one line and stays idle).
+- Which A ranks count: "Follow Sonar's settings" (Sonar's own A-rank report settings decide) or "Choose here" (one checkbox per expansion, A Realm Reborn to Dawntrail, plus this world only or the whole data center).
+- Picks the closest live mark first (same zone and instance, then same zone, then same world, then other worlds on the data center). Marks in another zone below the HP limit (default 30%) are skipped.
+- Travel: Lifestream changes world (same data center only) and instance; Mapping The Realm flies or runs to the mark's last reported spot, then closes in on foot.
+- Fight: targets the mark and turns on Gluttony Combo Auto-Rotation with manual targeting; follows the mark if it moves out of reach. When the mark dies it moves on to the next one.
+- Off at load. Start and stop from the window (/lazyhunt), /lazyhunt on and /lazyhunt off, the server info bar entry (stop on one click; start takes two clicks) or the lalalazy hub.
+- Pauses in duties and cutscenes and releases Gluttony Combo. Stop also stops travel and hands Gluttony Combo back to its own settings.
+- Not in this version: dodging, B and S ranks, data-center travel.

@@ -42,6 +42,7 @@ $nameMapping = @{
     "LazyRetainerLive"     = "Lazy-Retainer-Live.md"
     "LazyCrucible"         = "Lazy-Crucible.md"
     "LazyHub"              = "Lazy-Hub.md"
+    "LazyHunt"             = "Lazy-Hunt.md"
 }
 
 foreach ($plugin in $manifest) {
