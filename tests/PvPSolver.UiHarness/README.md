@@ -5,6 +5,11 @@ FFXIV, a running Dalamud instance, a GPU or a visible window. It is a visual cap
 not an in-game behaviour test. The plugin's other windows are drawn by `Leftovers.cs` (see the last section): the first-start tutorial, the two HUD windows
 and the legacy settings window shell.
 
+**Build prerequisite:** `DalamudLibPath` must point at a Dalamud payload folder (Dalamud.dll, Dalamud.Bindings.ImGui.dll, cimgui.dll), e.g.
+`set DalamudLibPath=%APPDATA%\XIVLauncher\addon\Hooks\dev`. Without it the project does not resolve `Dalamud` / `Dalamud.Bindings.ImGui` and the build
+prints a long cascade of CS0246/CS0103 errors (`ImGuiWindowFlags`, `ImDrawListPtr`, ...) that looks like a stub gap but is not one; the csproj now
+stops with one clear message instead.
+
 ## Prerequisite
 
 An existing Dalamud runtime directory containing `Dalamud.dll`, `Dalamud.Bindings.ImGui.dll`, `Dalamud.Bindings.ImPlot.dll`

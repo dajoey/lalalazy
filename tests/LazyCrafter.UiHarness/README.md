@@ -2,6 +2,11 @@
 
 Renders the real `MainWindow.Draw` (top bar, bucket row, page header, footer, and the Catalog, Cart, Run and Settings pages with their panels) to PNG without FFXIV, a running Dalamud instance, a GPU or a visible window. It is a visual capture harness, not an in-game behavior test.
 
+**Build prerequisite:** `DalamudLibPath` must point at a Dalamud payload folder (Dalamud.dll, Dalamud.Bindings.ImGui.dll, cimgui.dll), e.g.
+`set DalamudLibPath=%APPDATA%\XIVLauncher\addon\Hooks\dev`. Without it the project does not resolve `Dalamud` / `Dalamud.Bindings.ImGui` and the build
+prints a long cascade of CS0246/CS0103 errors (`ImGuiWindowFlags`, `ImDrawListPtr`, ...) that looks like a stub gap but is not one; the csproj now
+stops with one clear message instead.
+
 ## What is real and what is stubbed
 
 Real, linked with `<Compile Include>` (never copied): `src/LazyCrafter/UI/*.cs` (window, chrome, run tab, settings tab, cart panel, catalog table, ingredient tree), `src/Shared/LalaUiKit`, `src/LazyCrafter/Core/**`, the catalog row/view records, `Configuration.cs` and the inventory source list.

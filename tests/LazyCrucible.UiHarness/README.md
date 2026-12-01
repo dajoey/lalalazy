@@ -2,6 +2,11 @@
 
 Renders the real `MainWindow.Draw`, `GuideWindow.Draw`, and `SuggestionOverlay.Draw` methods to PNG without FFXIV, a running Dalamud instance, a GPU, or a visible/hidden window. It is a visual capture harness, not a replacement UI and not an in-game behavior test.
 
+**Build prerequisite:** `DalamudLibPath` must point at a Dalamud payload folder (Dalamud.dll, Dalamud.Bindings.ImGui.dll, cimgui.dll), e.g.
+`set DalamudLibPath=%APPDATA%\XIVLauncher\addon\Hooks\dev`. Without it the project does not resolve `Dalamud` / `Dalamud.Bindings.ImGui` and the build
+prints a long cascade of CS0246/CS0103 errors (`ImGuiWindowFlags`, `ImDrawListPtr`, ...) that looks like a stub gap but is not one; the csproj now
+stops with one clear message instead.
+
 ## Existing runtime prerequisite
 
 An existing Dalamud runtime directory is required. It must already contain `Dalamud.dll`, `Dalamud.Bindings.ImGui.dll`, and the matching native `cimgui.dll`; the harness neither downloads nor restores these files and has no package reference. Supply that directory through the `DalamudLibPath` environment variable before running:

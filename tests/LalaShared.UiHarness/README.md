@@ -2,6 +2,11 @@
 
 Renders the real shared popups to PNG on the CPU: the "What's new" changelog window (`src/Shared/LalaChangelog/ChangelogWindow.cs`, fed with real `CHANGELOG.md` files of this repository through the real parser) and the "Report a problem" popup (`src/Shared/LalaTelemetry/ReportPopup.cs`), both on the shared `LalaUiKit` shell parts. Only `DalamudTelemetry` (the game and runtime boundary of the report popup) is stubbed, in `Stubs.cs`.
 
+**Build prerequisite:** `DalamudLibPath` must point at a Dalamud payload folder (Dalamud.dll, Dalamud.Bindings.ImGui.dll, cimgui.dll), e.g.
+`set DalamudLibPath=%APPDATA%\XIVLauncher\addon\Hooks\dev`. Without it the project does not resolve `Dalamud` / `Dalamud.Bindings.ImGui` and the build
+prints a long cascade of CS0246/CS0103 errors (`ImGuiWindowFlags`, `ImDrawListPtr`, ...) that looks like a stub gap but is not one; the csproj now
+stops with one clear message instead.
+
 Needs an existing Dalamud runtime folder (`DalamudLibPath`: `Dalamud.dll`, `Dalamud.Bindings.ImGui.dll`, `cimgui.dll`); nothing is restored or downloaded. See `../LazyCrucible.UiHarness/README.md` and `../HarnessShared/UiRender/README.md` for the two render modes.
 
 ```bat

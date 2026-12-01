@@ -13,6 +13,11 @@ dotnet run --project tests/LazySkywardTracker.UiHarness -c Release -- --game    
 Game mode needs `DalamudLibPath`, `LALA_UI_ASSET_DIR` and optionally `LALA_UI_SCALE` (see the core README).
 `--strict-glyphs` fails the run when a drawn character has no glyph in the game font.
 
+**Build prerequisite:** `DalamudLibPath` must point at a Dalamud payload folder (Dalamud.dll, Dalamud.Bindings.ImGui.dll, cimgui.dll), e.g.
+`set DalamudLibPath=%APPDATA%\XIVLauncher\addon\Hooks\dev`. Without it the project does not resolve `Dalamud` / `Dalamud.Bindings.ImGui` and the build
+prints a long cascade of CS0246/CS0103 errors (`ImGuiWindowFlags`, `ImDrawListPtr`, ...) that looks like a stub gap but is not one; the csproj now
+stops with one clear message instead.
+
 ## Checks
 
 Live-state decisions (`DeriveLive`), wide row column maths (`ColumnsFor`), and a drift check that the stubbed job and
