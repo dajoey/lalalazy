@@ -1,3 +1,7 @@
+## v3.2.3.17 (2026-12-01) [testing]
+- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream interface fixes: every node now exposes the text, action, item and inventory-item tooltip interfaces, the checkbox node interface extends the common node interface, and the node builder gains a stand-alone tab bar.
+- No setting or probability-window behavior changes; the overlay builds through the same nodes as before.
+
 ## v3.2.3.16 (2026-11-30) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream fixes for drop-down list navigation, list item sizing, collapsing-header collapse state and text-input focus handling.
 - No setting or probability-window behavior changes; the overlay builds through the same nodes as before.
