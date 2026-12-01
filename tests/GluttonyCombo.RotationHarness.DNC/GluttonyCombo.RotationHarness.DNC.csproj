@@ -24,7 +24,7 @@
     <NoWarn>$(NoWarn);CS1574;CS1591</NoWarn>
   </PropertyGroup>
   <PropertyGroup>
-    <DalamudLibPath>$(appdata)\XIVLauncher\addon\Hooks\dev\</DalamudLibPath>
+    <DalamudLibPath Condition="'$(DalamudLibPath)' == ''">$(appdata)\XIVLauncher\addon\Hooks\dev\</DalamudLibPath>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
@@ -66,4 +66,11 @@
          tested paths (the dance-partner machinery is out of combat and never reached). -->
     <ProjectReference Include="..\..\src\GluttonyCombo\ECommons\ECommons\ECommons.csproj" />
   </ItemGroup>
+
+  <!-- Fail fast: without a Dalamud payload the Dalamud/ImGui references do not resolve and the compiler reports hundreds of
+       misleading CS0246/CS0103 errors (ImGuiWindowFlags, ImDrawListPtr, ...). -->
+  <Target Name="RequireDalamudLibPath" BeforeTargets="ResolveAssemblyReferences;CoreCompile">
+    <Error Condition="'$(DalamudLibPath)' == '' Or !Exists('$(DalamudLibPath)\Dalamud.Bindings.ImGui.dll')"
+           Text="DalamudLibPath must point at a folder holding Dalamud.dll, Dalamud.Bindings.ImGui.dll and cimgui.dll (for example %APPDATA%\XIVLauncher\addon\Hooks\dev). Current value: '$(DalamudLibPath)'." />
+  </Target>
 </Project>

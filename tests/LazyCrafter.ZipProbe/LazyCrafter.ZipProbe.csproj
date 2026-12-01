@@ -11,11 +11,18 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>LazyCrafter.ZipProbe</RootNamespace>
     <IsPackable>false</IsPackable>
-    <DalamudLibPath>$(APPDATA)\XIVLauncher\addon\Hooks\dev\</DalamudLibPath>
+    <DalamudLibPath Condition="'$(DalamudLibPath)' == ''">$(APPDATA)\XIVLauncher\addon\Hooks\dev\</DalamudLibPath>
   </PropertyGroup>
 
   <ItemGroup>
     <Reference Include="Lumina"><HintPath>$(DalamudLibPath)Lumina.dll</HintPath><Private>true</Private></Reference>
     <Reference Include="Lumina.Excel"><HintPath>$(DalamudLibPath)Lumina.Excel.dll</HintPath><Private>true</Private></Reference>
   </ItemGroup>
+
+  <!-- Fail fast: without a Dalamud payload the Dalamud/ImGui references do not resolve and the compiler reports hundreds of
+       misleading CS0246/CS0103 errors (ImGuiWindowFlags, ImDrawListPtr, ...). -->
+  <Target Name="RequireDalamudLibPath" BeforeTargets="ResolveAssemblyReferences;CoreCompile">
+    <Error Condition="'$(DalamudLibPath)' == '' Or !Exists('$(DalamudLibPath)\Dalamud.Bindings.ImGui.dll')"
+           Text="DalamudLibPath must point at a folder holding Dalamud.dll, Dalamud.Bindings.ImGui.dll and cimgui.dll (for example %APPDATA%\XIVLauncher\addon\Hooks\dev). Current value: '$(DalamudLibPath)'." />
+  </Target>
 </Project>
