@@ -8,6 +8,11 @@ Renders the real `ConfigWindow`, `AutoMarketPanelWindow`, `OwnerTooltip`, `Inven
     dotnet run --project LazyMarketCompanion.UiHarness.csproj -c Release -- --game       # output/game/*.png
     dotnet run --project LazyMarketCompanion.UiHarness.csproj -c Release                 # built-in look, output/*.png (hermetic)
 
+**Build prerequisite:** `DalamudLibPath` must point at a Dalamud payload folder (Dalamud.dll, Dalamud.Bindings.ImGui.dll, cimgui.dll), e.g.
+`set DalamudLibPath=%APPDATA%\XIVLauncher\addon\Hooks\dev`. Without it the project does not resolve `Dalamud` / `Dalamud.Bindings.ImGui` and the build
+prints a long cascade of CS0246/CS0103 errors (`ImGuiWindowFlags`, `ImDrawListPtr`, ...) that looks like a stub gap but is not one; the csproj now
+stops with one clear message instead.
+
 `--strict-glyphs` fails the run when drawn text has a character without a glyph in the game font. The run also fails if a draw
 guard swallowed an exception, if `OverlayMirror` drifted from `MarketAutomation.cs`, or if the toggle/close-button interaction checks fail.
 
