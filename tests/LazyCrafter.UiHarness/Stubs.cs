@@ -160,6 +160,7 @@ namespace LazyCrafter.Adapters
         public ArtisanDispatch Artisan { get; } = new();
         public LifestreamDispatch Lifestream { get; } = new();
         public PriceMatchDispatch PriceMatch { get; } = new();
+        public WahToolsDispatch WahTools { get; } = new();
         public ReflectionGuard Guard { get; } = new();
         public VendorLocator Vendors { get; } = new();
         public VendorLocator? VendorsIfBuilt { get; set; }
@@ -188,6 +189,7 @@ namespace LazyCrafter.Adapters.Dispatch
 {
     public sealed class ArtisanDispatch { public bool Installed { get; set; } = true; }
     public sealed class PriceMatchDispatch { public bool Installed { get; set; } = true; }
+    public sealed class WahToolsDispatch { public bool Installed { get; set; } = true; }
 
     public sealed class LifestreamDispatch
     {
