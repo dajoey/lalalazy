@@ -258,6 +258,7 @@ namespace RotationSolver.Basic.Configuration
         // Targeting
         public AoEType AoEType { get; set; } = AoEType.Full;
         public ConditionBoolean AutoBurst { get; } = new(true, nameof(AutoBurst));
+        public ConditionBoolean AutoLimitBreak { get; } = new(true, nameof(AutoLimitBreak));
         public ConditionBoolean StickyTarget { get; } = new(true, nameof(StickyTarget));
         public float StickyTargetMaxRemaining { get; set; } = 30f;
         public ConditionBoolean IgnorePvPInvincibility { get; } = new(false, nameof(IgnorePvPInvincibility));
