@@ -5,9 +5,10 @@ namespace GluttonyCombo.Data;
 
 /// <summary>
 ///     One hit or heal seen on the wire whose HP change the game has not applied yet.
-///     <paramref name="addedAtMs"/> is <see cref="Environment.TickCount64"/> when it was recorded.
+///     <paramref name="addedAtMs"/> is <see cref="Environment.TickCount64"/> when it was recorded; it is required
+///     because an entry without it would be pruned on the next tick.
 /// </summary>
-public record struct PendingHPChange(ulong gameObjectId, int value, bool positiveChange, uint globalSequence = 0, long addedAtMs = 0);
+public record struct PendingHPChange(ulong gameObjectId, int value, bool positiveChange, long addedAtMs, uint globalSequence = 0);
 
 /// <summary>
 ///     The pure half of the predicted-HP tracker (<see cref="SimpleTargetState"/>), with no Dalamud

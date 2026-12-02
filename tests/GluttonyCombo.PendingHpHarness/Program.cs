@@ -37,7 +37,7 @@ const ulong Other = 0x40006F81;
     {
         if (now % 250 == 0)
         {
-            pending.Add(new PendingHPChange(Boss, hit, false, (uint)(now / 250), now));
+            pending.Add(new PendingHPChange(Boss, hit, false, now, (uint)(now / 250)));
             applied.Add((now + applyDelayMs, hit));
         }
 
@@ -64,7 +64,7 @@ const ulong Other = 0x40006F81;
 
 // ---- 2. a hit still in flight keeps counting (overkill avoidance)
 {
-    var pending = new List<PendingHPChange> { new(Boss, 12_000, false, 1, 1_000) };
+    var pending = new List<PendingHPChange> { new(Boss, 12_000, false, 1_000, 1) };
     PendingHpLedger.Prune(pending, 1_200);
     Check("in-flight hit 200 ms old: predicted HP = current - hit",
         PendingHpLedger.PredictedHp(pending, Boss, 50_000, 100_000) == 38_000);
@@ -76,8 +76,8 @@ const ulong Other = 0x40006F81;
 {
     var pending = new List<PendingHPChange>
     {
-        new(Boss, 1_000, false, 1, 0),
-        new(Boss, 2_000, false, 2, 1),
+        new(Boss, 1_000, false, 0, 1),
+        new(Boss, 2_000, false, 1, 2),
     };
     PendingHpLedger.Prune(pending, PendingHpLedger.MaxAgeMs);
     Check("entry exactly MaxAgeMs old is dropped, one 1 ms younger stays",
@@ -88,8 +88,8 @@ const ulong Other = 0x40006F81;
 {
     var pending = new List<PendingHPChange>
     {
-        new(Boss, 5_000, true, 1, 0),
-        new(Other, 90_000, false, 2, 0),
+        new(Boss, 5_000, true, 0, 1),
+        new(Other, 90_000, false, 0, 2),
     };
     Check("heal adds and clamps to max HP",
         PendingHpLedger.PredictedHp(pending, Boss, 98_000, 100_000) == 100_000);
@@ -101,7 +101,7 @@ const ulong Other = 0x40006F81;
 {
     var pending = new List<PendingHPChange>();
     for (var i = 0; i < 30_000; i++)
-        pending.Add(new PendingHPChange(Boss, 100_000, false, (uint)i, 0));
+        pending.Add(new PendingHPChange(Boss, 100_000, false, 0, (uint)i));
     Check("30,000 hits of 100k sum without overflow (predicted 0, not a wrapped value)",
         PendingHpLedger.PredictedHp(pending, Boss, 1_000_000, 10_000_000) == 0);
 }
