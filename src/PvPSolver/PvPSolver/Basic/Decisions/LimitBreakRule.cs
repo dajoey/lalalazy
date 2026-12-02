@@ -296,7 +296,7 @@ public static class LimitBreakRule
 
         if (spec.Kind != LimitBreakKind.Target)
         {
-            // OrderBy is stable: equal (caught, HP) keeps the enemies' input order, as Python's sorted does.
+            // OrderBy is stable: equal (caught, HP) keeps the enemies' input order (the caller passes them nearest first).
             LimitBreakEnemy best = candidates.OrderByDescending(e => Caught(spec, e, enemies)).ThenBy(e => e.Hp).First();
             if (Caught(spec, best, enemies) >= 1)
             {

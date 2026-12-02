@@ -182,12 +182,24 @@ internal static class AutoLimitBreakCases
         Harness.Case("the settings window lists the setting, on by default",
             Regex.IsMatch(catalog, @"Toggle\(Targeting,\s*""Attacks"",\s*""AutoLimitBreak"",\s*""[^""]+"",\s*(?:""[^""]*""\s*\+?\s*)+,\s*true\)"));
 
+        string caller = File.ReadAllText(Path.Combine(basic, "Helpers", "AutoLimitBreakCaller.cs"));
+        Harness.Case("an aimed Limit Break counts an enemy only when the game says it is usable on it AND in range and sight",
+            Regex.IsMatch(caller, @"areaLb \? selfOk && dist <= lbRange : Usable\(limitBreak, b\.GameObjectId\) && InRangeAndSight\(limitBreak\.AdjustedID, b\)"));
+        int sort = caller.IndexOf("enemies.Sort(", StringComparison.Ordinal);
+        int decide = caller.IndexOf("LimitBreakRule.Decide(", StringComparison.Ordinal);
+        Harness.Case("enemies reach the rule nearest first", sort >= 0 && decide > sort, $"sort@{sort}, decide@{decide}");
+        Harness.Case("a failed fact read is caught and logged, never taking the rotation's frame",
+            Regex.IsMatch(caller, @"try\s*\{\s*call = Decide\(limitBreak, me\);\s*\}\s*catch \(Exception ex\)\s*\{[^}]*PluginLog\.Debug[^}]*return false;"));
+
+        // Each job's generated LimitBreakPvP (its doc comment names the job, e.g. "<i>PvP</i> (MNK)") against the rule's entry for that job.
         string resx = File.ReadAllText(Path.Combine(Program.SrcRoot, "PvPSolver.SourceGenerators", "Properties", "Resources.resx"));
-        var generated = Regex.Matches(resx, @"LimitBreakPvP =&gt; (\w+)PvP").Select(m => m.Groups[1].Value).ToHashSet();
-        var named = LimitBreakRule.Specs.Values.Select(s => string.Concat(s.Name.Replace("'", "").Replace("-", "")
-            .Split(' ').Select(w => char.ToUpperInvariant(w[0]) + w[1..]))).ToHashSet();
-        Harness.Case("the rule's table names exactly the 21 generated PvP Limit Break actions",
-            generated.Count == 21 && generated.SetEquals(named),
-            string.Join(",", generated.Except(named)) + " | " + string.Join(",", named.Except(generated)));
+        var generated = new Dictionary<string, string>();
+        foreach (Match m in Regex.Matches(resx, @"PvP&lt;/i&gt; \((\w{3})\)[^\n]*\n(?:[^\n]*\n){0,4}?private sealed protected override IBaseAction LimitBreakPvP =&gt; (\w+)PvP;"))
+            generated[m.Groups[1].Value] = m.Groups[2].Value;
+        static string Ident(string name) => string.Concat(name.Replace("'", "").Replace("-", "").Split(' ').Select(w => char.ToUpperInvariant(w[0]) + w[1..]));
+        string[] wrong = [.. LimitBreakRule.Specs.Where(s => !generated.TryGetValue(s.Key, out string? g) || g != Ident(s.Value.Name))
+            .Select(s => s.Key + "=" + Ident(s.Value.Name) + "/" + (generated.TryGetValue(s.Key, out string? g) ? g : "?"))];
+        Harness.Case("each job's entry in the rule's table is that job's generated PvP Limit Break action",
+            generated.Count == 21 && wrong.Length == 0, $"{generated.Count} generated; " + string.Join(",", wrong));
     }
 }

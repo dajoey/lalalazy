@@ -68,7 +68,18 @@ public static class AutoLimitBreakCaller
             }
 
             _lastDecided = now;
-            LimitBreakCall call = Decide(limitBreak, me);
+            LimitBreakCall call;
+            try
+            {
+                call = Decide(limitBreak, me);
+            }
+            catch (Exception ex)
+            {
+                // Never let a fact read take the rotation's frame: no Limit Break this time, the rotation goes on.
+                PluginLog.Debug($"[AutoLimitBreak] decision failed: {ex.Message}");
+                return false;
+            }
+
             if (call.Verdict != LimitBreakVerdict.Fire)
             {
                 return false;
@@ -157,14 +168,20 @@ public static class AutoLimitBreakCaller
                 HasInvincibleStatus(b),
                 b.TargetObjectId == me.GameObjectId,
                 sam && b.HasStatus(true, StatusID.Kuzushi),
-                // A placed (ground) Limit Break goes where PvP Solver aims it; the game answers for the player.
-                areaLb ? selfOk && dist <= lbRange : Usable(limitBreak, b.GameObjectId)));
+                // A placed (ground) Limit Break goes where PvP Solver aims it; the game answers for the player. An aimed
+                // one counts an enemy only when the game would also let it reach that enemy now: its usable check
+                // ignores range, and an enemy the rule picks but the window cannot reach would hold the Limit Break
+                // back on every try while it stays at the edge of range.
+                areaLb ? selfOk && dist <= lbRange : Usable(limitBreak, b.GameObjectId) && InRangeAndSight(limitBreak.AdjustedID, b)));
         }
 
         if (enemies.Count == 0)
         {
             return LimitBreakCall.NotAsked;
         }
+
+        // Nearest first, as the rule's original input was: equal picks break toward the nearer enemy.
+        enemies.Sort((x, y) => MathF.Max(0f, x.Dist).CompareTo(MathF.Max(0f, y.Dist)));
 
         var party = new List<LimitBreakAlly>();
         foreach (IBattleChara a in DataCenter.PartyMembers)
