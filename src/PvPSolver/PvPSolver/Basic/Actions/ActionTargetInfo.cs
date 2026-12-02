@@ -2905,6 +2905,18 @@ public struct ActionTargetInfo(IBaseAction action)
 
 			// Hold the current target while our own timed debuff is still running on it instead of
 			// re-picking from scratch on every action (github.com/dajoey/lalalazy issue #4).
+			// A live automatic Limit Break fire goes to the rule's target even over the sticky-target hold below.
+			if (Service.Config.AutoLimitBreak && DataCenter.IsPvP && AutoLimitBreakCaller.PendingTarget is ulong limitBreakTarget)
+			{
+				foreach (var obj in filtered)
+				{
+					if (obj.GameObjectId == limitBreakTarget)
+					{
+						return obj;
+					}
+				}
+			}
+
 			if (Service.Config.StickyTarget)
 			{
 				IBattleChara? sticky = FindStickyTarget(filtered);

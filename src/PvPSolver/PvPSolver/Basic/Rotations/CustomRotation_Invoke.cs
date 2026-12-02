@@ -202,6 +202,13 @@ public partial class CustomRotation
 			// Reset target override
 			IBaseAction.TargetOverride = null;
 
+			// "Fire my Limit Break automatically": the plain Limit Break rule (LimitBreakRule) fires the job's PvP Limit
+			// Break when it pays off now, once the game confirms it can be used on the rule's target.
+			if (DataCenter.IsPvP && DataCenter.InCombat && Service.Config.AutoLimitBreak && AutoLimitBreakCaller.TryFire(LimitBreakPvP, out IAction? limitBreak))
+			{
+				return limitBreak;
+			}
+
 			// Attempt to get the GCD action
 			gcdAction = GCD();
 			IBaseAction.IgnoreClipping = false;

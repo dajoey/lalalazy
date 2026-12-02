@@ -706,6 +706,11 @@ internal partial class Configs : IPluginConfiguration
 		Filter = TargetConfig)]
 	private static readonly bool _stickyTarget = true;
 
+	[ConditionBool, UI("PvP: fire my Limit Break automatically",
+		Description = "When the game says the job's PvP Limit Break can be used, it is fired at the moment it pays off: at an enemy it kills (lowest HP first), at the enemy whose area also catches another enemy, when two or more enemies stand inside an area around the character, to protect a party member or the character below half HP, or to escape an enemy attacking the character. Otherwise it is held for a better moment.",
+		Filter = TargetConfig)]
+	private static readonly bool _autoLimitBreak = true;
+
 	[Range(1, 60, ConfigUnitType.Seconds, 0.02f)]
 	public float StickyTargetMaxRemaining { get; set; } = 30f;
 

@@ -49,6 +49,7 @@ internal static class Program
         RunGroup("MatchStartAutoOnCases", MatchStartAutoOnCases.Run);
         RunGroup("CommandGate", CommandGate.Run);
         RunGroup("SelectionGate", SelectionGate.Run);
+        RunGroup("AutoLimitBreakCases", AutoLimitBreakCases.Run);
 
         return Harness.Finish();
     }

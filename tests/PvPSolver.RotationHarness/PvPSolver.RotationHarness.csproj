@@ -32,6 +32,8 @@
   <!-- 0.1.2.33: the match-start auto-on core, compiled standalone (the Decisions glob above is a stale
        pre-reorg path that matches nothing; this include is exact so the core proves standalone). -->
   <Compile Include="..\..\src\PvPSolver\PvPSolver\Basic\Decisions\MatchStartAutoOn.cs" Link="Decisions\MatchStartAutoOn.cs" />
+  <!-- 0.1.2.41: the automatic Limit Break rule, compiled standalone. -->
+  <Compile Include="..\..\src\PvPSolver\PvPSolver\Basic\Decisions\LimitBreakRule.cs" Link="Decisions\LimitBreakRule.cs" />
   </ItemGroup>
 
   <ItemGroup>

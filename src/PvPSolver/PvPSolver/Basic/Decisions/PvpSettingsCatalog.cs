@@ -136,6 +136,9 @@ public static class PvpSettingsCatalog
             [new("Off", "Off"), new("Cleave", "Cleave"), new("Full", "Full")]),
         Toggle(Targeting, "Attacks", "AutoBurst", "Use burst abilities automatically",
             "Lets the rotation use the abilities it marks as burst.", true),
+        Toggle(Targeting, "Attacks", "AutoLimitBreak", "Fire my Limit Break automatically",
+            "When the Limit Break is ready, it is fired at the moment it pays off: an enemy it kills, two or more enemies caught, " +
+            "a party member or the character below half HP inside it, or an enemy attacking the character for Sky High. Otherwise it is held.", true),
         Toggle(Targeting, "Staying on a target", "StickyTarget", "Stay on my target while my own debuff is ticking",
             "Keeps targeting an enemy that holds a timed debuff applied by the character (Wildfire and similar), instead of jumping to another enemy.", true),
         Seconds(Targeting, "Staying on a target", "StickyTargetMaxRemaining", "Ignore my debuffs with more than this many seconds left",
