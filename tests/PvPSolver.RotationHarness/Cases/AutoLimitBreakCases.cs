@@ -189,7 +189,7 @@ internal static class AutoLimitBreakCases
         int decide = caller.IndexOf("LimitBreakRule.Decide(", StringComparison.Ordinal);
         Harness.Case("enemies reach the rule nearest first", sort >= 0 && decide > sort, $"sort@{sort}, decide@{decide}");
         Harness.Case("a failed fact read is caught and logged, never taking the rotation's frame",
-            Regex.IsMatch(caller, @"try\s*\{\s*call = Decide\(limitBreak, me\);\s*\}\s*catch \(Exception ex\)\s*\{[^}]*PluginLog\.Debug[^}]*return false;"));
+            Regex.IsMatch(caller, @"try\s*\{\s*call = Decide\(limitBreak, me\);\s*\}\s*catch \(Exception ex\)\s*\{(?:(?!\breturn\b).)*PluginLog\.Debug(?:(?!\breturn\b).)*return false;", RegexOptions.Singleline));
 
         // Each job's generated LimitBreakPvP (its doc comment names the job, e.g. "<i>PvP</i> (MNK)") against the rule's entry for that job.
         string resx = File.ReadAllText(Path.Combine(Program.SrcRoot, "PvPSolver.SourceGenerators", "Properties", "Resources.resx"));
