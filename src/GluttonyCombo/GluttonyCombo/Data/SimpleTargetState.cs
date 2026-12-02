@@ -39,15 +39,6 @@ namespace GluttonyCombo.Data
             UpdatePendingHP();
         }
 
-        public static void UpdateNaturalRegenTick(ulong gameObjectId, uint newHealth)
-        {
-            if (TargetStates.TryGetFirst(x => x.GameObjectID == gameObjectId, out var p))
-            {
-                p.CurrentHP = newHealth;
-            }
-
-        }
-
         public unsafe static void UpdatePendingHP()
         {
             // Fork (1.0.4.347): an entry stops counting PendingHpLedger.MaxAgeMs after it was recorded.

@@ -128,17 +128,14 @@ public static class ActionWatching
                 var newHealth = *(uint*)(packet + 16);
                 var newMp = *(ushort*)(packet + 20);
                 Svc.Log.Verbose($"[OpCode] Natty Regen on {tar?.Name} with new health {newHealth} and MP {newMp}");
-                SimpleTargetState.UpdateNaturalRegenTick(targetId, newHealth);
             }
 
             if (opCodeName is "EffectResult" or "EffectResultBasic")
             {
-                var newHealth = *(uint*)(packet + 28);
                 var globalSequence = *(uint*)(packet + 20);
                 var val = *(uint*)(packet + 16);
                 Svc.Log.Verbose($"[OpCode] Effect Resolved on {tar?.Name} with GS {globalSequence}.");
                 PendingHPChanges.RemoveAll(x => x.globalSequence == globalSequence);
-                SimpleTargetState.UpdateNaturalRegenTick(targetId, newHealth);
             }
 
             if (opCodeName is "Effect")

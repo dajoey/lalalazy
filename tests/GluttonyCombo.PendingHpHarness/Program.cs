@@ -1,4 +1,4 @@
-// Predicted-HP tracker cases (GluttonyCombo 1.0.4.347).
+// Predicted-HP tracker cases (GluttonyCombo 1.0.4.347; source cases C9-C11 in 1.0.4.348).
 //
 // Defect: every hit seen on the wire is recorded as a pending HP change and is only cleared when the
 // matching "effect resolved" packet is recognised. When that packet is not recognised (opcode table out
@@ -8,6 +8,11 @@
 //
 // Semantics under test: an entry stops counting MaxAgeMs after it was recorded, whatever the packets do;
 // a hit still in flight keeps counting (overkill avoidance is unchanged).
+//
+// Cases C9-C11 read the shipped source as text (the way CancelledCastHarness does) and assert that no
+// HP decoded from a network packet reaches SimpleTargetState: the tracker's HP comes only from the game
+// object's own CurrentHp plus in-flight pending changes, recomputed every framework tick, so a wrong
+// opcode table can no longer put a wrong HP in front of the rotation.
 
 using GluttonyCombo.Data;
 
@@ -106,5 +111,69 @@ const ulong Other = 0x40006F81;
         PendingHpLedger.PredictedHp(pending, Boss, 1_000_000, 10_000_000) == 0);
 }
 
+// ---- C9-C11 (source text): no HP decoded from a network packet is written into SimpleTargetState ----
+{
+    var root = FindRepoRoot();
+    var src = Path.Combine(root, "src", "GluttonyCombo", "GluttonyCombo", "Data");
+    var watching = StripLineComments(File.ReadAllText(Path.Combine(src, "ActionWatching.cs")));
+    var state = StripLineComments(File.ReadAllText(Path.Combine(src, "SimpleTargetState.cs")));
+
+    Check("C9: ActionWatching.cs never calls UpdateNaturalRegenTick (no packet-decoded HP write)",
+        !watching.Contains("UpdateNaturalRegenTick("));
+    Check("C10: SimpleTargetState.cs no longer defines UpdateNaturalRegenTick",
+        !state.Contains("UpdateNaturalRegenTick"));
+
+    const string removeBySequence = "PendingHPChanges.RemoveAll(x => x.globalSequence == globalSequence)";
+    var occurrences = CountOccurrences(watching, removeBySequence);
+    Check("C11: pending entries are still cleared by global sequence in exactly two places " +
+          "(the effect-resolved branch and the 1.5 s timeout)",
+        occurrences == 2, $"{occurrences} occurrences of the RemoveAll");
+    var resolved = watching.IndexOf("Effect Resolved", StringComparison.Ordinal);
+    var nextBranch = resolved < 0 ? -1 : watching.IndexOf("if (opCodeName", resolved, StringComparison.Ordinal);
+    Check("C11: the effect-resolved branch still clears one pending entry by global sequence",
+        resolved >= 0 && nextBranch > resolved && watching[resolved..nextBranch].Contains(removeBySequence));
+}
+
 Console.WriteLine(failures == 0 ? "OK" : $"{failures} FAILED");
 return failures == 0 ? 0 : 1;
+
+static string FindRepoRoot()
+{
+    for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent!)
+    {
+        if (File.Exists(Path.Combine(d.FullName, "src", "GluttonyCombo", "GluttonyCombo.slnx")))
+            return d.FullName;
+    }
+
+    throw new DirectoryNotFoundException(
+        "lalalazy repo root (src/GluttonyCombo/GluttonyCombo.slnx) not found above " + AppContext.BaseDirectory);
+}
+
+/// <summary>Line comments become spaces, so a match never lands on commented-out code.</summary>
+static string StripLineComments(string s)
+{
+    var o = s.ToCharArray();
+    for (var i = 0; i < s.Length; i++)
+    {
+        if (s[i] == '/' && i + 1 < s.Length && s[i + 1] == '/')
+        {
+            while (i < s.Length && s[i] != '\n')
+            {
+                o[i] = ' ';
+                i++;
+            }
+        }
+    }
+
+    return new string(o);
+}
+
+static int CountOccurrences(string s, string needle)
+{
+    var count = 0;
+    for (var i = s.IndexOf(needle, StringComparison.Ordinal);
+         i >= 0;
+         i = s.IndexOf(needle, i + needle.Length, StringComparison.Ordinal))
+        count++;
+    return count;
+}

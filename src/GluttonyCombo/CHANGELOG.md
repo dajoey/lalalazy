@@ -1,4 +1,10 @@
-﻿## v1.0.4.347 (2026-12-01) [testing]
+﻿## v1.0.4.348 (2026-12-01) [testing]
+### Changed
+- **Enemy health checks no longer read HP values decoded from network packets.** A network message table that can fall out of step with a game update could make a received packet be misread and a wrong health value written onto the tracker the auto-rotation reads. The tracker's health now comes only from the game object itself plus damage still in flight, recomputed every frame, so a misread packet can no longer put a wrong health in front of the rotation. Damage still in flight is still counted, so overkill avoidance is unchanged.
+### Notes
+- Testing channel only; the production channel is unchanged. Not verified in play yet.
+
+## v1.0.4.347 (2026-12-01) [testing]
 ### Fixed
 - **The auto-rotation no longer stops attacking an enemy once it falls to about half health.** Every hit seen on the network is held as pending damage until the game confirms it, and the rotation skips enemies whose health minus pending damage is zero. The confirmation was only recognised through a network message table that can fall out of step with a game update; when it did, no pending hit was ever cleared, the whole fight's damage stayed counted twice, and every enemy looked dead at about half health. Bosses and trash alike stopped being attacked from that point while manual presses kept working. A pending hit now stops counting 1.5 seconds after it was seen, whether or not the confirmation is recognised, so only damage still in flight is counted.
 ### Notes
