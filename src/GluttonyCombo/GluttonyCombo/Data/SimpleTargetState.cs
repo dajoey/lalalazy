@@ -50,16 +50,17 @@ namespace GluttonyCombo.Data
 
         public unsafe static void UpdatePendingHP()
         {
+            // Fork (1.0.4.347): an entry stops counting PendingHpLedger.MaxAgeMs after it was recorded.
+            // Entries were only cleared by recognised "effect resolved" packets; with an opcode table out
+            // of step with the game build none were, so every direct hit of the fight stayed subtracted,
+            // predicted HP reached 0 at about half the enemy's health, and DPSTargeting.Query dropped it.
+            PendingHpLedger.Prune(ActionWatching.PendingHPChanges, Environment.TickCount64);
+
             foreach (var o in TargetStates)
             {
                 if (o.GameObjectID.GetObject() is IBattleChara t)
                 {
-                    int hpDelta = ActionWatching.PendingHPChanges
-                                .Where(x => x.gameObjectId == o.GameObjectID)
-                                .Sum(x => x.positiveChange ? x.value : -x.value);
-
-                    long currentHp = t.CurrentHp;
-                    o.CurrentHP = (uint)Math.Clamp(currentHp + hpDelta, 0L, (long)t.MaxHp);
+                    o.CurrentHP = PendingHpLedger.PredictedHp(ActionWatching.PendingHPChanges, o.GameObjectID, t.CurrentHp, t.MaxHp);
                     if (t.NameId == 541 && o.CurrentHP == 0)
                         o.CurrentHP = o.MaxHP;
                 }

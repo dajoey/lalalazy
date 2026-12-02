@@ -298,7 +298,7 @@ public static class ActionWatching
                         }
 
                         if (Service.Configuration.OpCodes is { } codes && codes.GameVersion == Framework.Instance()->GameVersionString)
-                            PendingHPChanges.Add(new PendingHPChange(effObjectId, eff.DamageHealValue, effType == ActionEffectType.Heal, header->GlobalSequence));
+                            PendingHPChanges.Add(new PendingHPChange(effObjectId, eff.DamageHealValue, effType == ActionEffectType.Heal, header->GlobalSequence, Environment.TickCount64));
                     }
 
                     // Event: MP Gain or MP Loss
@@ -852,5 +852,4 @@ public static class ActionWatching
         Ability = 4,
     }
 
-    public record struct PendingHPChange(ulong gameObjectId, int value, bool positiveChange, uint globalSequence = 0);
 }

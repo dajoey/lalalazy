@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Predicted-HP tracker: asserts the pending-HP ledger offline against the exact code that ships.
+       Plain console app, no Dalamud. Compiles the REAL
+       src/GluttonyCombo/GluttonyCombo/Data/PendingHpLedger.cs - the pure core SimpleTargetState
+       uses for the predicted HP the auto-rotation's enemy filter reads.
+         dotnet build tests/GluttonyCombo.PendingHpHarness -c Release
+         dotnet tests/GluttonyCombo.PendingHpHarness/bin/Release/net10.0/GluttonyCombo.PendingHpHarness.dll
+       Prints PASS/FAIL per case, "OK" and exit 0 when every case passes. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>GluttonyCombo.PendingHpHarness</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NoWarn>$(NoWarn);CS1574;CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="..\..\src\GluttonyCombo\GluttonyCombo\Data\PendingHpLedger.cs" Link="PendingHpLedger.cs" />
+  </ItemGroup>
+</Project>

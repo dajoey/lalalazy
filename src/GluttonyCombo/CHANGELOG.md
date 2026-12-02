@@ -1,4 +1,10 @@
-﻿## v1.0.4.346 (2026-11-30) [testing]
+﻿## v1.0.4.347 (2026-12-01) [testing]
+### Fixed
+- **The auto-rotation no longer stops attacking an enemy once it falls to about half health.** Every hit seen on the network is held as pending damage until the game confirms it, and the rotation skips enemies whose health minus pending damage is zero. The confirmation was only recognised through a network message table that can fall out of step with a game update; when it did, no pending hit was ever cleared, the whole fight's damage stayed counted twice, and every enemy looked dead at about half health. Bosses and trash alike stopped being attacked from that point while manual presses kept working. A pending hit now stops counting 1.5 seconds after it was seen, whether or not the confirmation is recognised, so only damage still in flight is counted.
+### Notes
+- Testing channel only; the production channel is unchanged. Not verified in play yet.
+
+## v1.0.4.346 (2026-11-30) [testing]
 ### Changed
 - **The debug log's running-combo line reads the filtered combo list directly instead of copying it into an array first** (merged from upstream WrathCombo). The logged count and combo names are unchanged.
 - **The loaded-plugin list in the debug file is now sorted by plugin name.**
