@@ -1,4 +1,7 @@
-﻿## v0.1.1.16 (2026-12-01) [testing]
+﻿## v0.1.1.17 (2026-12-02) [testing]
+- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream cleanup that drops the duplicate tooltip interface list from the base node class; every node still exposes the text, action, item and inventory-item tooltips through the common node interface, and the hub window builds through the same nodes as before.
+
+## v0.1.1.16 (2026-12-01) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream interface fixes: every node now exposes the text, action, item and inventory-item tooltip interfaces and the node builder gains a stand-alone tab bar; the hub window builds through the same nodes as before.
 
 ## v0.1.1.15 (2026-11-30) [testing]

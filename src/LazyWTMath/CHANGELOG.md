@@ -1,3 +1,7 @@
+## v3.2.3.18 (2026-12-02) [testing]
+- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream cleanup that drops the duplicate tooltip interface list from the base node class; every node still exposes the text, action, item and inventory-item tooltips through the common node interface.
+- No setting or probability-window behavior changes; the overlay builds through the same nodes as before.
+
 ## v3.2.3.17 (2026-12-01) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream interface fixes: every node now exposes the text, action, item and inventory-item tooltip interfaces, the checkbox node interface extends the common node interface, and the node builder gains a stand-alone tab bar.
 - No setting or probability-window behavior changes; the overlay builds through the same nodes as before.
