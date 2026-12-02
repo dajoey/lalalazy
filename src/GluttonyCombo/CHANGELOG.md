@@ -1,4 +1,11 @@
-﻿## v1.0.4.348 (2026-12-01) [testing]
+﻿## v1.0.4.349 (2026-12-01) [testing]
+### Fixed
+- **The White Mage and Astrologian raidwide regen locks no longer re-press their cast-time regen while the player is moving.** The movement stand-down only applied until the lock's first press: once latched, the lock re-queued the roughly two-second Medica III / Helios Conjunction cast on every tick while the player moved, until its four-second expiry let go. In a recorded fight the lock started Medica III ten times across six seconds around one raidwide, with eight of those casts cancelled a fraction of a second in. A moving player now gets no regen press at all, latched or not; the lock presses again on the first tick standing still before the expiry, or hands the movement to the Orbwalker when that integration is on.
+- **Raidwide regen presses and completions now write one diagnostic log line each** (rate-limited to one per 250 milliseconds), so a second, unexplained re-press after a landed cast can be attributed to its cause from play data.
+### Notes
+- Testing channel only; the production channel is unchanged. Not verified in play yet.
+
+## v1.0.4.348 (2026-12-01) [testing]
 ### Changed
 - **Enemy health checks no longer read HP values decoded from network packets.** A network message table that can fall out of step with a game update could make a received packet be misread and a wrong health value written onto the tracker the auto-rotation reads. The tracker's health now comes only from the game object itself plus damage still in flight, recomputed every frame, so a misread packet can no longer put a wrong health in front of the rotation. Damage still in flight is still counted, so overkill avoidance is unchanged.
 ### Notes

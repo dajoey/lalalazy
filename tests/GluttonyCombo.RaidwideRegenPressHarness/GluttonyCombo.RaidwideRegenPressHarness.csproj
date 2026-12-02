@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- RaidwideRegenPressHarness (2026-12-01): the movement guard of the WHM/AST raidwide regen
+       locks. The live defect (2026-12-01, Mistwake WHM): the guard was `!pending && IsMoving()`,
+       so once the lock's first press latched `pending` the guard was skipped and the lock
+       re-queued the ~2 s Medica III cast on every moving tick until the 4 s latch expiry - 10
+       Medica III starts in ~6 s, 8 of them cancelled 0.1-0.4 s in, party at 100% HP. The gate
+       now ignores the latch: a moving player never gets a press, latched or not, and the lock
+       presses again on the first still tick before expiry.
+       WHAT IS REAL HERE: the shipped RaidwideRegenPressGate.cs (compiled in, like
+       RangeFallbackHarness) is the exact function both locks consult; the C6 cases read the
+       shipped AutoRotationController.cs as text to prove both locks route their guard through
+       it (the locks are compiled into no harness - the job harnesses fake that class). Pure
+       source, no Dalamud.
+         dotnet build tests/GluttonyCombo.RaidwideRegenPressHarness -c Release
+         dotnet tests/GluttonyCombo.RaidwideRegenPressHarness/bin/Release/net10.0/GluttonyCombo.RaidwideRegenPressHarness.dll
+       Prints PASS/FAIL per case, "OK" and exit 0 when every case passes. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>GluttonyCombo.RaidwideRegenPressHarness</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NoWarn>$(NoWarn);CS1574;CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="..\..\src\GluttonyCombo\GluttonyCombo\AutoRotation\RaidwideRegenPressGate.cs" Link="RaidwideRegenPressGate.cs" />
+  </ItemGroup>
+</Project>

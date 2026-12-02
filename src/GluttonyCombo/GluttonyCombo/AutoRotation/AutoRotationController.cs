@@ -1417,7 +1417,8 @@ internal unsafe class AutoRotationController
     private static bool WhmRaidwideRegenLock()
     {
         // Commit-latch safety: never lock forever if the cast somehow never lands.
-        if (_whmRegenPending && DateTime.UtcNow > _whmRegenExpiry)
+        bool whmLatchExpiredThisTick = _whmRegenPending && DateTime.UtcNow > _whmRegenExpiry;
+        if (whmLatchExpiredThisTick)
         {
             _whmRegenPending = false;
         }
@@ -1475,6 +1476,10 @@ internal unsafe class AutoRotationController
         if (!castingRegen &&
             (JustUsed(WHM.Medica2, 1.5f) || JustUsed(WHM.Medica3, 1.5f)))
         {
+            LogRegenLine("WHM", "complete", regen, _whmRegenPending, _whmRegenArmed,
+                whmLatchExpiredThisTick, MsSinceLastUse(WHM.Medica2, WHM.Medica3),
+                FireInMs(_whmRegenFireAt), vfxFire, fireNow, TimedRegenGate.LiveFromCast,
+                IsMoving(), ref _whmRlLastCompleteLogTick);
             _whmRegenPending = false;
             _whmRegenArmed = false;
             TimedRegenGate.Disarm();
@@ -1492,12 +1497,19 @@ internal unsafe class AutoRotationController
             return true;
         }
 
-        // Movement kills a hard cast. Not committed yet -> stand down this tick but STAY ARMED;
-        // it fires the moment movement stops (slightly late beats never).
-        if (!_whmRegenPending && IsMoving())
+        // Movement kills a hard cast, committed or not -> stand down this tick but STAY ARMED;
+        // it fires the moment movement stops (slightly late beats never). The gate ignores the
+        // pending latch on purpose: the old `!_whmRegenPending && IsMoving()` guard was skipped
+        // once latched, so a moving player re-queued Medica III every tick until the 4 s expiry
+        // (2026-12-01 Mistwake: 10 Medica III starts in ~6 s, 8 cancelled, party at 100%).
+        if (!RaidwideRegenPressGate.MayPress(IsMoving(), cfg.OrbwalkerIntegration && OrbwalkerIPC.CanOrbwalk, _whmRegenPending))
             return false;
 
         // Claim the next GCD for the regen (queues if a GCD is mid-cast).
+        LogRegenLine("WHM", "press", regen, _whmRegenPending, _whmRegenArmed,
+            whmLatchExpiredThisTick, MsSinceLastUse(WHM.Medica2, WHM.Medica3),
+            FireInMs(_whmRegenFireAt), vfxFire, fireNow, TimedRegenGate.LiveFromCast,
+            IsMoving(), ref _whmRlLastPressLogTick);
         bool cast = ActionManager.Instance()->UseAction(ActionType.Action, regen, Player.Object.GameObjectId);
         if (!_whmRegenPending)
         {
@@ -1513,7 +1525,8 @@ internal unsafe class AutoRotationController
     private static bool AstRaidwideRegenLock()
     {
         // Commit-latch safety: never lock forever if the cast somehow never lands.
-        if (_astRegenPending && DateTime.UtcNow > _astRegenExpiry)
+        bool astLatchExpiredThisTick = _astRegenPending && DateTime.UtcNow > _astRegenExpiry;
+        if (astLatchExpiredThisTick)
         {
             _astRegenPending = false;
         }
@@ -1573,6 +1586,10 @@ internal unsafe class AutoRotationController
         if (!castingRegen &&
             (JustUsed(AST.AspectedHelios, 1.5f) || JustUsed(AST.HeliosConjuction, 1.5f)))
         {
+            LogRegenLine("AST", "complete", regen, _astRegenPending, _astRegenArmed,
+                astLatchExpiredThisTick, MsSinceLastUse(AST.AspectedHelios, AST.HeliosConjuction),
+                FireInMs(_astRegenFireAt), vfxFire, fireNow, TimedRegenGate.LiveFromCast,
+                IsMoving(), ref _astRlLastCompleteLogTick);
             _astRegenPending = false;
             _astRegenArmed = false;
             TimedRegenGate.Disarm();
@@ -1590,11 +1607,17 @@ internal unsafe class AutoRotationController
             return true;
         }
 
-        // Movement: not committed yet -> stand down this tick but STAY ARMED.
-        if (!_astRegenPending && IsMoving())
+        // Movement kills a hard cast, committed or not -> stand down this tick but STAY ARMED
+        // (same gate as the WHM lock; the old `!_astRegenPending && IsMoving()` guard was
+        // skipped once latched and re-queued the cast on every moving tick).
+        if (!RaidwideRegenPressGate.MayPress(IsMoving(), cfg.OrbwalkerIntegration && OrbwalkerIPC.CanOrbwalk, _astRegenPending))
             return false;
 
         // Claim the next GCD for the regen (queues if a GCD is mid-cast).
+        LogRegenLine("AST", "press", regen, _astRegenPending, _astRegenArmed,
+            astLatchExpiredThisTick, MsSinceLastUse(AST.AspectedHelios, AST.HeliosConjuction),
+            FireInMs(_astRegenFireAt), vfxFire, fireNow, TimedRegenGate.LiveFromCast,
+            IsMoving(), ref _astRlLastPressLogTick);
         bool cast = ActionManager.Instance()->UseAction(ActionType.Action, regen, Player.Object.GameObjectId);
         if (!_astRegenPending)
         {
@@ -1603,6 +1626,42 @@ internal unsafe class AutoRotationController
         }
         return true; // LOCK
     }
+
+    // Raidwide regen press diagnostics (2026-12-01, Defect B): one INFO line per UseAction the
+    // locks make and one per completion-branch run, each family rate-limited to one line per
+    // 250 ms, so a re-press after a landed cast can be attributed to its state from play data
+    // (rides the ffxivdb plugin_log_lines harvest, context GluttonyCombo).
+    private static long _whmRlLastPressLogTick;
+    private static long _whmRlLastCompleteLogTick;
+    private static long _astRlLastPressLogTick;
+    private static long _astRlLastCompleteLogTick;
+
+    private static void LogRegenLine(string job, string ev, uint act, bool pending, bool armed,
+        bool latchExpiredThisTick, long sinceLastRegenMs, long fireInMs, bool vfx, bool fireNow,
+        bool ownedByCast, bool moving, ref long lastLogTick)
+    {
+        long now = Environment.TickCount64;
+        if (now - lastLogTick < 250)
+            return;
+        lastLogTick = now;
+        Svc.Log.Information(
+            $"RL|{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}|job={job}|ev={ev}|act={act}|" +
+            $"pending={(pending ? 1 : 0)}|armed={(armed ? 1 : 0)}|latchExpiredThisTick={(latchExpiredThisTick ? 1 : 0)}|" +
+            $"sinceLastRegenMs={sinceLastRegenMs}|fireInMs={fireInMs}|vfx={(vfx ? 1 : 0)}|fireNow={(fireNow ? 1 : 0)}|" +
+            $"ownedByCast={(ownedByCast ? 1 : 0)}|moving={(moving ? 1 : 0)}");
+    }
+
+    /// <summary>Ms since the most recent of the two regen actions registered as used
+    /// (ActionWatching timestamps are Environment.TickCount64-based), -1 if neither is present.</summary>
+    private static long MsSinceLastUse(uint a, uint b)
+    {
+        long latest = long.MinValue;
+        if (ActionWatching.ActionTimestamps.TryGetValue(a, out long ta) && ta > latest) latest = ta;
+        if (ActionWatching.ActionTimestamps.TryGetValue(b, out long tb) && tb > latest) latest = tb;
+        return latest == long.MinValue ? -1 : Environment.TickCount64 - latest;
+    }
+
+    private static long FireInMs(DateTime fireAt) => (long)(fireAt - DateTime.UtcNow).TotalMilliseconds;
 
     private static void HandleRaidwide(bool multihit)
     {
