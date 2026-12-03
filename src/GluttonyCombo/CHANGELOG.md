@@ -1,4 +1,12 @@
-﻿## v1.0.4.349 (2026-12-01) [testing]
+﻿## v1.0.4.350 (2026-12-03) [testing]
+### Changed
+- **Blocked and parried hits now count toward tracked health** (merged from upstream WrathCombo). The network effect reader only treated plain damage and heal entries as health changes, so a hit that was blocked or parried was skipped by the party health estimate and by the in-flight damage estimate the auto-rotation uses to skip nearly-dead enemies. Those entries carry the reduced damage the target actually took and are now counted.
+- **Server opcode names are looked up through a cached table** instead of a linear search wrapped in a try/catch on every network packet (merged from upstream WrathCombo). No behavior change.
+### Notes
+- Testing channel only; the production channel is unchanged. Not verified in play yet.
+- Upstream's own pending-health rework in the same release (batched effect-result parsing, a pending-entry timeout, packet-decoded health written back to the enemy tracker) was not taken: the fork's 1.0.4.347 and 1.0.4.348 pending-health design already expires pending entries after 1.5 seconds and keeps packet-decoded health out of the tracker, and is unchanged.
+
+## v1.0.4.349 (2026-12-01) [testing]
 ### Fixed
 - **The White Mage and Astrologian raidwide regen locks no longer re-press their cast-time regen while the player is moving.** The movement stand-down only applied until the lock's first press: once latched, the lock re-queued the roughly two-second Medica III / Helios Conjunction cast on every tick while the player moved, until its four-second expiry let go. In a recorded fight the lock started Medica III ten times across six seconds around one raidwide, with eight of those casts cancelled a fraction of a second in. A moving player now gets no regen press at all, latched or not; the lock presses again on the first tick standing still before the expiry, or hands the movement to the Orbwalker when that integration is on.
 - **Raidwide regen presses and completions now write one diagnostic log line each** (rate-limited to one per 250 milliseconds), so a second, unexplained re-press after a landed cast can be attributed to its cause from play data.
