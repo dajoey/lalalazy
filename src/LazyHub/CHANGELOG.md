@@ -1,4 +1,8 @@
-﻿## v0.1.1.17 (2026-12-02) [testing]
+﻿## v0.1.1.18 (2026-12-03) [testing]
+- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream disposal rework: when the hub window closes, its nodes are now taken out of the game's resource lists in one batch instead of one node at a time, and the toolkit's tab controls build tabs lazily by default.
+- No other behavior changes; the hub window builds through the same nodes as before.
+
+## v0.1.1.17 (2026-12-02) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream cleanup that drops the duplicate tooltip interface list from the base node class; every node still exposes the text, action, item and inventory-item tooltips through the common node interface, and the hub window builds through the same nodes as before.
 
 ## v0.1.1.16 (2026-12-01) [testing]
