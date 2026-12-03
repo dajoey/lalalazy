@@ -113,12 +113,7 @@ public static class ActionWatching
 
         if (Service.Configuration.OpCodes is { } codes && codes.GameVersion == Framework.Instance()->GameVersionString)
         {
-            var opCodeName = "";
-            try
-            {
-                opCodeName = Service.Configuration.OpCodesBackup.First(x => x.Version == codes.RetailVersion).Lists.ServerZoneIpcType.First(x => x.Opcode == opCode).Name;
-            }
-            catch { }
+            var opCodeName = GetOpCodeName(codes.RetailVersion, opCode);
 
             if (!string.IsNullOrEmpty(opCodeName))
                 Svc.Log.Verbose($"[OpCodeVerboseAf] Found {opCodeName} on {tar?.Name}");
@@ -146,6 +141,28 @@ public static class ActionWatching
                 Svc.Framework.RunOnTick(() => PendingHPChanges.RemoveAll(x => x.globalSequence == globalSequence), TimeSpan.FromSeconds(1.5f));
             }
         }
+    }
+
+    private static Dictionary<int, string>? _opCodeNames;
+    private static string? _opCodeNamesVersion;
+
+    /// <summary> Gets the name of a server zone opcode for the given retail version, or an empty string if unknown. </summary>
+    private static string GetOpCodeName(string retailVersion, int opCode)
+    {
+        if (_opCodeNames is null || _opCodeNamesVersion != retailVersion)
+        {
+            var names = new Dictionary<int, string>();
+            var list = Service.Configuration.OpCodesBackup.FirstOrDefault(x => x.Version == retailVersion)?.Lists?.ServerZoneIpcType;
+            if (list is not null)
+                foreach (var code in list)
+                    if (code?.Name is not null)
+                        names.TryAdd(code.Opcode, code.Name);
+
+            _opCodeNames = names;
+            _opCodeNamesVersion = retailVersion;
+        }
+
+        return _opCodeNames.TryGetValue(opCode, out var name) ? name : "";
     }
 
     private static void ActorControlDetour(uint entityId, uint category, uint arg1, uint arg2, uint arg3, uint arg4, uint arg5, uint arg6, uint arg7, uint arg8, GameObjectId targetId, bool isRecorded)
@@ -282,11 +299,12 @@ public static class ActionWatching
 #endif
 
                     // Event: Heal or Damage
-                    if (effType is ActionEffectType.Heal or ActionEffectType.Damage)
+                    if (effType is ActionEffectType.Heal or ActionEffectType.Damage or ActionEffectType.BlockedDamage or ActionEffectType.ParriedDamage)
                     {
+                        var isHeal = effType is ActionEffectType.Heal;
                         if (partyMembers.TryGetValue(targetId, out var member))
                         {
-                            member.CurrentHP = (uint)(effType == ActionEffectType.Damage
+                            member.CurrentHP = (uint)(!isHeal
                                 ? Math.Min(member.BattleChara.MaxHp, member.CurrentHP - eff.DamageHealValue)
                                 : Math.Min(member.BattleChara.MaxHp, member.CurrentHP + eff.DamageHealValue));
 
@@ -295,7 +313,7 @@ public static class ActionWatching
                         }
 
                         if (Service.Configuration.OpCodes is { } codes && codes.GameVersion == Framework.Instance()->GameVersionString)
-                            PendingHPChanges.Add(new PendingHPChange(effObjectId, eff.DamageHealValue, effType == ActionEffectType.Heal, Environment.TickCount64, header->GlobalSequence));
+                            PendingHPChanges.Add(new PendingHPChange(effObjectId, eff.DamageHealValue, isHeal, Environment.TickCount64, header->GlobalSequence));
                     }
 
                     // Event: MP Gain or MP Loss
