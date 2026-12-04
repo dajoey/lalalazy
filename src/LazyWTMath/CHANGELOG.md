@@ -1,3 +1,7 @@
+## v3.2.3.20 (2026-12-04) [testing]
+- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: timeline label sets now free their key-frame memory when disposed (a memory leak fix), and the toolkit's component nodes and tab controls share a common component interface.
+- No setting or probability-window behavior changes; the overlay builds through the same nodes as before.
+
 ## v3.2.3.19 (2026-12-03) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream disposal rework: when a window closes, its nodes are now taken out of the game's resource lists in one batch per window instead of one node at a time, and the toolkit's tab controls build tabs lazily by default.
 - No setting or probability-window behavior changes; the overlay builds through the same nodes as before.
