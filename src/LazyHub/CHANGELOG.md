@@ -1,4 +1,8 @@
-﻿## v0.1.1.19 (2026-12-04) [testing]
+﻿## v0.1.1.20 (2026-12-05) [testing]
+- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: text inputs refresh the string they display, overlays dispose asynchronously and warn when attached more than once, drop-down lists no longer crash in a reported case, and the combo builder accepts a missing initial value.
+- No other behavior changes; the hub window builds through the same nodes as before.
+
+## v0.1.1.19 (2026-12-04) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: timeline label sets now free their key-frame memory when disposed (a memory leak fix), and the toolkit's component nodes and tab controls share a common component interface.
 - No other behavior changes; the hub window builds through the same nodes as before.
 
