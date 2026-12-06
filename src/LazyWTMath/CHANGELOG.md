@@ -1,3 +1,7 @@
+## v3.2.3.22 (2026-12-06) [testing]
+- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: a window that is closed asynchronously now waits one game frame per check instead of a fixed 16 ms delay, tab bars also run the selected tab's own click action, and the toolkit gains a list builder without a selection callback, a checkbox-row builder and a compact class-job list item.
+- No setting or probability-window behavior changes; the overlay builds through the same nodes as before.
+
 ## v3.2.3.21 (2026-12-05) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: text inputs refresh the string they display, overlays dispose asynchronously and warn when attached more than once, drop-down lists no longer crash in a reported case, and the combo builder accepts a missing initial value.
 - No setting or probability-window behavior changes; the overlay builds through the same nodes as before.
