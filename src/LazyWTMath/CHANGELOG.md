@@ -1,3 +1,7 @@
+## v3.2.3.23 (2026-12-07) [testing]
+- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: a window opened asynchronously now waits one game frame per check instead of a fixed 16 ms delay, windows get a hook that runs after their placeholder texts are set up, placeholder text is also set up when a node holding such text children is attached and when a lazy tab is built, and the toolkit gains a currency search popup, a centered icon node, icon builder extensions and a compact item list item.
+- No setting or probability-window behavior changes; the overlay builds through the same nodes as before.
+
 ## v3.2.3.22 (2026-12-06) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: a window that is closed asynchronously now waits one game frame per check instead of a fixed 16 ms delay, tab bars also run the selected tab's own click action, and the toolkit gains a list builder without a selection callback, a checkbox-row builder and a compact class-job list item.
 - No setting or probability-window behavior changes; the overlay builds through the same nodes as before.
