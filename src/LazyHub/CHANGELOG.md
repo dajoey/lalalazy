@@ -1,4 +1,8 @@
-﻿## v0.1.1.22 (2026-12-07) [testing]
+﻿## v0.1.1.23 (2026-12-08) [testing]
+- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: the search popups (class job, currency, gearset, item, string, territory and window) now share one search interface and set their own names and titles, the icon picker gains a Browse Icons button that opens the game's icon list and a reworked layout, and drop-down nodes can have their value set without triggering their change callback.
+- No other behavior changes; the hub window builds through the same nodes as before.
+
+## v0.1.1.22 (2026-12-07) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: a window opened asynchronously now waits one game frame per check instead of a fixed 16 ms delay, windows get a hook that runs after their placeholder texts are set up, placeholder text is also set up when a node holding such text children is attached and when a lazy tab is built, and the toolkit gains a currency search popup, a centered icon node, icon builder extensions and a compact item list item.
 - No other behavior changes; the hub window builds through the same nodes as before.
 
