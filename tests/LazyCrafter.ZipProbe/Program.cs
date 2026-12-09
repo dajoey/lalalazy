@@ -1,12 +1,18 @@
 using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.Loader;
+using System.Text;
 using Lumina;
 
 // Proves the PACKAGED zip is self-sufficient: extracts plugins/LazyCrafter/testing/testing.zip to a temp dir,
 // loads LazyCrafter.dll from THAT dir in its own AssemblyLoadContext (the way Dalamud loads a plugin - resolving
 // only from the plugin folder plus Dalamud's own already-loaded assemblies), and runs LuminaGameData.Load +
 // VendorLocator against the real sqpack. Reports drop / desynth counts and the gil-shop index sizes.
+//
+// It also enforces the DISPATCH CONTRACT on the shipped binary, and this part needs no game install: the
+// crafting-IPC probe must be ABSENT (removed in 0.1.7.18 - the reshaped upstream IPC adds its gather list
+// Enabled=false and IPC-owned, so an IPC-created list can never be driven or gathered) and the reflection
+// hand-off must be PRESENT (positive controls). This is the check that fails on the 0.1.7.17 zip.
 //
 // Also runs a NEGATIVE CONTROL first: the same zip contents with Sylvan.Data.Csv.dll removed, which must
 // reproduce the shipped 0.1.0.0 failure (0 desynth sources) - otherwise the positive result proves nothing.
@@ -42,11 +48,6 @@ if (!File.Exists(zip))
     Console.WriteLine($"SKIP: no packaged zip at {zip} - this host has no staged LazyCrafter release to prove self-sufficient (stage one or pass the zip path).");
     return 0;
 }
-if (!Directory.Exists(sqpack))
-{
-    Console.WriteLine($"SKIP: no game install at {sqpack} - this probe loads the real sqpack to count drops, desynth sources and vendor NPCs, and this host has none.");
-    return 0;
-}
 
 var full = Path.Combine(Path.GetTempPath(), "lazycrafter-zipprobe", "full");
 var stripped = Path.Combine(Path.GetTempPath(), "lazycrafter-zipprobe", "stripped");
@@ -64,6 +65,15 @@ if (hadSylvan) File.Delete(strippedSylvan);
 Console.WriteLine("zip entries:");
 foreach (var f in Directory.GetFiles(full).OrderBy(x => x))
     Console.WriteLine($"  {Path.GetFileName(f),-34} {new FileInfo(f).Length,10:N0}");
+
+// Runs whenever a zip exists - before the sqpack skip - so the dispatch contract holds on every host.
+var contractOk = CheckDispatchContract(full);
+
+if (!Directory.Exists(sqpack))
+{
+    Console.WriteLine($"SKIP: no game install at {sqpack} - the self-sufficiency probe loads the real sqpack to count drops, desynth sources and vendor NPCs, and this host has none. The dispatch contract above still ran.");
+    return contractOk ? 0 : 1;
+}
 
 // Dalamud's assemblies (Lumina, Dalamud, FFXIVClientStructs...) are already loaded in the game process; here
 // the default context stands in for that, so the plugin context shares them exactly as it does in-game.
@@ -91,6 +101,7 @@ if (real.Failures != 0) { Console.WriteLine("FAIL: the packaged zip still report
 if (real.Drops < 7000) { Console.WriteLine($"FAIL: drops {real.Drops} < 7000 (offline reference 7,843)."); ok = false; }
 if (real.Desynth < 20000) { Console.WriteLine($"FAIL: desynth sources {real.Desynth} < 20000 (offline reference 21,997)."); ok = false; }
 if (real.PlacedNpcs <= control.PlacedNpcs) { Console.WriteLine($"FAIL: VendorLocator placed NPCs did not improve ({control.PlacedNpcs} -> {real.PlacedNpcs})."); ok = false; }
+if (!contractOk) ok = false;
 
 Console.WriteLine(ok ? "OK" : "FAILED");
 return ok ? 0 : 1;
@@ -134,7 +145,64 @@ Result Run(string dir, string label)
     return new Result(drops, desynth, shopItems, placed, failures < 0 ? 0 : failures);
 }
 
+/// <summary>The dispatch contract on the shipped binary: the crafting-IPC probe absent, the reflection hand-off
+/// present. String literals live in the #US heap (UTF-16LE); C# type/field names live in the #Strings heap (UTF-8) -
+/// the same two-encoding rule the gate watcher's DLL scan uses.</summary>
+static bool CheckDispatchContract(string dir)
+{
+    Console.WriteLine();
+    Console.WriteLine("---- dispatch contract (crafting IPC removed 0.1.7.18)");
+    var dll = Path.Combine(dir, "LazyCrafter.dll");
+    if (!File.Exists(dll)) { Console.WriteLine("FAIL: the zip has no LazyCrafter.dll."); return false; }
+    var bytes = File.ReadAllBytes(dll);
+
+    var ok = true;
+    foreach (var (needle, utf16) in new (string, bool)[]
+    {
+        ("Crafting.AddMaterialsToList", true),
+        ("Crafting.GetListCount", true),
+        ("HasCraftingIpc", false),
+        ("_addMaterials", false),
+        ("_listCount", false),
+    })
+        if (Contains(bytes, needle, utf16))
+        {
+            Console.WriteLine($"FAIL: LazyCrafter.dll still carries the crafting-IPC probe: \"{needle}\" ({(utf16 ? "string literal" : "type/field name")}).");
+            ok = false;
+        }
+
+    foreach (var (needle, utf16) in new (string, bool)[]
+    {
+        ("enabled and auto-gather started", true),
+        ("GatherBuddy.Crafting.CraftingGatherBridge", true),
+        ("GbrDispatch", false),
+        ("ArcDispatch", false),
+    })
+        if (!Contains(bytes, needle, utf16))
+        {
+            Console.WriteLine($"FAIL: LazyCrafter.dll lost the reflection hand-off control: \"{needle}\".");
+            ok = false;
+        }
+
+    if (ok) Console.WriteLine("dispatch contract: OK - crafting-IPC probe absent, reflection hand-off present.");
+    return ok;
+}
+
+/// <summary>Naive byte search - the needles are short and the DLL is a few MB.</summary>
+static bool Contains(byte[] hay, string needle, bool utf16)
+{
+    var p = (utf16 ? Encoding.Unicode : Encoding.UTF8).GetBytes(needle);
+    for (var i = 0; i <= hay.Length - p.Length; i++)
+    {
+        var j = 0;
+        while (j < p.Length && hay[i + j] == p[j]) j++;
+        if (j == p.Length) return true;
+    }
+    return false;
+}
+
 record struct Result(int Drops, int Desynth, int ShopItems, int PlacedNpcs, int Failures);
+
 
 /// <summary>Mirrors Dalamud's per-plugin load context: share what the host already loaded, otherwise resolve
 /// from the plugin's own folder (the extracted zip), then Dalamud's dev folder.</summary>

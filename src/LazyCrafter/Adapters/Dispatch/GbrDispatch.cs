@@ -7,16 +7,16 @@ namespace LazyCrafter.Adapters.Dispatch;
 /// <summary>
 /// Hands a gather list to GatherBuddyReborn (Plan §Phase 5 task 2, Scope §3.4 "Gather").
 /// <para>
-/// F1 (card t_f2e5cfd7): prefers GBR's crafting IPC (<c>GatherBuddyReborn.Crafting.AddMaterialsToList</c>), which wraps
-/// the same <c>CraftingGatherBridge.CreatePersistentGatherList</c> with replace semantics. The upstream proposal
-/// (PR #662) was closed unmerged; the maintainer folded it upstream in a modified shape (PR #692, merged 2026-12-09,
-/// 0cd89a4e): same four channel names under the same prefix, but GBR's IPC now only mutates or deletes lists it created
-/// itself (<c>AutoGatherList.CreatedByCraftingIpc</c>) and returns 0/false/-1 for a non-IPC-owned or ambiguous list name.
-/// The reflection path below therefore stays the permanent fallback: every IPC 0 defers to it (it deletes stale
-/// same-name lists and recreates), so an older reflection-created list never wedges the IPC path.
+/// The crafting IPC is NOT used (decision 2026-12-09, review round 1 on the 0.1.7.17 re-pin): GBR's reshaped
+/// crafting IPC (proposed as PR #662, folded upstream in #692, merge 0cd89a4e) adds its gather list with
+/// <c>AutoGatherList.Enabled = false</c> and marks it <c>CreatedByCraftingIpc</c>, and the auto-gather list manager
+/// only drives enabled lists — an IPC-created list would park every dispatch in the gather wait with auto-gather
+/// running and nothing to gather. LazyCrafter also has no way to enable an IPC-owned list over the IPC surface
+/// (there is no enable channel, and the IPC refuses lists it does not own). The pinned reflection hand-off below
+/// is therefore the only path: it creates the list, flips <c>Enabled</c>, and starts auto-gather.
 /// </para>
 /// <para>
-/// The pre-F1 reflection hand-off (kept as fallback) into the loaded plugin:
+/// The reflection hand-off into the loaded plugin:
 /// <c>GatherBuddy.Crafting.CraftingGatherBridge.CreatePersistentGatherList(string, Dictionary&lt;uint,int&gt;)</c>
 /// (public static; builds an <c>AutoGatherList</c> named <paramref name="listName"/>, <c>Enabled = false</c>, resolves each
 /// id through <c>GameData.Gatherables</c> then <c>Fishes</c>, adds it via <c>AutoGatherListsManager.AddList</c>).
@@ -64,22 +64,12 @@ public sealed class GbrDispatch
     private readonly ICallGateSubscriber<bool> _isEnabled;
     private readonly ICallGateSubscriber<string> _statusText;
     private readonly ICallGateSubscriber<bool> _isWaiting;
-    // F1 (card t_f2e5cfd7): GBR's crafting IPC (proposed upstream as PR #662, landed reshaped in #692). Dalamud builds
-    // the subscriber objects even when the channel is not registered (GetIpcSubscriber never throws), so the handles
-    // below exist on every GBR build; HasCraftingIpc holds when they all resolved, and the FIRST InvokeFunc against a
-    // GBR build without the channels throws (IpcNotReadyError) — Dispatch catches that and uses the reflection path.
-    private readonly ICallGateSubscriber<string, Dictionary<uint, int>, bool, int>? _addMaterials;
-    private readonly ICallGateSubscriber<string, int>? _listCount;
 
     public GbrDispatch(IDalamudPluginInterface pi, ReflectionGuard guard, IChatGui chat, IPluginLog log)
     {
         _guard = guard;
         _chat = chat;
         _log = log;
-        try { _addMaterials = pi.GetIpcSubscriber<string, Dictionary<uint, int>, bool, int>($"{InternalName}.Crafting.AddMaterialsToList"); }
-        catch (Exception ex) { _log.Debug("GatherBuddyReborn.Crafting.AddMaterialsToList unavailable: {Msg}", ex.Message); }
-        try { _listCount = pi.GetIpcSubscriber<string, int>($"{InternalName}.Crafting.GetListCount"); }
-        catch (Exception ex) { _log.Debug("GatherBuddyReborn.Crafting.GetListCount unavailable: {Msg}", ex.Message); }
         _setEnabled = pi.GetIpcSubscriber<bool, object>($"{InternalName}.SetAutoGatherEnabled");
         _isEnabled = pi.GetIpcSubscriber<bool>($"{InternalName}.IsAutoGatherEnabled");
         _statusText = pi.GetIpcSubscriber<string>($"{InternalName}.GetAutoGatherStatusText");
@@ -87,8 +77,6 @@ public sealed class GbrDispatch
     }
 
     public bool Installed => _guard.InstalledVersion(InternalName, out var loaded) is not null && loaded;
-
-    private bool HasCraftingIpc => _addMaterials is not null && _listCount is not null;
 
     /// <summary>Auto-gather running (IPC). <c>false</c> when GBR is absent or the call fails.</summary>
     public bool IsAutoGatherEnabled()
@@ -113,60 +101,14 @@ public sealed class GbrDispatch
     /// Create (replacing) the "LazyCrafter" auto-gather list from <paramref name="materials"/> (itemId → quantity) and start
     /// auto-gather. Must run on the framework thread (GBR mutates its list manager unguarded). Returns the number of
     /// items GBR accepted, or -1 after a refused hand-off (already reported to chat).
-    /// <para>F1 (card t_f2e5cfd7): prefers GBR's crafting IPC (<c>Crafting.AddMaterialsToList</c>) — the same
-    /// replace-create semantics, no reflection. Since the upstream reshape (#692), an IPC 0 return also covers a
-    /// refused hand-off — a list of this name that GBR's IPC does not own (e.g. one an older LazyCrafter build created
-    /// by reflection), or an ambiguous name — so EVERY 0 defers to the pinned reflection path below, which deletes
-    /// stale same-name lists and recreates.</para>
     /// </summary>
     public int Dispatch(Dictionary<uint, int> materials, Func<uint, string> itemName)
     {
         if (materials.Count == 0) return 0;
-        if (HasCraftingIpc)
-        {
-            try
-            {
-                var n = _addMaterials!.InvokeFunc(ListName, materials, true);
-                if (n > 0)
-                {
-                    _log.Information("GBR: gather list '{Name}' created via Crafting IPC with {Count} item(s)", ListName, n);
-                    _setEnabled.InvokeAction(true);
-                    _chat.Print($"[LazyCrafter] GBR: gather list '{ListName}' ({n} item{(n == 1 ? "" : "s")}) enabled and auto-gather started.");
-                    return n;
-                }
-                // Upstream reshape (#692; the closed-unmerged #662 folded in): GBR's Crafting IPC manages only lists
-                // it created itself (AutoGatherList.CreatedByCraftingIpc) and returns 0 both when no material resolved
-                // to a gather target AND when it refuses to touch an existing non-IPC-owned or ambiguous list of this
-                // name. GetListCount tells the two apart (-1 when no single list matches). Either way defer to the
-                // reflection hand-off: it deletes stale same-name lists and recreates, so an older reflection-created
-                // "LazyCrafter" list can never wedge the IPC path, and the no-target case gets the honest refusal.
-                int matched;
-                try
-                {
-                    matched = _listCount!.InvokeFunc(ListName);
-                }
-                catch (Exception countEx)
-                {
-                    _log.Debug("GBR Crafting.GetListCount probe failed: {Msg}", countEx.Message);
-                    matched = -1;
-                }
-
-                _log.Information(
-                    "GBR: Crafting IPC returned 0 for '{Name}' ({Case}); using the reflection hand-off",
-                    ListName,
-                    matched >= 0
-                        ? "an existing list of that name is not IPC-owned and GBR refused to replace it"
-                        : "no material resolved to a gatherable target");
-            }
-            catch (Exception ipcEx)
-            {
-                _log.Warning(ipcEx, "GBR Crafting IPC call failed; falling back to reflection");
-            }
-        }
         return DispatchViaReflection(materials, itemName);
     }
 
-    /// <summary>The pre-F1 reflection hand-off, kept as the fallback for GBR builds without the Crafting IPC.</summary>
+    /// <summary>The hand-off into the loaded plugin. Reflection-only since 0.1.7.18 — see the class docstring.</summary>
     private int DispatchViaReflection(Dictionary<uint, int> materials, Func<uint, string> itemName)
     {
         var r = _guard.Require(Pin, "GBR gather");

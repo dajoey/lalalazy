@@ -1,4 +1,10 @@
-﻿## v0.1.7.17 (2026-12-09) [testing]
+﻿## v0.1.7.18 (2026-12-09) [testing]
+### Fixed
+- The GatherBuddyReborn gather hand-off no longer goes through GatherBuddyReborn's crafting IPC. That IPC creates the LazyCrafter gather list switched off and marks it as GatherBuddyReborn's own, and GatherBuddyReborn only gathers from enabled lists — so the hand-off could report success and then sit in the gather wait with nothing ever gathered: every character or install with no LazyCrafter list yet, on GatherBuddyReborn 7.5.8.14 or newer. The hand-off now always builds the list directly, the way it did before the IPC existed: create the list, switch it on, start auto-gather.
+### Notes
+- Testing channel only; the production channel is unchanged.
+
+## v0.1.7.17 (2026-12-09) [testing]
 ### Changed
 - Re-pinned the GatherBuddyReborn gather hand-off to the crafting IPC as it actually merged upstream. The IPC now manages only gather lists it created itself, so when it declines to replace an existing LazyCrafter list, the plugin falls back to its reflection hand-off — which rebuilds the list — instead of reporting the materials as un-gatherable. The reflection hand-off stays the permanent fallback and its pinned member list is unchanged by the upstream refactor.
 ### Notes
