@@ -1,4 +1,9 @@
-﻿## v0.1.1.23 (2026-12-08) [testing]
+﻿## v0.1.1.24 (2026-12-09) [testing]
+- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: popup windows and the search popups (class job, currency, gearset, item, string, territory and window) are now built on a shared modal popup system, list items come in a standard compact form and a Large form, the node builder gains more settings-row helpers (color rows, several rows added at once), sliders pick their step automatically, and integer inputs accept negative values.
+- Native windows no longer need an internal name and title at compile time; a window opened without them now logs an error instead of opening. Disposing a node tree now refreshes the draw lists only after the nodes are detached, a detached node updates its parent's child count correctly, and a scroll area recalculates its range before restoring its scroll position after a resize.
+- No other behavior changes; the hub window builds through the same nodes as before.
+
+## v0.1.1.23 (2026-12-08) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: the search popups (class job, currency, gearset, item, string, territory and window) now share one search interface and set their own names and titles, the icon picker gains a Browse Icons button that opens the game's icon list and a reworked layout, and drop-down nodes can have their value set without triggering their change callback.
 - No other behavior changes; the hub window builds through the same nodes as before.
 
