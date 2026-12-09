@@ -105,6 +105,10 @@ public class ScrollingNode<T> : ResNode, IScrollingNode<T> where T : NodeBase, n
 
         ContentNode = prebuiltContentNode;
         ContentNode.AttachNode(ClippingContentNode);
+        if (ContentNode is IVerticalListNode verticalListNode) {
+            verticalListNode.FitContents = true;
+            verticalListNode.UpdateLayout();
+        }
 
         ScrollBarNode = new ScrollBarNode {
             NodeFlags = NodeFlags.AnchorTop | NodeFlags.AnchorLeft | NodeFlags.AnchorBottom |
@@ -137,7 +141,6 @@ public class ScrollingNode<T> : ResNode, IScrollingNode<T> where T : NodeBase, n
         }
 
         ScrollBarNode.SetContentNodes(ContentNode, ScrollingCollisionNode);
-        ScrollBarNode.ScrollPosition = Math.Clamp(oldPosition, 0, ScrollBarNode.ScrollMaxPosition);
 
         if (IsHorizontal) {
             ContentNode.Size = new Vector2(Width, Height);
@@ -148,5 +151,8 @@ public class ScrollingNode<T> : ResNode, IScrollingNode<T> where T : NodeBase, n
                 : Width;
             ContentNode.Size = new Vector2(contentWidth, Height);
         }
+
+        ScrollBarNode.UpdateScrollParams();
+        ScrollBarNode.ScrollPosition = Math.Clamp(oldPosition, 0, ScrollBarNode.ScrollMaxPosition);
     }
 }

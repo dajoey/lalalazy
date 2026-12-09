@@ -102,8 +102,7 @@ public abstract class LayoutNode : ResNode, ILayoutListNode, INavigationChildren
                 layoutDirty = false;
                 DoUpdateLayout();
             }
-        }
-        finally {
+        } finally {
             isUpdatingLayout = false;
         }
 
@@ -216,42 +215,106 @@ public abstract class LayoutNode : ResNode, ILayoutListNode, INavigationChildren
 
     private void DoUpdateLayout() {
         var oldSizes = NodeList.Select(node => node.Size).ToArray();
-        UpdateLayoutFillerNodes();
         UpdateChildrenLayout(oldSizes);
     }
 
     /// <summary>
-    /// Resizes children implementing <see cref="ILayoutFiller"/> to the remaining layout space.
+    /// Resizes children implementing <see cref="ILayoutFiller"/> to the remaining layout space
+    /// after reserving space for fixed-size children.
     /// </summary>
     private void UpdateLayoutFillerNodes() {
-        var remainingHeight = Height - FirstItemSpacing;
-        var remainingWidth = Width - FirstItemSpacing;
+        var visibleNodes = NodeList.Where(node => node.IsVisible).ToArray();
 
-        foreach (var node in NodeList) {
+        var verticalFillerCount = visibleNodes
+            .Count(node => node is ILayoutFiller filler && filler.LayoutFill.HasFlag(LayoutFill.Vertical));
+
+        var horizontalFillerCount = visibleNodes
+            .Count(node => node is ILayoutFiller filler && filler.LayoutFill.HasFlag(LayoutFill.Horizontal));
+
+        var spacing = ItemSpacing * Math.Max(0, visibleNodes.Length - 1);
+        var remainingHeight = Height - FirstItemSpacing - spacing;
+        var remainingWidth = Width - FirstItemSpacing - spacing;
+
+        foreach (var node in visibleNodes) {
             if (node is ILayoutFiller filler) {
-                if (filler.LayoutFill.HasFlag(LayoutFill.Vertical)) {
-                    node.Height = remainingHeight;
+                if (!filler.LayoutFill.HasFlag(LayoutFill.Vertical)) {
+                    remainingHeight -= node.Height;
                 }
 
-                if (filler.LayoutFill.HasFlag(LayoutFill.Horizontal)) {
-                    node.Width = remainingWidth;
+                if (!filler.LayoutFill.HasFlag(LayoutFill.Horizontal)) {
+                    remainingWidth -= node.Width;
                 }
             }
+            else {
+                remainingHeight -= node.Height;
+                remainingWidth -= node.Width;
+            }
+        }
 
-            remainingHeight -= node.Height + ItemSpacing;
-            remainingWidth -= node.Width + ItemSpacing;
+        if (verticalFillerCount > 0) {
+            var fillerHeight = Math.Max(0.0f, remainingHeight / verticalFillerCount);
+            foreach (var node in visibleNodes) {
+                if (node is ILayoutFiller filler && filler.LayoutFill.HasFlag(LayoutFill.Vertical)) {
+                    node.Height = fillerHeight;
+                }
+            }
+        }
+
+        if (horizontalFillerCount > 0) {
+            var fillerWidth = Math.Max(0.0f, remainingWidth / horizontalFillerCount);
+            foreach (var node in visibleNodes) {
+                if (node is ILayoutFiller filler && filler.LayoutFill.HasFlag(LayoutFill.Horizontal)) {
+                    node.Width = fillerWidth;
+                }
+            }
         }
     }
 
     /// <summary>
     /// Updates child layout and recursively updates children whose sizes changed.
     /// </summary>
+    /// <remarks>
+    /// This gets a bit complicated... but the idea is to let parent layouts do their
+    /// things while bubbling down to children, without becoming an exponential cascade of updates.
+    /// We try to only bubble updates down where things actually changed.
+    /// </remarks>
     private void UpdateChildrenLayout(Vector2[] oldSizes) {
         if (NodeList.Count is 0) return;
 
-        OnUpdateSizes();
-        OnUpdateLayout();
+        // set initial sizes and positions
+        UpdateChildrenWithoutImmediateLayout(() => {
+            UpdateLayoutFillerNodes();
+            OnUpdateSizes();
+            OnUpdateLayout();
+        });
 
+        // update children affected by those size changes (which should only be direct children of this node)
+        UpdateChildrenWithChangedSizes(oldSizes);
+
+        // recalculate sizes once more
+        var finalSizes = NodeList.Select(node => node.Size).ToArray();
+        UpdateChildrenWithoutImmediateLayout(OnUpdateSizes);
+
+        // update children affected by that adjustment
+        UpdateChildrenWithChangedSizes(finalSizes);
+    }
+
+    private void UpdateChildrenWithoutImmediateLayout(Action update) {
+        var childLayoutGuards = NodeList.OfType<LayoutNode>()
+            .Select(node => node.SuppressLayoutRecalculation())
+            .ToArray();
+
+        try {
+            update();
+        }
+        finally {
+            for (var index = childLayoutGuards.Length - 1; index >= 0; index--) {
+                childLayoutGuards[index].Dispose();
+            }
+        }
+    }
+
+    private void UpdateChildrenWithChangedSizes(Vector2[] oldSizes) {
         foreach (var (node, oldSize) in NodeList.Zip(oldSizes)) {
             if (node is not ILayoutUpdatable subNode) continue;
 
@@ -259,8 +322,6 @@ public abstract class LayoutNode : ResNode, ILayoutListNode, INavigationChildren
                 subNode.UpdateLayout();
             }
         }
-
-        OnUpdateSizes();
     }
 
     /// <summary>

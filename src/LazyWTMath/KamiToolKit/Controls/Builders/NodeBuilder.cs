@@ -86,6 +86,16 @@ public abstract class NodeBuilder {
     }
 
     /// <summary>
+    /// Adds a params of nodes.
+    /// </summary>
+    public NodeBuilder AddNode(IEnumerable<NodeBase> nodes) {
+        foreach (var node in nodes) {
+            AddNode(node);
+        }
+        return this;
+    }
+
+    /// <summary>
     /// Chains building via externally provided action.
     /// </summary>
     public NodeBuilder BuildAction(Action<NodeBuilder> buildAction) {
@@ -466,7 +476,8 @@ public abstract class NodeBuilder {
     public NodeBuilder InputInt(int value, int min, int max, Action<int> onValueUpdate, out NumericInputNode node, Action<INumericInputNode>? configure = null) {
         node = new NumericInputNode {
             Size = new Vector2(100.0f, 24.0f),
-            Range = min..max,
+            Min = min,
+            Max = max,
             Value = value,
             OnValueUpdate = onValueUpdate,
         };
@@ -490,6 +501,7 @@ public abstract class NodeBuilder {
             Size = new Vector2(100.0f, 24.0f),
             Min = min,
             Max = max,
+            Step = Math.Max(1, (int)Math.Round(Math.Abs((double)max - min) * 0.05, MidpointRounding.AwayFromZero)),
             Value = value,
             OnValueUpdate = onValueUpdate,
         };
@@ -513,6 +525,7 @@ public abstract class NodeBuilder {
             Size = new Vector2(100.0f, 24.0f),
             Min = min,
             Max = max,
+            Step = (float)Math.Max(0.01, Math.Round(Math.Abs((double)max - min) * 0.05, 2, MidpointRounding.AwayFromZero)),
             Value = value,
             OnValueUpdate = onValueUpdate,
         };
@@ -674,7 +687,6 @@ public abstract class NodeBuilder {
         buildInner(innerBuilder);
 
         var verticalListNode = innerBuilder.Build();
-        verticalListNode.FitContents = true;
 
         node = new ScrollingNode<VerticalListNode>(verticalListNode) {
             AutoHideScrollBar = true,
@@ -734,7 +746,7 @@ public abstract class NodeBuilder {
         TextNode localValueNode = null!;
 
         RatioSplit(ratios ?? [0.5f, 0.5f],
-            configureRatio => {
+            configure: configureRatio => {
                 configureRatio.ShowSeparators = false;
                 configureSplit?.Invoke(configureRatio);
             },
@@ -763,7 +775,7 @@ public abstract class NodeBuilder {
     /// </summary>
     public NodeBuilder Row(ReadOnlySeString label, Action<NodeBuilder> buildRight, float[]? ratios = null, Action<IRatioSplitNode>? configureSplit = null) {
         RatioSplit(ratios ?? [0.5f, 0.5f],
-            configureRatio => {
+            configure: configureRatio => {
                 configureRatio.ShowSeparators = false;
                 configureSplit?.Invoke(configureRatio);
             },
@@ -790,6 +802,126 @@ public abstract class NodeBuilder {
     /// </summary>
     public NodeBuilder CheckboxRow(ReadOnlySeString label, bool value, Action<bool> onChecked, float[]? ratios = null, Action<IRatioSplitNode>? configureSplit = null, Action<ICheckboxNode>? configureCheckbox = null)
         => CheckboxRow(label, value, onChecked, out _, ratios, configureSplit, configureCheckbox);
+
+    /// <summary>
+    /// Adds a standardized row with a left text label and a right-hand combo.
+    /// </summary>
+    public NodeBuilder ComboRow<TU>(ReadOnlySeString label, List<TU> options, TU initialValue, Action<TU> onOptionSelected, Func<TU, ReadOnlySeString> labelDefinition, out DropDownNode<TU> node, float[]? ratios = null, Action<IRatioSplitNode>? configureSplit = null, Action<IDropDownNode<TU>>? configureCombo = null) {
+        DropDownNode<TU> comboNode = null!;
+        Row(label, builder => builder.Combo(options, initialValue, onOptionSelected, labelDefinition, out comboNode, configureCombo), ratios, configureSplit);
+        node = comboNode;
+        return this;
+    }
+
+    /// <summary>
+    /// Adds a standardized row with a left text label and a right-hand combo.
+    /// </summary>
+    public NodeBuilder ComboRow<TU>(ReadOnlySeString label, List<TU> options, TU initialValue, Action<TU> onOptionSelected, Func<TU, ReadOnlySeString> labelDefinition, float[]? ratios = null, Action<IRatioSplitNode>? configureSplit = null, Action<IDropDownNode<TU>>? configureCombo = null)
+        => ComboRow(label, options, initialValue, onOptionSelected, labelDefinition, out _, ratios, configureSplit, configureCombo);
+
+    /// <summary>
+    /// Adds a standardized row with a left text label and a right-hand combo without an initial selection.
+    /// </summary>
+    public NodeBuilder ComboRow<TU>(ReadOnlySeString label, List<TU> options, Action<TU> onOptionSelected, Func<TU, ReadOnlySeString> labelDefinition, out DropDownNode<TU> node, float[]? ratios = null, Action<IRatioSplitNode>? configureSplit = null, Action<IDropDownNode<TU>>? configureCombo = null) {
+        DropDownNode<TU> comboNode = null!;
+        Row(label, builder => builder.Combo(options, onOptionSelected, labelDefinition, out comboNode, configureCombo), ratios, configureSplit);
+        node = comboNode;
+        return this;
+    }
+
+    /// <summary>
+    /// Adds a standardized row with a left text label and a right-hand combo without an initial selection.
+    /// </summary>
+    public NodeBuilder ComboRow<TU>(ReadOnlySeString label, List<TU> options, Action<TU> onOptionSelected, Func<TU, ReadOnlySeString> labelDefinition, float[]? ratios = null, Action<IRatioSplitNode>? configureSplit = null, Action<IDropDownNode<TU>>? configureCombo = null)
+        => ComboRow(label, options, onOptionSelected, labelDefinition, out _, ratios, configureSplit, configureCombo);
+
+    /// <summary>
+    /// Adds a standardized row with a left text label and a right-hand enum combo.
+    /// </summary>
+    public NodeBuilder ComboRow<TU>(ReadOnlySeString label, TU initialValue, Action<TU> onOptionSelected, out DropDownNode<TU> node, float[]? ratios = null, Action<IRatioSplitNode>? configureSplit = null, Action<IDropDownNode<TU>>? configureCombo = null) where TU : struct, Enum
+        => ComboRow(label, [.. Enum.GetValues<TU>()], initialValue, onOptionSelected, value => value.ToString(), out node, ratios, configureSplit, configureCombo);
+
+    /// <summary>
+    /// Adds a standardized row with a left text label and a right-hand enum combo.
+    /// </summary>
+    public NodeBuilder ComboRow<TU>(ReadOnlySeString label, TU initialValue, Action<TU> onOptionSelected, float[]? ratios = null, Action<IRatioSplitNode>? configureSplit = null, Action<IDropDownNode<TU>>? configureCombo = null) where TU : struct, Enum
+        => ComboRow(label, initialValue, onOptionSelected, out _, ratios, configureSplit, configureCombo);
+
+    /// <summary>
+    /// Adds a standardized row with a left text label and a right-hand integer input.
+    /// </summary>
+    public NodeBuilder InputIntRow(ReadOnlySeString label, int value, int min, int max, Action<int> onValueUpdate, out NumericInputNode node, float[]? ratios = null, Action<IRatioSplitNode>? configureSplit = null, Action<INumericInputNode>? configureInput = null) {
+        NumericInputNode inputNode = null!;
+        Row(label, builder => builder.InputInt(value, min, max, onValueUpdate, out inputNode, configureInput), ratios, configureSplit);
+        node = inputNode;
+        return this;
+    }
+
+    /// <summary>
+    /// Adds a standardized row with a left text label and a right-hand integer input.
+    /// </summary>
+    public NodeBuilder InputIntRow(ReadOnlySeString label, int value, int min, int max, Action<int> onValueUpdate, float[]? ratios = null, Action<IRatioSplitNode>? configureSplit = null, Action<INumericInputNode>? configureInput = null)
+        => InputIntRow(label, value, min, max, onValueUpdate, out _, ratios, configureSplit, configureInput);
+
+    /// <summary>
+    /// Adds a standardized row with a left text label and a right-hand integer slider.
+    /// </summary>
+    public NodeBuilder IntSliderRow(ReadOnlySeString label, int value, int min, int max, Action<int> onValueUpdate, out SliderNode node, float[]? ratios = null, Action<IRatioSplitNode>? configureSplit = null, Action<ISliderNode<int>>? configureSlider = null) {
+        SliderNode sliderNode = null!;
+        Row(label, builder => builder.IntSlider(value, min, max, onValueUpdate, out sliderNode, configureSlider), ratios, configureSplit);
+        node = sliderNode;
+        return this;
+    }
+
+    /// <summary>
+    /// Adds a standardized row with a left text label and a right-hand integer slider.
+    /// </summary>
+    public NodeBuilder IntSliderRow(ReadOnlySeString label, int value, int min, int max, Action<int> onValueUpdate, float[]? ratios = null, Action<IRatioSplitNode>? configureSplit = null, Action<ISliderNode<int>>? configureSlider = null)
+        => IntSliderRow(label, value, min, max, onValueUpdate, out _, ratios, configureSplit, configureSlider);
+
+    /// <summary>
+    /// Adds a standardized row with a left text label and a right-hand float slider.
+    /// </summary>
+    public NodeBuilder FloatSliderRow(ReadOnlySeString label, float value, float min, float max, Action<float> onValueUpdate, out FloatSliderNode node, float[]? ratios = null, Action<IRatioSplitNode>? configureSplit = null, Action<ISliderNode<float>>? configureSlider = null) {
+        FloatSliderNode sliderNode = null!;
+        Row(label, builder => builder.FloatSlider(value, min, max, onValueUpdate, out sliderNode, configureSlider), ratios, configureSplit);
+        node = sliderNode;
+        return this;
+    }
+
+    /// <summary>
+    /// Adds a standardized row with a left text label and a right-hand float slider.
+    /// </summary>
+    public NodeBuilder FloatSliderRow(ReadOnlySeString label, float value, float min, float max, Action<float> onValueUpdate, float[]? ratios = null, Action<IRatioSplitNode>? configureSplit = null, Action<ISliderNode<float>>? configureSlider = null)
+        => FloatSliderRow(label, value, min, max, onValueUpdate, out _, ratios, configureSplit, configureSlider);
+
+    /// <summary>
+    /// Adds a standardized row with a left text label and a right-hand color editor.
+    /// </summary>
+    public NodeBuilder ColorEditRow(ReadOnlySeString label, Vector4 value, Vector4? defaultValue, Action<Vector4> onColorConfirmed, out ColorEditNode node, float[]? ratios = null, Action<IRatioSplitNode>? configureSplit = null, Action<Vector4>? onColorPreviewed = null, Action? onColorCancelled = null, Action<IColorEditNode>? configureColorEdit = null) {
+        ColorEditNode colorEditNode = null!;
+        Row(label, builder => builder.ColorEdit4(value, defaultValue, onColorConfirmed, out colorEditNode, onColorPreviewed, onColorCancelled, configureColorEdit), ratios, configureSplit);
+        node = colorEditNode;
+        return this;
+    }
+
+    /// <summary>
+    /// Adds a standardized row with a left text label and a right-hand color editor.
+    /// </summary>
+    public NodeBuilder ColorEditRow(ReadOnlySeString label, Vector4 value, Vector4? defaultValue, Action<Vector4> onColorConfirmed, float[]? ratios = null, Action<IRatioSplitNode>? configureSplit = null, Action<Vector4>? onColorPreviewed = null, Action? onColorCancelled = null, Action<IColorEditNode>? configureColorEdit = null)
+        => ColorEditRow(label, value, defaultValue, onColorConfirmed, out _, ratios, configureSplit, onColorPreviewed, onColorCancelled, configureColorEdit);
+
+    /// <summary>
+    /// Adds a standardized row with a left text label and a right-hand color editor.
+    /// </summary>
+    public NodeBuilder ColorEditRow(ReadOnlySeString label, Vector4 value, KnownColor defaultColor, Action<Vector4> onColorConfirmed, out ColorEditNode node, float[]? ratios = null, Action<IRatioSplitNode>? configureSplit = null, Action<Vector4>? onColorPreviewed = null, Action? onColorCancelled = null, Action<IColorEditNode>? configureColorEdit = null)
+        => ColorEditRow(label, value, defaultColor.Vector(), onColorConfirmed, out node, ratios, configureSplit, onColorPreviewed, onColorCancelled, configureColorEdit);
+
+    /// <summary>
+    /// Adds a standardized row with a left text label and a right-hand color editor.
+    /// </summary>
+    public NodeBuilder ColorEditRow(ReadOnlySeString label, Vector4 value, KnownColor defaultColor, Action<Vector4> onColorConfirmed, float[]? ratios = null, Action<IRatioSplitNode>? configureSplit = null, Action<Vector4>? onColorPreviewed = null, Action? onColorCancelled = null, Action<IColorEditNode>? configureColorEdit = null)
+        => ColorEditRow(label, value, defaultColor, onColorConfirmed, out _, ratios, configureSplit, onColorPreviewed, onColorCancelled, configureColorEdit);
 
     /// <summary>
     /// Adds a <see cref="TabBarNode"/>.

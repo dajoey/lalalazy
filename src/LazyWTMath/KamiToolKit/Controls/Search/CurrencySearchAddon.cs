@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,18 +10,21 @@ using Lumina.Excel.Sheets;
 namespace KamiToolKit.Controls.Search;
 
 /// <summary>
-/// Specialization of ItemSearchAddon for Currency Items.
+/// Specialization of <see cref="ItemSearchAddon"/> for currency items.
 /// </summary>
 public sealed class CurrencySearchAddon : ItemSearchAddon, ISearchAddon<Item> {
 
     /// <inheritdoc />
     public new static Task<IReadOnlyList<Item>?> ShowAsync(CancellationToken cancellationToken = default)
-        => AbstractSearchAddon<Item, ItemListItemNode>.ShowAsync<CurrencySearchAddon>(cancellationToken);
+        => AbstractSearchAddon<Item, LargeItemListItemNode>.ShowAsync<CurrencySearchAddon>(cancellationToken);
+
+    /// <inheritdoc />
+    public new static Task<IReadOnlyList<Item>?> ShowAsync(IEnumerable<Item> optionsList, CancellationToken cancellationToken = default)
+        => AbstractSearchAddon<Item, LargeItemListItemNode>.ShowAsync<CurrencySearchAddon>(optionsList, cancellationToken);
 
     /// <summary>
     /// Constructs a new <see cref="CurrencySearchAddon"/> instance.
     /// </summary>
-    [SetsRequiredMembers]
     public CurrencySearchAddon() {
         InternalName = "CurrencySearch";
         Title = "CurrencySearch";
