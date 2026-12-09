@@ -7,9 +7,13 @@ namespace LazyCrafter.Adapters.Dispatch;
 /// <summary>
 /// Hands a gather list to GatherBuddyReborn (Plan §Phase 5 task 2, Scope §3.4 "Gather").
 /// <para>
-/// F1 (card t_f2e5cfd7): prefers GBR's crafting IPC (<c>GatherBuddyReborn.Crafting.AddMaterialsToList</c>, upstream PR #662),
-/// which wraps the same <c>CraftingGatherBridge.CreatePersistentGatherList</c> with replace semantics. The reflection path
-/// below remains as the fallback while installed GBR builds predate the IPC (pinned against GBR 7.5.0 source @ 4d16b9d).
+/// F1 (card t_f2e5cfd7): prefers GBR's crafting IPC (<c>GatherBuddyReborn.Crafting.AddMaterialsToList</c>), which wraps
+/// the same <c>CraftingGatherBridge.CreatePersistentGatherList</c> with replace semantics. The upstream proposal
+/// (PR #662) was closed unmerged; the maintainer folded it upstream in a modified shape (PR #692, merged 2026-12-09,
+/// 0cd89a4e): same four channel names under the same prefix, but GBR's IPC now only mutates or deletes lists it created
+/// itself (<c>AutoGatherList.CreatedByCraftingIpc</c>) and returns 0/false/-1 for a non-IPC-owned or ambiguous list name.
+/// The reflection path below therefore stays the permanent fallback: every IPC 0 defers to it (it deletes stale
+/// same-name lists and recreates), so an older reflection-created list never wedges the IPC path.
 /// </para>
 /// <para>
 /// The pre-F1 reflection hand-off (kept as fallback) into the loaded plugin:
@@ -22,7 +26,8 @@ namespace LazyCrafter.Adapters.Dispatch;
 /// (<c>DeleteList</c>) so re-dispatching does not stack quantities.
 /// </para>
 /// Member names pinned in <see cref="Pin"/> against GBR 7.5.0 source (github FFXIV-CombatReborn/GatherBuddyReborn @ 4d16b9d,
-/// 2026-07-29); installed 7.5.5 on the test client verified by the guard at run time.
+/// 2026-07-29); the installed client build (7.5.8.13) re-verified with GuardProbe (2026-12-09). The #692 tree changes none
+/// of the pinned member names — it adds <c>CreatedByCraftingIpc</c> to <c>AutoGatherList</c> and refactors the bridge body.
 /// </summary>
 public sealed class GbrDispatch
 {
@@ -38,7 +43,7 @@ public sealed class GbrDispatch
         InternalName,
         MinVersion: new Version(7, 5, 0),
         MaxVerified: new Version(7, 6, 0),
-        VerifiedAgainst: "GBR 7.5.0 source (4d16b9d, 2026-07-29); installed 7.5.5",
+        VerifiedAgainst: "GBR 7.5.0 source (4d16b9d, 2026-07-29); installed 7.5.5, re-verified 7.5.8.13 (2026-12-09)",
         Members:
         [
             new(Bridge, "CreatePersistentGatherList", ReflectionGuard.MemberKind.StaticMethod, [typeof(string), typeof(Dictionary<uint, int>)]),
@@ -59,9 +64,10 @@ public sealed class GbrDispatch
     private readonly ICallGateSubscriber<bool> _isEnabled;
     private readonly ICallGateSubscriber<string> _statusText;
     private readonly ICallGateSubscriber<bool> _isWaiting;
-    // F1 (card t_f2e5cfd7): GBR's new crafting IPC (PR FFXIV-CombatReborn/GatherBuddyReborn#662). Null until
-    // first probed; once a probe fails (GBR without the PR installed) it stays null for the session and the
-    // reflection path below remains the hand-off.
+    // F1 (card t_f2e5cfd7): GBR's crafting IPC (proposed upstream as PR #662, landed reshaped in #692). Dalamud builds
+    // the subscriber objects even when the channel is not registered (GetIpcSubscriber never throws), so the handles
+    // below exist on every GBR build; HasCraftingIpc holds when they all resolved, and the FIRST InvokeFunc against a
+    // GBR build without the channels throws (IpcNotReadyError) — Dispatch catches that and uses the reflection path.
     private readonly ICallGateSubscriber<string, Dictionary<uint, int>, bool, int>? _addMaterials;
     private readonly ICallGateSubscriber<string, int>? _listCount;
 
@@ -107,9 +113,11 @@ public sealed class GbrDispatch
     /// Create (replacing) the "LazyCrafter" auto-gather list from <paramref name="materials"/> (itemId → quantity) and start
     /// auto-gather. Must run on the framework thread (GBR mutates its list manager unguarded). Returns the number of
     /// items GBR accepted, or -1 after a refused hand-off (already reported to chat).
-    /// <para>F1 (card t_f2e5cfd7): prefers GBR's crafting IPC (<c>Crafting.AddMaterialsToList</c>, PR #662) — the same
-    /// replace-create semantics, no reflection. Falls back to the pinned reflection path while the installed GBR build
-    /// predates the IPC (probe failure ⇒ session-sticky fallback).</para>
+    /// <para>F1 (card t_f2e5cfd7): prefers GBR's crafting IPC (<c>Crafting.AddMaterialsToList</c>) — the same
+    /// replace-create semantics, no reflection. Since the upstream reshape (#692), an IPC 0 return also covers a
+    /// refused hand-off — a list of this name that GBR's IPC does not own (e.g. one an older LazyCrafter build created
+    /// by reflection), or an ambiguous name — so EVERY 0 defers to the pinned reflection path below, which deletes
+    /// stale same-name lists and recreates.</para>
     /// </summary>
     public int Dispatch(Dictionary<uint, int> materials, Func<uint, string> itemName)
     {
@@ -126,8 +134,29 @@ public sealed class GbrDispatch
                     _chat.Print($"[LazyCrafter] GBR: gather list '{ListName}' ({n} item{(n == 1 ? "" : "s")}) enabled and auto-gather started.");
                     return n;
                 }
-                return Refuse("GBR's Crafting.AddMaterialsToList returned 0 - none of " +
-                    string.Join(", ", materials.Keys.Take(5).Select(itemName)) + " is in its gatherable/fish tables");
+                // Upstream reshape (#692; the closed-unmerged #662 folded in): GBR's Crafting IPC manages only lists
+                // it created itself (AutoGatherList.CreatedByCraftingIpc) and returns 0 both when no material resolved
+                // to a gather target AND when it refuses to touch an existing non-IPC-owned or ambiguous list of this
+                // name. GetListCount tells the two apart (-1 when no single list matches). Either way defer to the
+                // reflection hand-off: it deletes stale same-name lists and recreates, so an older reflection-created
+                // "LazyCrafter" list can never wedge the IPC path, and the no-target case gets the honest refusal.
+                int matched;
+                try
+                {
+                    matched = _listCount!.InvokeFunc(ListName);
+                }
+                catch (Exception countEx)
+                {
+                    _log.Debug("GBR Crafting.GetListCount probe failed: {Msg}", countEx.Message);
+                    matched = -1;
+                }
+
+                _log.Information(
+                    "GBR: Crafting IPC returned 0 for '{Name}' ({Case}); using the reflection hand-off",
+                    ListName,
+                    matched >= 0
+                        ? "an existing list of that name is not IPC-owned and GBR refused to replace it"
+                        : "no material resolved to a gatherable target");
             }
             catch (Exception ipcEx)
             {

@@ -1,4 +1,10 @@
-﻿## v0.1.7.16 (2026-11-30) [testing]
+﻿## v0.1.7.17 (2026-12-09) [testing]
+### Changed
+- Re-pinned the GatherBuddyReborn gather hand-off to the crafting IPC as it actually merged upstream. The IPC now manages only gather lists it created itself, so when it declines to replace an existing LazyCrafter list, the plugin falls back to its reflection hand-off — which rebuilds the list — instead of reporting the materials as un-gatherable. The reflection hand-off stays the permanent fallback and its pinned member list is unchanged by the upstream refactor.
+### Notes
+- Testing channel only; the production channel is unchanged.
+
+## v0.1.7.16 (2026-11-30) [testing]
 ### Added
 - **Cross-zone travel can use the Mapping the Realm plugin.** When Mapping the Realm is loaded, a vendor stop routes to the vendor itself, the market-board trip routes to the nearest market board and opens it on arrival, and the summoning-bell trip routes to the nearest summoning bell, each by the shortest walk, flight, ferry or teleport route Mapping the Realm plans. Planning can pause for a few seconds; chat shows a planning line and then a travelling line, and the fetch and shopping holds wait for the trip like they wait for a Lifestream teleport.
 - A new setting, "Use MappingTheRealm for cross-zone travel", under Dispatch behavior (on by default).

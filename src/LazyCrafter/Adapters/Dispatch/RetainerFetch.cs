@@ -71,8 +71,8 @@ public sealed class RetainerFetch
     public static readonly ReflectionGuard.Pin Pin = new(
         InternalName,
         MinVersion: new Version(4, 0, 5),
-        MaxVerified: new Version(4, 1),
-        VerifiedAgainst: "Artisan 4.0.5.19 (installed build, decompiled 2026-09-03; batch overload 2026-09-04)",
+        MaxVerified: new Version(5, 0, 2),
+        VerifiedAgainst: "Artisan 4.0.5.19 (installed build, decompiled 2026-09-03; batch overload 2026-09-04); installed 5.0.1.0 member-verified via GuardProbe (2026-12-09)",
         Members:
         [
             // The gate: Artisan's retainer features are a no-op without AllaganTools ("Please enable Allagan Tools
