@@ -1,3 +1,7 @@
+## v3.2.3.26 (2026-12-10) [testing]
+- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: setting a node's size and rebuilding a list layout no longer allocate a callback object each time, and the color picker node now updates its ring, preview and alpha bar through one shared routine.
+- No setting or probability-window behavior changes; the overlay builds through the same nodes as before.
+
 ## v3.2.3.25 (2026-12-09) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: popup windows and the search popups (class job, currency, gearset, item, string, territory and window) are now built on a shared modal popup system, list items come in a standard compact form and a Large form, the node builder gains more settings-row helpers (color rows, several rows added at once), sliders pick their step automatically, and integer inputs accept negative values.
 - Native windows no longer need an internal name and title at compile time; a window opened without them now logs an error instead of opening. Disposing a node tree now refreshes the draw lists only after the nodes are detached, a detached node updates its parent's child count correctly, and a scroll area recalculates its range before restoring its scroll position after a resize.
