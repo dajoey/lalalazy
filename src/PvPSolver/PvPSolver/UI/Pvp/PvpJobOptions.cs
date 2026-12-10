@@ -149,6 +149,12 @@ internal static class PvpJobOptions
         }
 
         object? required = (config as RotationConfigBase)?.ParentValue;
+        if (required != null && parent is RotationConfigCombo parentCombo)
+        {
+            // A combo's text is the entry's display text while the required value is the enum member's name.
+            return parentCombo.MatchesValue(parentCombo.Value, required);
+        }
+
         return OptionText.ChildVisible(parent != null, parent is RotationConfigBoolean, parent?.Value, required?.ToString());
     }
 
@@ -247,15 +253,20 @@ internal static class PvpJobOptions
             case RotationConfigCombo combo:
             {
                 string[] names = combo.DisplayValues;
-                int index = Array.FindIndex(names, n => n.Equals(value, StringComparison.OrdinalIgnoreCase));
+                // A stored value is an entry's display text, or its enum name (what Reset and the commands write).
+                int index = combo.FindIndex(value);
                 if (index < 0)
                 {
                     index = 0;
                 }
 
+                // The default is stored as the enum name; the help line shows that entry's text.
+                int defaultIndex = combo.FindIndex(defaultText);
+                string defaultLine = DefaultLine(OptionKind.Text, defaultIndex >= 0 ? names[defaultIndex] : defaultText);
+
                 int picked = -1;
                 const float width = 240f;
-                PvpApprovedChrome.Row(id, label, DefaultLine(OptionKind.Text, defaultText), width, PvpApprovedChrome.BodyControl, pos =>
+                PvpApprovedChrome.Row(id, label, defaultLine, width, PvpApprovedChrome.BodyControl, pos =>
                 {
                     ImGui.SetCursorScreenPos(pos);
                     PvpApprovedChrome.Combo("##value", names.Length > 0 ? names[index] : string.Empty, width, () =>
@@ -269,7 +280,7 @@ internal static class PvpJobOptions
                         }
                     });
                 }, indent, joined: isChild, onReset: () => ResetTo(config, defaultText),
-                    resetVisible: !OptionText.SameValue(OptionKind.Text, value, defaultText));
+                    resetVisible: !OptionText.SameValue(OptionKind.Text, value, defaultText) && !combo.MatchesValue(value, defaultText));
                 if (picked >= 0)
                 {
                     index = picked;

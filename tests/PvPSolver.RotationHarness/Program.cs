@@ -26,6 +26,7 @@ internal static class Program
         GnbBlast.Run();
         GnbHeart.Run();
         PldThreshold.Run();
+        PvpSprintSpeed.Run();
         SmiteGuard.Run();
         UtilityAllowlist.Run();
         DefenseStall.Run();

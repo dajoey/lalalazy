@@ -1,4 +1,5 @@
-﻿using ECommons.GameFunctions;
+﻿using ECommons.DalamudServices;
+using ECommons.GameFunctions;
 using ECommons.GameHelpers;
 
 namespace RotationSolver.Updaters;
@@ -380,6 +381,13 @@ internal static class StateUpdater
 
 	private static bool ShouldAddSpeed()
 	{
+		// Upstream 0194c52a0 (2026-12-09): with "Allow Sprint when there is no target" on, PvP Sprint is
+		// offered while moving with nothing targeted, in combat too.
+		if (DataCenter.IsPvP && DataCenter.IsMoving && Service.Config.PvpAllowSprintWithoutTarget && Svc.Targets.Target == null)
+		{
+			return true;
+		}
+
 		if (DataCenter.IsMoving && DataCenter.NotInCombatDelay && DataCenter.IsInDuty && Service.Config.AutoSpeedOutOfCombat)
 		{
 			return true;

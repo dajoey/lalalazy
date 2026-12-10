@@ -57,7 +57,7 @@ internal static class HubAdapter
         T("auto_off_match_end", "Turn off when a match ends", pvp, () => Service.Config.AutoOffPvPMatchEnd);
         T("guard_control", "Use no actions while in Guard", pvp, () => Service.Config.PvpGuardControl);
         T("allow_sprint", "Allow Sprint with no target", pvp, () => Service.Config.PvpAllowSprintWithoutTarget,
-            tip: "Experimental.");
+            tip: "Also in combat while nothing is targeted.");
         ep.Stepper("guard_hp", "Use Guard below", min: 0, max: 100, step: 5,
             get: () => Math.Round(Service.Config.HealthForGuard * 100),
             set: v => { Service.Config.HealthForGuard = (float)(v / 100.0); Save(); },

@@ -123,7 +123,7 @@ public static class PvpSettingsCatalog
             "Use Purify when the character is slowed by Heavy.", false),
         Toggle(Survival, "Purify (removes crowd control)", "PvpPurifyBind", "Bind",
             "Use Purify when the character is bound and cannot move.", false),
-        Toggle(Survival, "Movement", "PvpAllowSprintWithoutTarget", "Allow Sprint when there is no target (experimental)",
+        Toggle(Survival, "Movement", "PvpAllowSprintWithoutTarget", "Allow Sprint when there is no target",
             "Sprint can also be used in combat while nothing is targeted.", true),
         Toggle(Survival, "Defensive abilities", "PvpDefensivesMaster", "Use my job's defensive abilities automatically (master switch)",
             "Turns the automatic defensives on or off all at once. Off stops the new HP-based defensives, the HP condition on Recuperate, and also " +

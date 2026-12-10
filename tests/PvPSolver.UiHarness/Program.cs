@@ -133,7 +133,7 @@ internal static class Program
             }
         }
 
-        HarnessOptionStore.Values[(Job.PLD, "GuardianFree")] = "True";
+        HarnessOptionStore.Values[(Job.PLD, "GuardianUse")] = "Freely use Guardian";
         HarnessOptionStore.Values[(Job.PLD, "GuardianThreshold")] = "0.55";
         HarnessOptionStore.Values[(Job.MNK, "SmitePvPPercent")] = "0.4";
     }
@@ -171,7 +171,7 @@ internal static class Program
         // ---- My Job ----
         new("job-pld-playing", "My Job", "My Job for the played Paladin, top of the page: the job picker and the enable switch.")
         { Configure = Typical, InBuiltIn = true },
-        new("job-pld-options", "My Job", "The Paladin option card with a parent option and its indented child, changed values with Reset.")
+        new("job-pld-options", "My Job", "The Paladin option card with the Guardian usage choice and its indented threshold child, changed values with Reset.")
         { Configure = Typical, ScrollY = PastPicker },
         new("job-pld-bottom", "My Job", "My Job scrolled to the end: the defensive rows with percentage sliders and their help text.")
         { Configure = Typical, ScrollY = ToBottom },
