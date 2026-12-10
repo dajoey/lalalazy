@@ -111,4 +111,41 @@ internal class RotationConfigCombo : RotationConfigBase
 		Value = DisplayValues[nextId];
 		return true;
 	}
+
+	/// <summary>
+	/// Index of the entry a stored text names: its display text, or its enum name (what Reset and the
+	/// commands write). -1 when the text names no entry.
+	/// </summary>
+	internal int FindIndex(string? value)
+	{
+		if (string.IsNullOrEmpty(value))
+		{
+			return -1;
+		}
+
+		var idx = Array.IndexOf(DisplayValues, value);
+		if (idx >= 0)
+		{
+			return idx;
+		}
+
+		return Array.IndexOf(EnumNames, value);
+	}
+
+	/// <summary>
+	/// Whether the combo's current value is the entry <paramref name="targetValue"/> names (its display
+	/// text or its enum name).
+	/// </summary>
+	internal bool MatchesValue(string? value, object? targetValue)
+	{
+		var targetStr = targetValue?.ToString();
+		if (string.Equals(value, targetStr, StringComparison.Ordinal))
+		{
+			return true;
+		}
+
+		var idx = FindIndex(value);
+		return idx >= 0 && (string.Equals(DisplayValues[idx], targetStr, StringComparison.Ordinal)
+			|| string.Equals(EnumNames[idx], targetStr, StringComparison.Ordinal));
+	}
 }

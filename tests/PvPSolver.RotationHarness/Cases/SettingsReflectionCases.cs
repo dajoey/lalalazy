@@ -14,7 +14,7 @@ namespace PvPSolver.RotationHarness.Cases;
 /// </summary>
 internal static class SettingsReflectionCases
 {
-    private sealed record OptionInfo(string Job, string Property, string DisplayName, Type PropertyType, string Parent, string CombatType, Type Owner);
+    private sealed record OptionInfo(string Job, string Property, string DisplayName, Type PropertyType, string Parent, string ParentValue, string CombatType, Type Owner);
 
     private static Type[] PluginTypes()
     {
@@ -34,6 +34,22 @@ internal static class SettingsReflectionCases
     private static string EnumName(CustomAttributeTypedArgument arg) => Enum.ToObject(arg.ArgumentType, arg.Value!).ToString()!;
 
     private static string? Named(CustomAttributeData a, string name) => a.NamedArguments.FirstOrDefault(n => n.MemberName == name).TypedValue.Value as string;
+
+    /// <summary>The text of a named argument of any type (an enum argument reads as its member name).</summary>
+    private static string? Typed(CustomAttributeData a, string name)
+    {
+        CustomAttributeTypedArgument arg = a.NamedArguments.FirstOrDefault(n => n.MemberName == name).TypedValue;
+        if (arg.ArgumentType == null)
+        {
+            return null;
+        }
+
+        // An enum argument reads as its member name whether the runtime boxes it as the enum or as its underlying value.
+        object? value = arg.Value;
+        return arg.ArgumentType.IsEnum && value != null && !value.GetType().IsEnum
+            ? Enum.ToObject(arg.ArgumentType, value).ToString()
+            : value?.ToString();
+    }
 
     /// <summary>The PvP rotation types by job key, from the [Rotation] and [Jobs] attributes (read as data; no attribute is instantiated).</summary>
     private static Dictionary<string, List<Type>> RotationTypes()
@@ -106,12 +122,12 @@ internal static class SettingsReflectionCases
                     continue;
                 }
 
-                options.Add(new OptionInfo(job, p.Name, Named(a, "Name") ?? string.Empty, p.PropertyType, Named(a, "Parent") ?? string.Empty, EnumName(a.ConstructorArguments[0]), types[0]));
+                options.Add(new OptionInfo(job, p.Name, Named(a, "Name") ?? string.Empty, p.PropertyType, Named(a, "Parent") ?? string.Empty, Typed(a, "ParentValue") ?? string.Empty, EnumName(a.ConstructorArguments[0]), types[0]));
             }
         }
 
-        Harness.Case("the job options are the 32 the review found, in 12 jobs, and every one is a PvP option (the new window shows them all)",
-            options.Count == 32 && options.Select(o => o.Job).Distinct().Count() == 12 && options.All(o => o.CombatType == "PvP"), $"{options.Count} in {options.Select(o => o.Job).Distinct().Count()} jobs");
+        Harness.Case("the job options are the 31 the review found (32 minus the two Guardian bools plus their one enum, 2026-12-10), in 12 jobs, and every one is a PvP option (the new window shows them all)",
+            options.Count == 31 && options.Select(o => o.Job).Distinct().Count() == 12 && options.All(o => o.CombatType == "PvP"), $"{options.Count} in {options.Select(o => o.Job).Distinct().Count()} jobs");
         Harness.Case("every option has a non-empty display name",
             options.All(o => o.DisplayName.Trim().Length > 0), string.Join(",", options.Where(o => o.DisplayName.Trim().Length == 0).Select(o => o.Job + "." + o.Property)));
         Type[] supported = [typeof(bool), typeof(float), typeof(int), typeof(string)];
@@ -119,12 +135,24 @@ internal static class SettingsReflectionCases
             options.All(o => supported.Contains(o.PropertyType) || o.PropertyType.IsEnum), string.Join(",", options.Where(o => !supported.Contains(o.PropertyType) && !o.PropertyType.IsEnum).Select(o => o.Job + "." + o.Property)));
         Harness.Case("(job, property name) and (job, display name) are unique, so a job's options never collide in the store or on screen",
             options.GroupBy(o => (o.Job, o.Property)).All(g => g.Count() == 1) && options.GroupBy(o => (o.Job, o.DisplayName)).All(g => g.Count() == 1));
-        var missingParents = options.Where(o => o.Parent.Length > 0 && o.Owner.GetProperty(o.Parent, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance) == null).Select(o => o.Job + "." + o.Property).ToList();
-        Harness.Case("every Parent names a property of the same rotation, and every parent is a bool (the window's child rule needs no required value)",
-            missingParents.Count == 0 && options.Where(o => o.Parent.Length > 0).All(o => o.Owner.GetProperty(o.Parent, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!.PropertyType == typeof(bool)),
-            string.Join(",", missingParents));
-        Harness.Case("the options a job hides until its parent is on are the PLD Guardian threshold and nothing else",
-            options.Where(o => o.Parent.Length > 0).Select(o => o.Job + "." + o.Property).SequenceEqual(["PLD.GuardianThreshold"]), string.Join(",", options.Where(o => o.Parent.Length > 0).Select(o => o.Job + "." + o.Property)));
+        var parented = options.Where(o => o.Parent.Length > 0).ToList();
+        var missingParents = parented.Where(o => o.Owner.GetProperty(o.Parent, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance) == null).Select(o => o.Job + "." + o.Property).ToList();
+        var badParents = parented.Where(o =>
+            {
+                PropertyInfo? parent = o.Owner.GetProperty(o.Parent, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                return parent != null && parent.PropertyType != typeof(bool)
+                    && !(parent.PropertyType.IsEnum && o.ParentValue.Length > 0 && Enum.GetNames(parent.PropertyType).Contains(o.ParentValue));
+            }).Select(o => o.Job + "." + o.Property + "=" + o.ParentValue).ToList();
+        Harness.Case("every Parent names a property of the same rotation, and every parent is a bool, or an enum whose child names one of its members as the required value",
+            missingParents.Count == 0 && badParents.Count == 0,
+            string.Join(",", missingParents.Concat(badParents)));
+        Harness.Case("the options a job hides behind a parent are the two PLD Guardian thresholds (one per Guardian usage) and nothing else",
+            parented.Select(o => o.Job + "." + o.Property).OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(["PLD.GuardianThreshold", "PLD.HallowedGuardianThreshold"]), string.Join(",", parented.Select(o => o.Job + "." + o.Property)));
+        var enumOptions = options.Where(o => o.PropertyType.IsEnum).ToList();
+        Harness.Case("the only enum option is PLD.GuardianUse with the three Guardian usages (the 2026-12-10 upstream shape)",
+            enumOptions.Count == 1 && enumOptions[0].Job == "PLD" && enumOptions[0].Property == "GuardianUse"
+            && Enum.GetNames(enumOptions[0].PropertyType).SequenceEqual(["NoGuardianUse", "GuardianFree", "HallowedGuardianFree"]),
+            string.Join(",", enumOptions.Select(o => o.Job + "." + o.Property)));
 
         // the same-named options that leaked between jobs: six melee jobs share two names
         var shared = options.GroupBy(o => o.Property).Where(g => g.Select(x => x.Job).Distinct().Count() > 1).ToDictionary(g => g.Key, g => g.Select(x => x.Job).OrderBy(j => j, StringComparer.Ordinal).ToArray());

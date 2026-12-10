@@ -33,4 +33,10 @@ public class RotationConfigAttribute(CombatType type) : Attribute
 	/// Tooltip for this config.
 	/// </summary>
 	public string Tooltip { get; set; } = string.Empty;
+
+	/// <summary>
+	/// Whether upstream's UI draws this enum option as a segmented control (upstream 0194c52a0). Carried so the
+	/// upstream rotation files compile unchanged; this fork's windows draw every enum option as a combo.
+	/// </summary>
+	public bool Segmented { get; set; }
 }

@@ -1700,8 +1700,11 @@ public partial class RotationConfigWindow : Window
 						parentValueStr = parentValueStr.Split('.').Last();
 					}
 
-					if (parentConfig.Value == null ||
-						!string.Equals(parentConfig.Value.Trim(), parentValueStr?.Trim(), StringComparison.OrdinalIgnoreCase))
+					var isMatch = parentConfig is RotationConfigCombo parentCombo
+						? parentCombo.MatchesValue(parentCombo.Value, parentValueStr)
+							: parentConfig.Value != null
+							&& string.Equals(parentConfig.Value.Trim(), parentValueStr?.Trim(), StringComparison.OrdinalIgnoreCase);
+					if (!isMatch)
 					{
 						return false;
 					}

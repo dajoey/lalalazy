@@ -373,10 +373,38 @@ namespace RotationSolver.Basic.Configuration.RotationConfig
         public int Max => max;
     }
 
-    internal sealed class RotationConfigCombo(Job job, string name, string displayName, string defaultValue, string parent, string[] values)
+    internal sealed class RotationConfigCombo(Job job, string name, string displayName, string defaultValue, string parent, string[] values, string[]? enumNames = null)
         : RotationConfigBase(job, name, displayName, defaultValue, parent)
     {
         public string[] DisplayValues => values;
+
+        /// <summary>The enum member names behind <see cref="DisplayValues"/> (the display texts themselves when no enum was parsed).</summary>
+        public string[] EnumNames => enumNames ?? values;
+
+        /// <summary>Index of the entry a stored text names (its display text or its enum name); -1 for none. The plugin combo's rule.</summary>
+        public int FindIndex(string? value)
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                return -1;
+            }
+
+            int idx = Array.IndexOf(values, value);
+            return idx >= 0 ? idx : Array.IndexOf(EnumNames, value);
+        }
+
+        /// <summary>Whether the combo's current value is the entry <paramref name="targetValue"/> names (its display text or its enum name).</summary>
+        public bool MatchesValue(string? value, object? targetValue)
+        {
+            string? target = targetValue?.ToString();
+            if (string.Equals(value, target, StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            int idx = FindIndex(value);
+            return idx >= 0 && (string.Equals(values[idx], target, StringComparison.Ordinal) || string.Equals(EnumNames[idx], target, StringComparison.Ordinal));
+        }
     }
 
     internal sealed class RotationConfigString(Job job, string name, string displayName, string defaultValue, string parent)
@@ -447,8 +475,16 @@ namespace RotationSolver.Updaters
         {
             private static readonly Regex Option = new(
                 @"(?:\[Range\((?<min>[-\d.]+)f?,\s*(?<max>[-\d.]+)f?,\s*ConfigUnitType\.(?<unit>\w+)(?:,\s*(?<speed>[-\d.]+)f?)?\)\]\s*)?" +
-                @"\[RotationConfig\(CombatType\.PvP,\s*Name\s*=\s*""(?<name>[^""]*)""(?:,\s*Parent\s*=\s*nameof\((?<parent>\w+)\))?[^\]]*\]\s*" +
-                @"public\s+(?<type>bool|float|int)\s+(?<prop>\w+)\s*\{\s*get;\s*set;\s*\}\s*=\s*(?<def>[^;]+);",
+                @"\[RotationConfig\(CombatType\.PvP,\s*Name\s*=\s*""(?<name>[^""]*)""(?:,\s*Parent\s*=\s*nameof\((?<parent>\w+)\))?(?:,\s*ParentValue\s*=\s*\w+\.(?<pvalue>\w+))?[^\]]*\]\s*" +
+                @"public\s+(?:(?<type>bool|float|int)|(?<etype>\w+))\s+(?<prop>\w+)\s*\{\s*get;\s*set;\s*\}\s*=\s*(?<def>[^;]+);",
+                RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+            private static readonly Regex EnumDecl = new(
+                @"\benum\s+(?<etype>\w+)\s*(?::\s*\w+)?\s*\{(?<body>[^}]*)\}",
+                RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+            private static readonly Regex EnumMember = new(
+                @"(?:\[Description\(""(?<desc>[^""]*)""\)\]\s*)?(?<member>\w+)\s*(?:=\s*-?\d+)?\s*[,}]",
                 RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
             public HarnessRotation(Job job, string sourceRoot)
@@ -464,31 +500,75 @@ namespace RotationSolver.Updaters
 
                 foreach (string file in Directory.EnumerateFiles(folder, job + "_*.cs", SearchOption.AllDirectories).OrderBy(f => f, StringComparer.Ordinal))
                 {
-                    foreach (Match match in Option.Matches(File.ReadAllText(file)))
+                    string text = File.ReadAllText(file);
+
+                    // The enum types the file declares: an enum option is a combo whose entries are the members and whose
+                    // display texts are their Description attributes, read the way the plugin's RotationConfigCombo reads them.
+                    var enums = new Dictionary<string, List<(string Member, string Display)>>(StringComparer.Ordinal);
+                    foreach (Match decl in EnumDecl.Matches(text))
+                    {
+                        var entries = new List<(string Member, string Display)>();
+                        foreach (Match member in EnumMember.Matches(decl.Groups["body"].Value))
+                        {
+                            string memberName = member.Groups["member"].Value;
+                            entries.Add((memberName, member.Groups["desc"].Success ? member.Groups["desc"].Value : memberName));
+                        }
+
+                        enums[decl.Groups["etype"].Value] = entries;
+                    }
+
+                    foreach (Match match in Option.Matches(text))
                     {
                         string name = match.Groups["prop"].Value;
                         string display = match.Groups["name"].Value;
                         string parent = match.Groups["parent"].Value;
                         string def = match.Groups["def"].Value.Trim().TrimEnd('f');
+
+                        if (match.Groups["etype"].Success)
+                        {
+                            // An enum option: a combo whose default and required parent value are enum members.
+                            if (!enums.TryGetValue(match.Groups["etype"].Value, out var entries))
+                            {
+                                continue;
+                            }
+
+                            var combo = new RotationConfigCombo(job, name, display, match.Groups["def"].Value.Trim().Split('.').Last(), parent,
+                                [.. entries.Select(e => e.Display)], [.. entries.Select(e => e.Member)]);
+                            if (match.Groups["pvalue"].Success)
+                            {
+                                combo.ParentValue = match.Groups["pvalue"].Value;
+                            }
+
+                            _ = set.Configs.Add(combo);
+                            continue;
+                        }
                         float min = ParseFloat(match.Groups["min"].Value, 0f);
                         float max = ParseFloat(match.Groups["max"].Value, 1f);
                         float speed = ParseFloat(match.Groups["speed"].Value, 0.005f);
                         _ = Enum.TryParse(match.Groups["unit"].Value, out ConfigUnitType unit);
+                        RotationConfigBase option;
                         switch (match.Groups["type"].Value)
                         {
                             case "bool":
-                                _ = set.Configs.Add(new RotationConfigBoolean(job, name, display,
-                                    bool.Parse(def) ? "True" : "False", parent));
+                                option = new RotationConfigBoolean(job, name, display,
+                                    bool.Parse(def) ? "True" : "False", parent);
                                 break;
                             case "float":
-                                _ = set.Configs.Add(new RotationConfigFloat(job, name, display,
-                                    ParseFloat(def, 0f).ToString(CultureInfo.InvariantCulture), parent, min, max, speed, unit));
+                                option = new RotationConfigFloat(job, name, display,
+                                    ParseFloat(def, 0f).ToString(CultureInfo.InvariantCulture), parent, min, max, speed, unit);
                                 break;
                             default:
-                                _ = set.Configs.Add(new RotationConfigInt(job, name, display,
-                                    int.Parse(def, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture), parent, (int)min, (int)max));
+                                option = new RotationConfigInt(job, name, display,
+                                    int.Parse(def, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture), parent, (int)min, (int)max);
                                 break;
                         }
+
+                        if (match.Groups["pvalue"].Success)
+                        {
+                            option.ParentValue = match.Groups["pvalue"].Value;
+                        }
+
+                        _ = set.Configs.Add(option);
                     }
                 }
             }
