@@ -1,3 +1,7 @@
+## v3.2.3.27 (2026-12-11) [testing]
+- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: game texture paths are now lowercased before they are looked up and loaded, so a path written with different letter casing no longer fails to load its texture, the cache of which game files exist is now safe to use from several threads, and the resize-edge texture name now matches the game file's casing.
+- No setting or probability-window behavior changes; the overlay builds through the same nodes as before.
+
 ## v3.2.3.26 (2026-12-10) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: setting a node's size and rebuilding a list layout no longer allocate a callback object each time, and the color picker node now updates its ring, preview and alpha bar through one shared routine.
 - No setting or probability-window behavior changes; the overlay builds through the same nodes as before.
