@@ -27,9 +27,11 @@ public unsafe class AddonWeeklyBingoController : IDisposable {
     public AddonWeeklyBingoController() {
         controller = new AddonController<AddonWeeklyBingo> {
             AddonName = "WeeklyBingo",
-            OnSetup = AttachNodes,
-            OnRefresh = AddonRefresh,
-            OnUpdate = AddonRefresh,
+            OnPostSetup = AttachNodes,
+            // Fork: the old OnRefresh covered both PostRefresh and PostRequestedUpdate; tip KamiToolKit splits them, so both stay wired.
+            OnPostRefresh = AddonRefresh,
+            OnPostRequestedUpdate = AddonRefresh,
+            OnPostUpdate = AddonRefresh,
             OnFinalize = DetachNodes,
         };
 
