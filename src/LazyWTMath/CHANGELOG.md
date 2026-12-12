@@ -1,3 +1,8 @@
+## v3.2.3.28 (2026-12-12) [testing]
+- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: the addon event controllers now share one event handler and can hook every addon lifecycle event (open, close, show, hide, move, focus, mouse over and out, receive event, draw, update, refresh and requested update, before and after) instead of only setup, refresh, update and draw; the old setup, refresh and update event names are now post-setup, post-refresh and post-update, with post-requested-update split out of refresh; enabling or disabling a controller twice is now ignored; the overlay controller starts through an explicit enable call; and a text-input row, an icon-with-count node, a refresh-size helper and toggle functions were added.
+- The Wondrous Tails overlay now uses the new event names and still reacts to setup, refresh, requested update and update, and removes its node when the journal closes, as before.
+- No setting or probability-window behavior changes; the overlay builds through the same nodes as before.
+
 ## v3.2.3.27 (2026-12-11) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: game texture paths are now lowercased before they are looked up and loaded, so a path written with different letter casing no longer fails to load its texture, the cache of which game files exist is now safe to use from several threads, and the resize-edge texture name now matches the game file's casing.
 - No setting or probability-window behavior changes; the overlay builds through the same nodes as before.
