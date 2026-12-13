@@ -91,6 +91,29 @@ internal static class SettingsCoreCases
             && Apply(OptionText.Write(50, De), typeof(int), De) is int d && d == 50
             && Apply(OptionText.Write(true), typeof(bool), De) is bool e && e);
 
+        // An enum text that names no member (a renamed or retired choice kept in an old config) must not turn into the
+        // enum's first member: ChangeType rejects it with a FormatException and SetValue then applies the declared default.
+        Exception? Thrown(Func<object?> call)
+        {
+            try
+            {
+                call();
+                return null;
+            }
+            catch (TargetInvocationException t)
+            {
+                return t.InnerException;
+            }
+            catch (Exception x)
+            {
+                return x;
+            }
+        }
+
+        Harness.Case("the real RotationConfigBase.ChangeType rejects an enum text that names no member with a FormatException instead of returning the first member, and still reads a member name",
+            Thrown(() => Apply("NoSuchDay", typeof(DayOfWeek), En)) is FormatException
+            && Apply("Tuesday", typeof(DayOfWeek), En) is DayOfWeek tuesday && tuesday == DayOfWeek.Tuesday);
+
         bool same(OptionKind k, string? x, string? y, CultureInfo? c = null) => OptionText.SameValue(k, x, y, c);
         Harness.Case("SameValue: the default test of the reset button (bool, int and float, a different spelling of one number, garbage)",
             same(OptionKind.Bool, "True", "true") && !same(OptionKind.Bool, "True", "False")

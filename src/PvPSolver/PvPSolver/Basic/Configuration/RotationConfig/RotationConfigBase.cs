@@ -158,8 +158,20 @@ internal abstract class RotationConfigBase : IRotationConfig
 		}
 		catch (Exception ex)
 		{
-			PluginLog.Error($"Failed to convert type: {ex.Message}");
-			_property.SetValue(currentRotation, ChangeType(DefaultValue, type));
+			// An enum text that names no member is an expected case (a renamed or retired choice kept in an
+			// old config): it falls back to the declared default quietly instead of logging an error.
+			if (!type.IsEnum || ex is not FormatException)
+			{
+				PluginLog.Error($"Failed to convert type: {ex.Message}");
+			}
+			try
+			{
+				_property.SetValue(currentRotation, ChangeType(DefaultValue, type));
+			}
+			catch (Exception fallbackEx)
+			{
+				PluginLog.Error($"Failed to apply default rotation config '{Name}': {fallbackEx.Message}");
+			}
 		}
 	}
 
@@ -189,9 +201,9 @@ internal abstract class RotationConfigBase : IRotationConfig
 				}
 			}
 
-			// Log a warning and return the default value if no match is found
-			PluginLog.Warning($"Invalid enum value '{value}' for type '{type.Name}'. Using default value.");
-			return Enum.GetValues(type).GetValue(0) ?? throw new InvalidOperationException($"No default value available for enum type '{type.Name}'.");
+			// No member matches: the caller falls back to the option's declared default
+			// (SetValue), not to the first member of the enum.
+			throw new FormatException($"Invalid enum value '{value}' for type '{type.Name}'.");
 		}
 		else if (type == typeof(bool))
 		{
