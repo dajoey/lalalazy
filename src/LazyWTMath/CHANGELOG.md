@@ -1,3 +1,7 @@
+## v3.2.3.30 (2026-12-14) [testing]
+- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: a texture part now counts as ready only when its texture and the texture file handle behind it both exist, so cleanup and size queries skip a part whose texture is missing; a texture loaded by game path keeps the path exactly as given (the lower-casing step was reverted); opening a context menu now needs the node it is opened from, assigns that node's window as the menu owner, and does nothing when there is no such node or window; and a hotbar slot node ignores its keybind while it is not visible.
+- The Wondrous Tails overlay does not use the changed parts, so no setting or probability-window behavior changes.
+
 ## v3.2.3.29 (2026-12-13) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: a native window must now declare its internal name and title when it is created (the checks that logged an error when a window was opened without them are gone), the ready-made search windows (class job, currency, gearset, item, string, territory type and window) are marked as setting those themselves, and the hotbar slot node now remembers an item slot by its item ID instead of its inventory position, with reworked keybind and click handling.
 - The Wondrous Tails overlay does not use the changed parts, so no setting or probability-window behavior changes.
