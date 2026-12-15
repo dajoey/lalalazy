@@ -1,3 +1,7 @@
+## v3.2.3.31 (2026-12-15) [testing]
+- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: a node's collision area and clickable cursor now follow its visibility (hiding a node switches both off, showing it puts them back as they were set, and the node's flag properties keep reporting the set values instead of the hidden state); the old visibility-toggle callback is gone; and a node given a text tooltip now gets its collision area when the tooltip is registered (component nodes excepted, as before) instead of on each visibility change.
+- The Wondrous Tails overlay only sets the enabled and visible flags on its probability text node and never hides it or gives it a tooltip, so no setting or probability-window behavior changes.
+
 ## v3.2.3.30 (2026-12-14) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: a texture part now counts as ready only when its texture and the texture file handle behind it both exist, so cleanup and size queries skip a part whose texture is missing; a texture loaded by game path keeps the path exactly as given (the lower-casing step was reverted); opening a context menu now needs the node it is opened from, assigns that node's window as the menu owner, and does nothing when there is no such node or window; and a hotbar slot node ignores its keybind while it is not visible.
 - The Wondrous Tails overlay does not use the changed parts, so no setting or probability-window behavior changes.
