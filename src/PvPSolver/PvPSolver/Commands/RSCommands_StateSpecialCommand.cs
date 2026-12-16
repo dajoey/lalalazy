@@ -11,7 +11,19 @@ namespace RotationSolver.Commands
 	{
 		public static string _stateString = "Off", _specialString = string.Empty;
 
-		internal static string EntryString => $"{_stateString}{(DataCenter.SpecialTimeLeft < 0 ? string.Empty : $" - {_specialString}: {DataCenter.SpecialTimeLeft:F2}s")}";
+		internal static string EntryString
+		{
+			get
+			{
+				if (DataCenter.SpecialType == SpecialCommandType.EndSpecial)
+				{
+					return _stateString;
+				}
+
+				var timeLeft = DataCenter.SpecialTimeLeft;
+				return timeLeft < 0 ? _stateString : $"{_stateString} - {_specialString}: {timeLeft:F2}s";
+			}
+		}
 
 		private static string _lastToastMessage = string.Empty;
 
@@ -170,7 +182,7 @@ namespace RotationSolver.Commands
 					DataCenter.IsManual = false;
 					DataCenter.IsTargetOnly = false;
 					DataCenter.IsPvPStateEnabled = false;
-					ActionUpdater.AutoCancelTime = DateTime.MinValue;
+					ActionUpdater.AutoCancelTick = 0;
 					DataCenter.TargetingTypeOverride = null;
 					if (Service.Config.ShowToggledSettingInChat) { Svc.Chat.Print($"Auto Targeting : {DataCenter.TargetingType}"); }
 					break;
@@ -180,7 +192,7 @@ namespace RotationSolver.Commands
 					DataCenter.IsManual = false;
 					DataCenter.IsTargetOnly = true;
 					DataCenter.IsPvPStateEnabled = false;
-					ActionUpdater.AutoCancelTime = DateTime.MinValue;
+					ActionUpdater.AutoCancelTick = 0;
 					DataCenter.TargetingTypeOverride = null;
 					if (Service.Config.ShowToggledSettingInChat) { Svc.Chat.Print($"Auto Targeting Only : {DataCenter.TargetingType}"); }
 					break;
@@ -190,7 +202,7 @@ namespace RotationSolver.Commands
 					DataCenter.IsManual = true;
 					DataCenter.IsTargetOnly = false;
 					DataCenter.IsPvPStateEnabled = false;
-					ActionUpdater.AutoCancelTime = DateTime.MinValue;
+					ActionUpdater.AutoCancelTick = 0;
 					DataCenter.TargetingTypeOverride = null;
 					if (Service.Config.ShowToggledSettingInChat) { Svc.Chat.Print($"Targeting : Manual"); }
 					break;
@@ -200,7 +212,7 @@ namespace RotationSolver.Commands
 					DataCenter.IsManual = false;
 					DataCenter.IsTargetOnly = false;
 					DataCenter.IsPvPStateEnabled = true;
-					ActionUpdater.AutoCancelTime = DateTime.MinValue;
+					ActionUpdater.AutoCancelTick = 0;
 					DataCenter.TargetingTypeOverride = null;
 					if (Service.Config.ShowToggledSettingInChat) { Svc.Chat.Print($"Targeting : PvP"); }
 					break;

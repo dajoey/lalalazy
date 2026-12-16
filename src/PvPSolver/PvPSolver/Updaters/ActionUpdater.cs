@@ -11,7 +11,7 @@ namespace RotationSolver.Updaters;
 
 internal static class ActionUpdater
 {
-	internal static DateTime AutoCancelTime { get; set; } = DateTime.MinValue;
+	internal static long AutoCancelTick { get; set; }
 
 	static ActionUpdater()
 	{
@@ -80,12 +80,12 @@ internal static class ActionUpdater
 
 	internal static void UpdateCombatInfo()
 	{
-		var now = DateTime.Now;
+		var now = Environment.TickCount64;
 		SetAction(NextGCDAction?.AdjustedID ?? 0);
 		UpdateCombatTime(now);
 		UpdateMoving(now);
 		UpdateLifetime(now);
-		UpdateMPTimer(now);
+		UpdateMPTimer(DateTime.Now); // fork-only BLM MP timer stays on wall clock (fork-specific code, not upstream)
 	}
 
 	private static uint actionOverride = 0;
@@ -94,60 +94,60 @@ internal static class ActionUpdater
 		actionOverride = id;
 	}
 
-	private static DateTime _startCombatTime = DateTime.MinValue;
-	private static void UpdateCombatTime(DateTime now)
+	private static long _startCombatTick;
+	private static void UpdateCombatTime(long now)
 	{
 		bool lastInCombat = DataCenter.InCombat;
 		DataCenter.InCombat = Svc.Condition[ConditionFlag.InCombat];
 
 		if (!lastInCombat && DataCenter.InCombat)
 		{
-			_startCombatTime = now;
+			_startCombatTick = now;
 		}
 		else if (lastInCombat && !DataCenter.InCombat)
 		{
-			_startCombatTime = DateTime.MinValue;
+			_startCombatTick = 0;
 
 			if (Service.Config.AutoOffAfterCombat)
 			{
-				AutoCancelTime = now.AddSeconds(Service.Config.AutoOffAfterCombatTime);
+				AutoCancelTick = now + (long)(Service.Config.AutoOffAfterCombatTime * 1000f);
 			}
 		}
 
-		DataCenter.CombatTimeRaw = _startCombatTime == DateTime.MinValue
+		DataCenter.CombatTimeRaw = _startCombatTick == 0
 			? 0
-			: (float)(now - _startCombatTime).TotalSeconds;
+			: Math.Max(0, (now - _startCombatTick) * 0.001f);
 	}
 
 	private static bool _lastIsMoving = false;
-	private static DateTime _startMovingTime = DateTime.MinValue;
-	private static DateTime _stopMovingTime = DateTime.MinValue;
-	private static void UpdateMoving(DateTime now)
+	private static long _startMovingTick = Environment.TickCount64;
+	private static long _stopMovingTick = Environment.TickCount64 - 10000;
+	private static void UpdateMoving(long now)
 	{
 		if (_lastIsMoving && !DataCenter.IsMoving)
 		{
-			_stopMovingTime = now;
+			_stopMovingTick = now;
 		}
 		else if (DataCenter.IsMoving && !_lastIsMoving)
 		{
-			_startMovingTime = now;
+			_startMovingTick = now;
 		}
 
 		DataCenter.StopMovingRaw = DataCenter.IsMoving
 			? 0
-			: Math.Min(10, (float)(now - _stopMovingTime).TotalSeconds);
+			: Math.Min(10, (now - _stopMovingTick) * 0.001f);
 
 		DataCenter.MovingRaw = DataCenter.IsMoving
-			? Math.Min(10, (float)(now - _startMovingTime).TotalSeconds)
+			? Math.Min(10, (now - _startMovingTick) * 0.001f)
 			: 0;
 
 		_lastIsMoving = DataCenter.IsMoving;
 	}
 
-	private static DateTime _startDeadTime = DateTime.MinValue;
-	private static DateTime _startAliveTime = DateTime.Now;
+	private static long _startDeadTick = Environment.TickCount64 - 10000;
+	private static long _startAliveTick = Environment.TickCount64;
 	private static bool _isDead = true;
-	public static void UpdateLifetime(DateTime now)
+	public static void UpdateLifetime(long now)
 	{
 		var player = Player.Object;
 		if (player == null)
@@ -162,25 +162,25 @@ internal static class ActionUpdater
 
 		if (Svc.Condition[ConditionFlag.BetweenAreas])
 		{
-			_startAliveTime = now;
+			_startAliveTick = now;
 		}
 		switch (lastDead)
 		{
 			case true when !_isDead:
-				_startAliveTime = now;
+				_startAliveTick = now;
 				break;
 			case false when _isDead:
-				_startDeadTime = now;
+				_startDeadTick = now;
 				break;
 		}
 
 		DataCenter.DeadTimeRaw = _isDead
-			? Math.Min(10, (float)(now - _startDeadTime).TotalSeconds)
+			? Math.Min(10, (now - _startDeadTick) * 0.001f)
 			: 0;
 
 		DataCenter.AliveTimeRaw = _isDead
 			? 0
-			: Math.Min(10, (float)(now - _startAliveTime).TotalSeconds);
+			: Math.Min(10, (now - _startAliveTick) * 0.001f);
 	}
 
 	private static uint _lastMP = 0;

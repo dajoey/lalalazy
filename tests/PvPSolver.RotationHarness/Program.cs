@@ -51,6 +51,7 @@ internal static class Program
         RunGroup("CommandGate", CommandGate.Run);
         RunGroup("SelectionGate", SelectionGate.Run);
         RunGroup("AutoLimitBreakCases", AutoLimitBreakCases.Run);
+        RunGroup("TickClockCases", TickClockCases.Run);
 
         return Harness.Finish();
     }

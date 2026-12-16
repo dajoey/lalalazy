@@ -321,19 +321,19 @@ internal static class DataCenter
 	internal static float DeadTimeRaw { get; set; }
 	internal static float AliveTimeRaw { get; set; }
 
-	private static DateTime _specialStateStartTime = DateTime.MinValue;
-	private static double SpecialTimeElapsed => (DateTime.Now - _specialStateStartTime).TotalSeconds;
+	private static long _specialStateStartTimestamp;
+	private static double SpecialTimeElapsed => _specialStateStartTimestamp == 0 ? double.MaxValue : System.Diagnostics.Stopwatch.GetElapsedTime(_specialStateStartTimestamp).TotalSeconds;
 	public static double SpecialTimeLeft => Service.Config.SpecialDuration - SpecialTimeElapsed;
 
 	private static SpecialCommandType _specialType = SpecialCommandType.EndSpecial;
 
 	internal static SpecialCommandType SpecialType
 	{
-		get => SpecialTimeLeft < 0 ? SpecialCommandType.EndSpecial : _specialType;
+		get => _specialType == SpecialCommandType.EndSpecial || SpecialTimeLeft < 0 ? SpecialCommandType.EndSpecial : _specialType;
 		set
 		{
 			_specialType = value;
-			_specialStateStartTime = value == SpecialCommandType.EndSpecial ? DateTime.MinValue : DateTime.Now;
+			_specialStateStartTimestamp = value == SpecialCommandType.EndSpecial ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
 		}
 	}
 

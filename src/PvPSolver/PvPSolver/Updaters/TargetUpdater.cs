@@ -14,8 +14,30 @@ internal static partial class TargetUpdater
 
 	private static DateTime _lastUpdateTimeToKill = DateTime.MinValue;
 	private static readonly TimeSpan TimeToKillUpdateInterval = TimeSpan.FromSeconds(1);
+	private static long _lastAutoOnTargetTick = long.MinValue;
+	private const long AutoOnTargetIntervalMs = 200;
 
 	internal static void UpdateTargets()
+	{
+		_lastAutoOnTargetTick = long.MinValue;
+		RefreshTargets();
+	}
+
+	// Upstream 5c0ae7580 port: auto-on-only cycles throttle the full target refresh to
+	// 200 ms while out of combat.
+	internal static void UpdateTargetsForAutoOn()
+	{
+		var now = Environment.TickCount64;
+		if (!DataCenter.InCombat && _lastAutoOnTargetTick != long.MinValue && now - _lastAutoOnTargetTick < AutoOnTargetIntervalMs)
+		{
+			return;
+		}
+
+		RefreshTargets();
+		_lastAutoOnTargetTick = now;
+	}
+
+	private static void RefreshTargets()
 	{
 		DataCenter.TargetsByRange.Clear();
 		DataCenter.AllTargets = GetAllTargets();
