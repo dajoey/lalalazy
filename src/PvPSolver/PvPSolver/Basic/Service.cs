@@ -90,6 +90,59 @@ internal class Service : IDisposable
 		}
 	}
 
+	private static unsafe bool IsTrackedVfxPrefix(char* a1)
+	{
+		if (a1 == null)
+		{
+			return false;
+		}
+
+		var ptr = (byte*)a1;
+		var len = 0;
+		while (len < 64 && ptr[len] != 0)
+		{
+			len++;
+		}
+
+		var span = new ReadOnlySpan<byte>(ptr, len);
+		return StartsWithAsciiIgnoreCase(span, "vfx/lockon/"u8);
+	}
+
+	private static bool StartsWithAsciiIgnoreCase(ReadOnlySpan<byte> span, ReadOnlySpan<byte> prefix)
+	{
+		if (span.Length < prefix.Length)
+		{
+			return false;
+		}
+
+		for (var i = 0; i < prefix.Length; i++)
+		{
+			var a = span[i];
+			var b = prefix[i];
+			if (a == b)
+			{
+				continue;
+			}
+
+			if ((uint)(a - 'A') <= 'Z' - 'A')
+			{
+				a = (byte)(a + 32);
+			}
+
+			if ((uint)(b - 'A') <= 'Z' - 'A')
+			{
+				b = (byte)(b + 32);
+			}
+
+			if (a != b)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
 	private unsafe IntPtr ActorVfxCreateDetour(char* a1, nint a2, nint a3, float a4, char a5, ushort a6, char a7)
 	{
 		// Count this detour so Dispose can wait for it before the hook is pulled, and never touch a
@@ -103,14 +156,19 @@ internal class Service : IDisposable
 
 		try
 		{
-			string path = Dalamud.Memory.MemoryHelper.ReadString(new nint(a1), Encoding.ASCII, 256);
-			if (Svc.Objects.CreateObjectReference(a2) is not IBattleChara battleChara || string.IsNullOrEmpty(path))
+			// Upstream 5c0ae7580 port: probe the raw VFX path prefix before any memory read or
+			// object-reference allocation. PvP consumers only ever match lock-on VFX, so the
+			// tracked set here is narrower than upstream's (which also tracks two PvE-duty
+			// gimmick paths).
+			if (IsTrackedVfxPrefix(a1))
 			{
-				return hook.Original(a1, a2, a3, a4, a5, a6, a7);
+				string path = Dalamud.Memory.MemoryHelper.ReadString(new nint(a1), Encoding.ASCII, 256);
+				if (!string.IsNullOrEmpty(path) && Svc.Objects.CreateObjectReference(a2) is IBattleChara battleChara)
+				{
+					VfxNewData newVfx = new(battleChara.GameObjectId, path, battleChara.RemainingCastTime);
+					DataCenter.VfxDataQueue.Enqueue(newVfx);
+				}
 			}
-
-			VfxNewData newVfx = new(battleChara.GameObjectId, path, battleChara.RemainingCastTime);
-			DataCenter.VfxDataQueue.Enqueue(newVfx);
 		}
 		catch (Exception ex)
 		{

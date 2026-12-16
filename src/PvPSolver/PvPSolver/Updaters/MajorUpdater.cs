@@ -164,10 +164,15 @@ internal static class MajorUpdater
 
 		try
 		{
-			// Only call UpdateTargets once — cover both the auto-on check and the activated path
-			if (autoOnEnabled || _isActivatedThisCycle)
+			// Upstream 5c0ae7580 port: the activated path refreshes targets every cycle;
+			// auto-on-only cycles throttle the refresh to 200 ms while out of combat.
+			if (_isActivatedThisCycle)
 			{
 				TargetUpdater.UpdateTargets();
+			}
+			else if (autoOnEnabled)
+			{
+				TargetUpdater.UpdateTargetsForAutoOn();
 			}
 			if (!_isActivatedThisCycle)
 			{

@@ -14,7 +14,7 @@ namespace RotationSolver.Commands
 		private static DateTime _lastClickTime = DateTime.MinValue;
 		private static bool _lastState;
 		private static bool started = false;
-		internal static DateTime _lastUsedTime = DateTime.MinValue;
+		internal static long _lastUsedTick = long.MinValue;
 		internal static uint _lastActionID;
 		private static uint _lastTappedActionID;
 		private static float _lastCountdownTime = 0;
@@ -164,7 +164,7 @@ namespace RotationSolver.Commands
 			{
 
 				_lastActionID = nextAction.AdjustedID;
-				_lastUsedTime = DateTime.Now;
+				_lastUsedTick = Environment.TickCount64;
 				LogActionTap(nextAction);
 
 				if (nextAction is BaseAction finalAct)
@@ -368,10 +368,10 @@ namespace RotationSolver.Commands
 					return;
 				}
 
-				if (ActionUpdater.AutoCancelTime != DateTime.MinValue &&
+				if (ActionUpdater.AutoCancelTick != 0 &&
 					(!DataCenter.State || DataCenter.InCombat))
 				{
-					ActionUpdater.AutoCancelTime = DateTime.MinValue;
+					ActionUpdater.AutoCancelTick = 0;
 				}
 
 			// PvP-only: auto-off conditions
@@ -379,7 +379,7 @@ namespace RotationSolver.Commands
 					(Service.Config.AutoOffPvPMatchEnd && Svc.Condition[ConditionFlag.PvPDisplayActive]) ||
 					(Service.Config.AutoOffCutScene && Svc.Condition[ConditionFlag.OccupiedInCutSceneEvent]) ||
 					(Service.Config.AutoOffSwitchClass && Player.Job != _previousJob) ||
-					(ActionUpdater.AutoCancelTime != DateTime.MinValue && DateTime.Now > ActionUpdater.AutoCancelTime) || false)
+					(ActionUpdater.AutoCancelTick != 0 && Environment.TickCount64 > ActionUpdater.AutoCancelTick) || false)
 				{
 					CancelState();
 					if (Player.Job != _previousJob)
@@ -387,7 +387,7 @@ namespace RotationSolver.Commands
 						_previousJob = Player.Job;
 					}
 
-					ActionUpdater.AutoCancelTime = DateTime.MinValue;
+					ActionUpdater.AutoCancelTick = 0;
 					return;
 				}
 
