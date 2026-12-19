@@ -1,4 +1,8 @@
-﻿## v0.1.1.32 (2026-12-17) [testing]
+﻿## v0.1.1.33 (2026-12-19) [testing]
+- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: a dropdown no longer toggles itself when it is clicked to open, an open dropdown now closes when you click anywhere outside it, the open list is centered under the dropdown and kept inside the screen even when a custom popup width is set, a dropdown can show a different label for the selected entry than the list entries and can run an action right before it opens, and list nodes can draw thin separators between their entries.
+- The hub window builds no dropdown or list node and holds none of the changed node interfaces, so no hub behavior change is expected. No other behavior changes.
+
+## v0.1.1.32 (2026-12-17) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: every node interface now declares the shared node interface as its base, so code holding one of those interface types can reach the common node members (the ratio-split interface is now built on the layout-node interface and no longer declares its own add-node method); the color-display nodes (color square, color image, color edit and the color preview with input) expose the color they show as DisplayedColor and DisplayedColorHsva, and the inherited Color and ColorHsva on those nodes now forward to them instead of being hidden by same-named members; and setting a list node's entries now also refreshes the window's collision node list.
 - The hub window builds no color, list or ratio-split node and holds none of the changed node interfaces, so no hub behavior change is expected. No other behavior changes.
 
