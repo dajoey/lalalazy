@@ -10,6 +10,7 @@ using KamiToolKit.Core.Interfaces.Nodes;
 using KamiToolKit.Core.Primitives;
 using KamiToolKit.Internal.Classes;
 using KamiToolKit.Services.Timelines;
+using KamiToolKit.UI.Events;
 using KamiToolKit.UI.Nodes.Layout;
 using KamiToolKit.UI.Nodes.Simplified;
 using Lumina.Data.Parsing.Uld;
@@ -89,6 +90,9 @@ public unsafe class DropDownNode<T> : ComponentNode<AtkComponentButton, AtkUldCo
     } = 5;
 
     /// <inheritdoc/>
+    public float? PopupWidth { get; set; }
+
+    /// <inheritdoc/>
     public Action<T>? OnOptionSelected { get; set; }
 
     /// <inheritdoc/>
@@ -96,6 +100,9 @@ public unsafe class DropDownNode<T> : ComponentNode<AtkComponentButton, AtkUldCo
 
     /// <inheritdoc/>
     public Action? OnUncollapsed { get; set; }
+
+    /// <inheritdoc/>
+    public Action? OnUncollapsing { get; set; }
 
     /// <inheritdoc/>
     public Action? OnCollapsed { get; set; }
@@ -163,6 +170,8 @@ public unsafe class DropDownNode<T> : ComponentNode<AtkComponentButton, AtkUldCo
         if (!IsEnabled) return;
         if (IsCollapsed) return;
 
+        outsideClickEventListener?.RemoveEvent(AtkEventType.MouseDown);
+
         IsCollapsed = true;
         Timeline?.PlayAnimation(4);
 
@@ -194,6 +203,8 @@ public unsafe class DropDownNode<T> : ComponentNode<AtkComponentButton, AtkUldCo
         if (!IsEnabled) return;
         if (!IsCollapsed) return;
 
+        OnUncollapsing?.Invoke();
+
         IsCollapsed = false;
         Timeline?.PlayAnimation(11);
 
@@ -216,15 +227,12 @@ public unsafe class DropDownNode<T> : ComponentNode<AtkComponentButton, AtkUldCo
         }
 
         if (ParentAddon is not null) {
-            PopupContainerNode.Position = (ScreenPosition - ParentAddon->Position) / ParentAddon->Scale + Size with { X = 0.0f } + new Vector2(4.0f, -4.0f);
             MoveListOnScreen();
 
-            DropDownFocusCollisionNode.IsVisible = true;
-            DropDownFocusCollisionNode.Position = new Vector2(0.0f);
-            DropDownFocusCollisionNode.Size = ParentAddon->RootSize;
-
-            DropDownFocusCollisionNode.ReattachNode(ParentAddon->RootNode);
             PopupContainerNode.ReattachNode(ParentAddon->RootNode);
+
+            outsideClickEventListener ??= new ViewportEventListener(OnViewportMouseDown);
+            outsideClickEventListener.AddEvent(AtkEventType.MouseDown, PopupContainerNode);
         }
 
         FocusFirstPopupListItem();
@@ -260,6 +268,9 @@ public unsafe class DropDownNode<T> : ComponentNode<AtkComponentButton, AtkUldCo
 
     /// <inheritdoc/>
     public Func<T, ReadOnlySeString>? GetLabelFunction { get; set; }
+
+    /// <inheritdoc/>
+    public Func<T, ReadOnlySeString>? GetSelectedLabelFunction { get; set; }
 
     /// <summary>
     /// Constructs a new <see cref="DropDownNode{T}"/>.
@@ -336,9 +347,6 @@ public unsafe class DropDownNode<T> : ComponentNode<AtkComponentButton, AtkUldCo
         DropDownFocusCollisionNode = new CollisionNode();
         DropDownFocusCollisionNode.AttachNode(PopupContainerNode, NodePosition.AfterTarget);
 
-        DropDownFocusCollisionNode.AddEvent(AtkEventType.MouseDown, () => Toggle());
-        DropDownFocusCollisionNode.AddEvent(AtkEventType.MouseWheel, () => Toggle());
-
         BuildTimelines();
 
         Timeline?.PlayAnimation(4);
@@ -359,6 +367,9 @@ public unsafe class DropDownNode<T> : ComponentNode<AtkComponentButton, AtkUldCo
     /// <inheritdoc />
     protected override void Dispose(bool isNativeDestructor) {
         if (IsDisposed) return;
+
+        outsideClickEventListener?.Dispose();
+        outsideClickEventListener = null;
 
         if (isFocusSet && !isNativeDestructor) {
             if (ParentAddon is not null) {
@@ -384,14 +395,17 @@ public unsafe class DropDownNode<T> : ComponentNode<AtkComponentButton, AtkUldCo
     private void MoveListOnScreen() {
         if (ParentAddon is null) return;
 
+        var horizontalOffset = (Width - PopupContainerNode.Width) / 2.0f;
+        PopupContainerNode.Position = (ScreenPosition - ParentAddon->Position) / ParentAddon->Scale + new Vector2(horizontalOffset, Height - 4.0f);
+
         var screenSize = AtkStage.Instance()->ScreenSize;
 
         var scale = ParentAddon->Scale;
         var scaledListSize = PopupContainerNode.Size * scale;
-        if (ScreenPosition.X + scaledListSize.X > screenSize.Width) {
+        if (PopupContainerNode.ScreenPosition.X + scaledListSize.X > screenSize.Width) {
             PopupContainerNode.X += (screenSize.Width - PopupContainerNode.ScreenPosition.X - scaledListSize.X - 4f) / scale;
         }
-        else if (ScreenPosition.X < 0) {
+        else if (PopupContainerNode.ScreenPosition.X < 0) {
             PopupContainerNode.X -= PopupContainerNode.ScreenPosition.X / scale;
         }
 
@@ -412,11 +426,14 @@ public unsafe class DropDownNode<T> : ComponentNode<AtkComponentButton, AtkUldCo
         PopupListNode.Options = Options;
         UpdatePopupListSelection();
         UpdatePopupListNavigation();
+
+        if (!IsCollapsed && ParentAddon is not null) {
+            MoveListOnScreen();
+        }
     }
 
     private void ResizePopupList() {
-        PopupContainerNode.Size = new Vector2(Width - 8.0f, GetPopupListHeight());
-        PopupContainerNode.Position = new Vector2(4.0f, Height - 3.0f);
+        PopupContainerNode.Size = new Vector2(PopupWidth ?? Width - 8.0f, GetPopupListHeight());
 
         PopupBackgroundNode.Size = PopupContainerNode.Size;
         PopupContainerNode.Position = new Vector2(0.0f, 0.0f);
@@ -508,7 +525,9 @@ public unsafe class DropDownNode<T> : ComponentNode<AtkComponentButton, AtkUldCo
             LabelNode.String = PlaceholderString.IsEmpty ? IDataManager.Get().GetExcelSheet<Addon>().GetRow(1818).Text : PlaceholderString;
         }
         else {
-            LabelNode.String = GetLabelFunction?.Invoke(entry) ?? "DropDownNode.GetLabelFunction was not set.";
+            LabelNode.String = GetSelectedLabelFunction?.Invoke(entry)
+                ?? GetLabelFunction?.Invoke(entry)
+                ?? "DropDownNode.GetLabelFunction was not set.";
         }
     }
 
@@ -545,10 +564,19 @@ public unsafe class DropDownNode<T> : ComponentNode<AtkComponentButton, AtkUldCo
         }
     }
 
+    private void OnViewportMouseDown(AtkEventListener* thisPtr, AtkEventType eventType, int eventParam, AtkEvent* atkEvent, AtkEventData* atkEventData) {
+        if (IsCollapsed) return;
+        if (CollisionNode.CheckCollision(atkEventData)) return;
+        if (PopupContainerNode.CheckCollision(atkEventData)) return;
+
+        Collapse();
+    }
+
     private SimpleComponentNode PopupContainerNode { get; }
     private SimpleNineGridNode PopupBackgroundNode { get; }
-    private ListNode<T, DropDownListItemNode<T>> PopupListNode { get; }
 
+    private ListNode<T, DropDownListItemNode<T>> PopupListNode { get; }
+    private ViewportEventListener? outsideClickEventListener;
     private bool isFocusSet;
     private bool popupInitialized;
 
