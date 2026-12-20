@@ -1,3 +1,7 @@
+## v3.2.3.35 (2026-12-20) [testing]
+- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: a dropdown can no longer run an action right before it opens (the different-label-for-the-selected-entry option from the previous update stays), and the toolkit's node base gains a helper that asks the parent window to refresh its click areas; nothing in the toolkit calls that helper yet.
+- The Wondrous Tails overlay builds no dropdown and defines no node class of its own, and holds none of the changed interfaces, so none of the changed lines are on its path and no setting or probability-window behavior changes. No other behavior changes.
+
 ## v3.2.3.34 (2026-12-19) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: a dropdown no longer toggles itself when it is clicked to open, an open dropdown now closes when you click anywhere outside it, the open list is centered under the dropdown and kept inside the screen even when a custom popup width is set, a dropdown can show a different label for the selected entry than the list entries and can run an action right before it opens, and list nodes can draw thin separators between their entries.
 - The Wondrous Tails overlay builds no dropdown or list node and holds none of the changed node interfaces, so no setting or probability-window behavior changes. No other behavior changes.

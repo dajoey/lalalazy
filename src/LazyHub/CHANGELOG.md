@@ -1,4 +1,8 @@
-﻿## v0.1.1.33 (2026-12-19) [testing]
+﻿## v0.1.1.34 (2026-12-20) [testing]
+- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: a dropdown can no longer run an action right before it opens (the different-label-for-the-selected-entry option from the previous update stays), and the toolkit's node base gains a helper that asks the parent window to refresh its click areas; nothing in the toolkit calls that helper yet.
+- The hub window builds no dropdown and defines no node class of its own, and its two window classes derive from the toolkit's window base rather than its node base, so none of the changed lines are on its path and no hub behavior change is expected. No other behavior changes.
+
+## v0.1.1.33 (2026-12-19) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: a dropdown no longer toggles itself when it is clicked to open, an open dropdown now closes when you click anywhere outside it, the open list is centered under the dropdown and kept inside the screen even when a custom popup width is set, a dropdown can show a different label for the selected entry than the list entries and can run an action right before it opens, and list nodes can draw thin separators between their entries.
 - The hub window builds no dropdown or list node and holds none of the changed node interfaces, so no hub behavior change is expected. No other behavior changes.
 
