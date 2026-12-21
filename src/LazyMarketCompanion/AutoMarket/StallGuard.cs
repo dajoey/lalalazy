@@ -142,7 +142,7 @@ public readonly record struct RecoveryStep(RecoveryKind Kind, string? Addon = nu
 /// The close order for an aborted chain. Innermost first: the market-board result, the item's
 /// context menu, the price dialog, then the sell list, then the retainer inventory panel the vendor
 /// leg opens. The retainer menu (SelectString) is never in this list - AutoRetainer continues from it
-/// - and the buyback-abandon confirm (SelectYesno) is protected: automation never answers it.
+/// - and the buyback-abandon confirm (SelectYesno) is left to the player after a failed run.
 /// </summary>
 public sealed class DialogRecovery
 {
