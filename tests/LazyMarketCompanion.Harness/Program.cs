@@ -3988,12 +3988,12 @@ StockStack BagStack(uint id, int slot, int qty, uint cat = CatA, bool marketable
 {
   var live = "Your retainer will be unable to process item buyback requests once recalled. Are you sure you wish to proceed?";
   var multiline = "Your retainer will be unable to process item buyback requests once recalled.\nAre you sure you wish to proceed?";
-  // 0.2.0.0 (design §7): automation never clicks Yes on the buyback-abandon confirm - the
-  // buyback list is a protected resource. The verdict changed from ConfirmLeave to ParkForPlayer.
-  Check("127 buyback: live prompt is ParkForPlayer (automation never confirms)",
-    BuybackConfirmGate.Decide(live) == BuybackConfirmDecision.ParkForPlayer);
-  Check("127 buyback: multiline prompt (TextLegacy shape) is ParkForPlayer",
-    BuybackConfirmGate.Decide(multiline) == BuybackConfirmDecision.ParkForPlayer);
+  // 0.2.8.30 (design §7): a sweep answers this one prompt the way AutoRetainer does after its own
+  // session, so a run that vendored something carries on to the next retainer.
+  Check("127 buyback: live prompt is ConfirmLeave (same answer AutoRetainer gives)",
+    BuybackConfirmGate.Decide(live) == BuybackConfirmDecision.ConfirmLeave);
+  Check("127 buyback: multiline prompt (TextLegacy shape) is ConfirmLeave",
+    BuybackConfirmGate.Decide(multiline) == BuybackConfirmDecision.ConfirmLeave);
   Check("127 buyback: marker helper agrees",
     BuybackConfirmGate.IsBuybackAbandonConfirm(live));
   Check("127 buyback: empty/null is None (not a click)",
@@ -4078,8 +4078,8 @@ StockStack BagStack(uint id, int slot, int qty, uint cat = CatA, bool marketable
       buybackConfirmed: false) == RetainerCloseAction.Done);
 
   // Case F: Vendoring occurred - SelectString closed, SelectYesno appears with buyback prompt.
-  // 0.2.0.0 (design §7): the chain PARKS - automation never abandons the buyback list.
-  Check("128 close: buyback SelectYesno prompt triggers ParkForBuyback",
+  // 0.2.8.30 (design §7): the sweep confirms and moves on to the next retainer.
+  Check("128 close: buyback SelectYesno prompt triggers ConfirmBuyback",
     RetainerCloseGate.Decide(
       retainerListReady: false,
       selectYesnoReady: true,
@@ -4087,7 +4087,7 @@ StockStack BagStack(uint id, int slot, int qty, uint cat = CatA, bool marketable
       selectStringReady: false,
       closeSent: true,
       closeTicks: 10,
-      buybackConfirmed: false) == RetainerCloseAction.ParkForBuyback);
+      buybackConfirmed: false) == RetainerCloseAction.ConfirmBuyback);
 
   // Case G: Buyback confirm already clicked (buybackConfirmed is true) -> Wait (do not double-click Yes)
   Check("128 close: buyback confirm already clicked waits for RetainerList",
@@ -4098,6 +4098,28 @@ StockStack BagStack(uint id, int slot, int qty, uint cat = CatA, bool marketable
       selectStringReady: false,
       closeSent: true,
       closeTicks: 12,
+      buybackConfirmed: true) == RetainerCloseAction.Wait);
+
+  // Case G2: the confirm is still up a full retry interval after Yes (the click was dropped) -> click again.
+  Check("128 close: buyback confirm still up after the retry interval is confirmed again",
+    RetainerCloseGate.Decide(
+      retainerListReady: false,
+      selectYesnoReady: true,
+      yesnoPrompt: BuybackPrompt,
+      selectStringReady: false,
+      closeSent: true,
+      closeTicks: RetainerCloseGate.RetryCloseIntervalTicks,
+      buybackConfirmed: true) == RetainerCloseAction.ConfirmBuyback);
+
+  // Case H2: an unrelated prompt is never clicked, however long it stays up.
+  Check("128 close: unrelated SelectYesno prompt is never confirmed on retry",
+    RetainerCloseGate.Decide(
+      retainerListReady: false,
+      selectYesnoReady: true,
+      yesnoPrompt: UnrelatedPrompt,
+      selectStringReady: false,
+      closeSent: true,
+      closeTicks: RetainerCloseGate.RetryCloseIntervalTicks * 5,
       buybackConfirmed: true) == RetainerCloseAction.Wait);
 
   // Case H: Unrelated SelectYesno prompt -> Wait (never generic confirm)
@@ -5932,6 +5954,9 @@ PanelStatusCases.Run((name, ok, detail) => Check(name, ok, detail));
 
 // 188-194. The Auto-Market entries list's search box and quick filters (0.2.8.29): see EntriesFilterCases.cs.
 EntriesFilterCases.Run((name, ok, detail) => Check(name, ok, detail));
+
+// 195-197. The retainer list's Auto Market button decides like the AutoRetainer session (0.2.8.30): see SweepParityCases.cs.
+SweepParityCases.Run((name, ok, detail) => Check(name, ok, detail));
 
 Console.WriteLine(failures == 0 ? "OK" : $"{failures} FAILED");
 return failures == 0 ? 0 : 1;

@@ -54,8 +54,12 @@ market/vendor machinery:
   execution, in `tests/LazyMarketCompanion.Harness` (cases 130-136) — a behavior change to
   the decision core adds/updates a fixture case, fails it against the OLD code first when the
   old behavior was the defect, and ships only with the suite at 0 fail.
-- **The vendor buyback window is a protected resource:** automation never clicks Yes on the
-  buyback-abandon confirm (the chain parks for the player).
+- **The buyback confirm after vendoring is answered Yes** (amended 0.2.8.30, `docs/AutoMarket-Design.md`
+  §7), exactly as AutoRetainer does; a sweep never stops there. Only that one prompt is ever
+  clicked. The protection is upstream: only the bounded junk path may vendor at all.
+- **The retainer list's Auto Market button and the AutoRetainer session decide identically.**
+  Any state that affects what a retainer lists, pulls, prices or vendors is reset in
+  `BeginRetainerSession`, which both paths run per retainer.
 - **Rollback path (documented, rehearsed 2026-09-27 on the testing feed):** flip
   `TestingAssemblyVersion` + `DownloadLinkTesting` in pluginmaster.json back to the
   last-known-good testing build, push main — that stops every NEW update from getting the bad

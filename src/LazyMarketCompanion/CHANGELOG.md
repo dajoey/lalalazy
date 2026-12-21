@@ -1,4 +1,14 @@
-﻿## v0.2.8.29 (2026-11-30) [testing]
+﻿## v0.2.8.30 (2026-12-21) [testing]
+### Fixed
+- The "Auto Market" button on the retainer list no longer stops at the game's buyback warning after a retainer vendors something. It answers Yes and carries on to the next retainer, the same as a run started by AutoRetainer. Only that one warning is answered; any other yes/no window is left alone (MarketAutomation.cs, CloseRetainer; AutoMarket/RetainerCloseGate.cs).
+- The button now starts every retainer with a clean slate, as an AutoRetainer run does. Before, the list of low-value items to vendor, the prices already looked up and the record of moved stacks carried over from one retainer to the next, so a later retainer could be handled by an earlier retainer's decisions (MarketAutomation.cs, BeginRetainerSession).
+### Changed
+- Leaving a retainer after vendoring gives up the chance to buy those items back from it. This was already the case for runs started by AutoRetainer.
+### Notes
+- Untried build: tested offline, not yet in the game.
+- Testing channel only; the production channel is unchanged.
+
+## v0.2.8.29 (2026-11-30) [testing]
 ### Added
 - Auto-Market page, "Auto-Market entries" list: a search box now sits at the top of the card ("filter the list: type part of an item name"). Typing narrows the list as it is typed to the entries whose item name contains the text, ignoring capital letters; an X button beside the box empties it. Next to it are three quick filters: On / Off (entries switched on or off), HQ / NQ, and a market-board category picked from the categories that are on the list. Every filter starts on "any", and while one is active the card's count reads "showing N of M" instead of the plain entry count. The wide table and the narrow card layout are both filtered, and every control on a shown row (the On toggle, stack, keep, max, source, fixed price, skip routing, Remove) edits that entry exactly as before. Removing an entry while filtered removes only that entry, and a toggle or removal takes effect from the next frame, so the rows never shift under the cursor mid-frame (AutoMarket/AutoMarketEntriesFilter.cs; Windows/ConfigWindow.cs, DrawEntriesTable and DrawEntriesFilterBar).
 - Each change to the search or the quick filters writes one line to the Dalamud log (`[LMC] entries filter -> text="..." on=.. hq=.. cat=.. showing=N of M`), so a log read shows what the filter matched.

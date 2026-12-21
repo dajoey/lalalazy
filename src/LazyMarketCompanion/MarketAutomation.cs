@@ -257,11 +257,8 @@ internal sealed class MarketAutomation : Window, IDisposable
   private bool _chainOpen;
   // Rows queued this session; the session cap grows with them (see ArSessionCapNow).
   private int _arRowsQueued;
-  private string _sweepCurrent = "";
   // The run in flight is a SweepAllRetainers (so _sweep describes it); every other entry point clears this.
   private bool _sweepActive;
-  // CloseRetainer is static; it raises this and the per-frame watcher does the stop.
-  private static bool _buybackParkRequested;
 
   // Error reporting (2026-09-21): circuit breaker around the per-frame Draw below. A Draw that throws on
   // every frame used to abort, log and (with ShowErrorsInChat) print on EVERY frame; now it is stopped after
@@ -366,8 +363,6 @@ internal sealed class MarketAutomation : Window, IDisposable
           EndArSession($"vendoring leg failed: {_vendorStopReason}");
         }
       }
-      if (_buybackParkRequested)
-        BuybackParkStop();
       ArSessionWatchdog();
       // The pinch hotkey is consumed as an edge once per frame (0.2.8.18, ported from upstream
       // Dagobert 0020488611): one press is one fire, a held key does not repeat.
@@ -835,7 +830,9 @@ internal sealed class MarketAutomation : Window, IDisposable
 
   private void EnqueueSingleRetainer(int index, bool withAutoMarket, string retainerName = "")
   {
-    _taskManager.Enqueue(() => { _sweepCurrent = retainerName; return true; }, $"RetainerStart{index}");
+    // Auto Pinch alone keeps its run-wide price cache: it lists, pulls and vendors nothing.
+    if (withAutoMarket)
+      _taskManager.Enqueue(() => { BeginRetainerSession(); return true; }, $"RetainerStart{index}");
     _taskManager.Enqueue(() => ClickRetainer(index), $"ClickRetainer{index}");
     _taskManager.DelayNext(100);
     _taskManager.Enqueue(ClickSellItems, $"ClickSellItems{index}");
@@ -1070,17 +1067,16 @@ internal sealed class MarketAutomation : Window, IDisposable
         _buybackConfirmed = false;
         return true;
 
-      case AutoMarket.RetainerCloseAction.ParkForBuyback:
-        // 0.2.0.0 (design §7): the buyback window is a protected resource. Automation never
-        // clicks Yes here - the confirm stays on screen for the player, the chain releases this
-        // retainer, and the done line records it. With the bounded junk path as the only vendor
-        // source this dialog should not appear from automation at all.
-        Svc.Log.Information("[LMC] vendor: buyback-abandon confirm left for the player (automation never abandons the buyback list); retainer left at the confirm - buy back first if wanted, then close by hand");
+      case AutoMarket.RetainerCloseAction.ConfirmBuyback:
+        // 0.2.8.30 (design §7): the answer AutoRetainer gives after its own session. Every sweep that
+        // vendored something used to stop here and wait for the player. The step keeps running until
+        // the retainer list is back; the tick counter re-clicks if the first Yes was dropped.
+        Svc.Log.Information($"[LMC] vendor: confirming the buyback warning and leaving the retainer{(_buybackConfirmed ? " (again: it was still up)" : "")}");
         _buybackConfirmed = true;
-        _retainerCloseSent = false;
+        _retainerCloseSent = true;
         _retainerCloseTicks = 0;
-        _buybackParkRequested = true;
-        return true;
+        new AddonMaster.SelectYesno(yesno).Yes();
+        return false;
 
       case AutoMarket.RetainerCloseAction.CloseMenu:
         _retainerCloseSent = true;
@@ -2571,8 +2567,8 @@ internal sealed class MarketAutomation : Window, IDisposable
     }
 
     // Our dialogs are closed (or the time bound ran out). A manual run has no AutoRetainer to carry
-    // on from the retainer menu, so it also backs out of it - unless the buyback-abandon confirm is
-    // up, which automation never answers.
+    // on from the retainer menu, so it also backs out of it - unless a yes/no confirm is up: a run
+    // that already failed leaves that one to the player.
     if (step.Kind == RecoveryKind.Done && _recoveryManualRun && !IsDialogOpen(DialogRecovery.ProtectedConfirm))
     {
       if (_recoveryMenuDeadline == 0)
@@ -2612,31 +2608,6 @@ internal sealed class MarketAutomation : Window, IDisposable
     Svc.Log.Error($"[LMC] {text}");
     if (Plugin.Configuration.ShowErrorsInChat)
       Svc.Chat.PrintError($"[LMC] {text}");
-  }
-
-  /// <summary>
-  /// The sweep reached a retainer whose buyback-abandon confirm is up. The confirm is the player's
-  /// (automation never answers it), so the sweep PARKS here on purpose: the queue is cleared with
-  /// a plain report instead of letting the next retainer's click wait out the task manager's limit
-  /// and abort with a generic timeout, and AutoRetainer's suppression is lifted.
-  /// </summary>
-  private void BuybackParkStop()
-  {
-    _buybackParkRequested = false;
-    _chainOpen = false;
-    _taskManager.Abort();
-    AutoRetainerIPC.Suppressed(false);
-    RemoveTalkAddonListeners();
-    if (_sweepCurrent.Length > 0)
-      _sweep.MarkDone(_sweepCurrent);
-    if (_sweepActive)
-      _sweep.Interrupt(Environment.TickCount64);
-    var notRun = _sweepActive ? _sweep.NotRun : [];
-    var text = notRun.Count == 0
-      ? $"Auto-Market parked on {_sweepCurrent}: the buyback-abandon confirm is up and is yours to answer. Every other retainer had finished."
-      : $"Auto-Market parked on {_sweepCurrent}: the buyback-abandon confirm is up and is yours to answer (buy back first if wanted, then close the retainer). Did not run: {string.Join(", ", notRun)}. Start the sweep again within 30 minutes and it runs only those.";
-    Svc.Log.Warning($"[LMC] {text}");
-    Communicator.PrintInfo(text);
   }
 
   /// <param name="surfaceLoudly">
@@ -3750,19 +3721,34 @@ internal sealed class MarketAutomation : Window, IDisposable
     Svc.Log.Warning($"[LMC] routing reconcile: {landed}/{okOps.Count} move(s) landed - {stuck.Count} still in place (the move did not stick server-side; those stacks stay put next sweep instead of re-moving){retryNote}: {string.Join(", ", stuck.Select(k => k.Substring(k.IndexOf('|') + 1)))}");
   }
 
+  /// <summary>
+  /// 0.2.8.30: everything that decides what ONE retainer lists, pulls, prices or vendors starts fresh
+  /// here. AutoRetainer hands over one retainer per run, so ClearState did this for it; the retainer
+  /// list's sweep walks every retainer in one run and carried this state along - the held (vendor)
+  /// rules of the first retainer were still on the list at the second. Run totals do not belong here.
+  /// </summary>
+  private void BeginRetainerSession()
+  {
+    _cachedPrices = [];
+    _cachedPricesUseUniversalisDataCenterPrices = Plugin.Configuration.UseUniversalisDataCenterPrices;
+    _gateRetryDone = false;
+    _routingPulledThisRun.Clear();
+    _vendorPlan = null;
+    _vendorPlanPlaced = false;
+    AutoMarketService.ResetGateHeld();
+  }
+
   private void ClearState()
   {
+    BeginRetainerSession();
     _newPrice = null;
     _newPriceFromUniversalis = false;
     _newPriceFromCache = false;
-    _cachedPrices = [];
-    _cachedPricesUseUniversalisDataCenterPrices = Plugin.Configuration.UseUniversalisDataCenterPrices;
     _skipCurrentItem = false;
     _listedThisRetainer.Clear();
     _expectedRowItems.Clear();
     _rowSlots.Clear();
     _newOnlyPendingSlots.Clear();
-    _gateRetryDone = false;
     _gateRetryQuotesDone = false;
     _gateRetryCts?.Cancel();
     _gateRetryCts?.Dispose();
@@ -3782,7 +3768,6 @@ internal sealed class MarketAutomation : Window, IDisposable
     _reviewSkippedIneligible = 0;
     _reviewMovedLines.Clear();
     _reviewBagsFull = false;
-    _routingPulledThisRun.Clear();
     _settleDeadline = 0;
     _routingSessionSettled = true;
     _unroutedBagsAnnounced = false;
@@ -3794,11 +3779,9 @@ internal sealed class MarketAutomation : Window, IDisposable
     // op(s) but the leg never executed" ERROR (and the matching chat line) for a run that vendored
     // N/N - each of the three retainers after the 2026-09-07 18:50 session claimed 0 of 5.
     _vendorPlannedCount = 0;
-    _vendorPlan = null;
     _vendorStopRequested = false;
     _vendorStopReason = null;
     _deferredAbortRequested = false;
-    AutoMarketService.ResetGateHeld();
     _preListPrice = null;
     _preListDone = false;
     CancelPreflightLookup();
@@ -3807,7 +3790,6 @@ internal sealed class MarketAutomation : Window, IDisposable
     _retainerCloseSent = false;
     _retainerCloseTicks = 0;
     _buybackConfirmed = false;
-    _buybackParkRequested = false;
     _stall.Clear();
     _arRowsQueued = 0;
     _lastStage = "run start";

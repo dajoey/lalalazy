@@ -74,6 +74,7 @@
     <Compile Include="PanelSettingsCases.cs" />
     <Compile Include="PanelStatusCases.cs" />
     <Compile Include="EntriesFilterCases.cs" />
+    <Compile Include="SweepParityCases.cs" />
     <Compile Include="OverlayPlacementCases.cs" />
     <Compile Include="PinchKeyCases.cs" />
     <Compile Include="MannequinCases.cs" />

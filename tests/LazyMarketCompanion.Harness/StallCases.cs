@@ -343,8 +343,9 @@ internal static class StallCases
         check("169 scan: the AutoRetainer release goes through the dialog recovery",
           src.Contains("new DialogRecovery(") && src.Contains("FinishArRelease"), "recovery not wired before the release");
         check("169 scan: the session cap scales with the rows walked", src.Contains("StallPolicy.SessionCapMs("), "flat cap");
-        check("169 scan: the buyback park stops the sweep with a plain report instead of timing out on the next retainer",
-          src.Contains("BuybackParkStop("), "park still falls through to the next ClickRetainer");
+        check("169 scan: the buyback confirm is answered and never parks the sweep (0.2.8.30)",
+          src.Contains("RetainerCloseAction.ConfirmBuyback") && src.Contains("SelectYesno(yesno).Yes()") && !src.Contains("BuybackPark"),
+          "a sweep still stops at the buyback confirm");
         _ = prov;
       }
     }

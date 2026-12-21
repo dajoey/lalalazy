@@ -18,8 +18,8 @@ public enum RetainerCloseAction
   Wait,
   /// <summary>The retainer menu (SelectString) is open and ready to be closed.</summary>
   CloseMenu,
-  /// <summary>The buyback-abandon confirm is up: STOP - the chain releases and the player decides (0.2.0.0 §7).</summary>
-  ParkForBuyback,
+  /// <summary>The post-vendoring buyback confirm is up: answer Yes, as AutoRetainer does (0.2.8.30, design §7).</summary>
+  ConfirmBuyback,
   /// <summary>Retainer exit complete: RetainerList is ready at the bell.</summary>
   Done,
 }
@@ -48,13 +48,14 @@ public static class RetainerCloseGate
     if (retainerListReady)
       return RetainerCloseAction.Done;
 
-    // 2. If the buyback-abandon confirm is up and not yet handled: PARK. 0.2.0.0 (design §7):
-    // the buyback list is a protected resource - automation never clicks Yes on it. The chain
-    // releases this retainer and the player decides whether to buy back before closing.
-    if (!buybackConfirmed && selectYesnoReady)
+    // 2. A yes/no prompt is up. Only the post-vendoring buyback confirm is answered (0.2.8.30, design
+    // §7), once, and again only if it is still up a full retry interval later. Any other prompt is
+    // never clicked.
+    if (selectYesnoReady)
     {
-      if (BuybackConfirmGate.Decide(yesnoPrompt) == BuybackConfirmDecision.ParkForPlayer)
-        return RetainerCloseAction.ParkForBuyback;
+      if (BuybackConfirmGate.Decide(yesnoPrompt) == BuybackConfirmDecision.ConfirmLeave
+          && (!buybackConfirmed || closeTicks >= RetryCloseIntervalTicks))
+        return RetainerCloseAction.ConfirmBuyback;
       return RetainerCloseAction.Wait;
     }
 

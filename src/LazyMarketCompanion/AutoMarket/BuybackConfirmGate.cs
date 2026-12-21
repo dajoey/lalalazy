@@ -14,18 +14,17 @@ namespace LazyMarketCompanion.AutoMarket;
 // Safeguards pinned here:
 //   * Match ONLY this buyback-abandon confirm (distinctive prompt text), never any other
 //     SelectYesno and never a Shop / Buy Back purchase UI.
-//   * ParkForPlayer means NEVER click Yes from automation (0.2.0.0, design §7): the buyback
-//     list is a protected resource - recovery of vendored stock depends on it - so the chain
-//     parks that retainer and the player decides whether to buy back before closing. There is
-//     no path that opens buyback or re-purchases vendored stock, and no path that abandons it.
+//   * ConfirmLeave answers Yes (0.2.8.30, design §7): the same answer AutoRetainer gives after its
+//     own session. What gets vendored is guarded upstream, by the bounded junk path. There is no
+//     path that opens buyback or re-purchases vendored stock.
 
 /// <summary>What CloseRetainer should do when a SelectYesno may be on screen.</summary>
 public enum BuybackConfirmDecision
 {
   /// <summary>No SelectYesno text to judge - continue closing the bell menu.</summary>
   None,
-  /// <summary>The buyback-abandon confirm - automation must NOT click; park for the player (0.2.0.0).</summary>
-  ParkForPlayer,
+  /// <summary>The buyback confirm - click Yes and leave the retainer.</summary>
+  ConfirmLeave,
   /// <summary>Some other SelectYesno - do not click; leave it alone.</summary>
   IgnoreOther,
 }
@@ -57,7 +56,7 @@ public static class BuybackConfirmGate
     // prompt still matches the marker.
     var normalized = promptText.Replace('\n', ' ').Trim();
     if (normalized.IndexOf(PromptMarker, StringComparison.OrdinalIgnoreCase) >= 0)
-      return BuybackConfirmDecision.ParkForPlayer;
+      return BuybackConfirmDecision.ConfirmLeave;
     return BuybackConfirmDecision.IgnoreOther;
   }
 
@@ -66,5 +65,5 @@ public static class BuybackConfirmGate
   /// "Buy Back" labels and unrelated yes/no prompts must never pass.
   /// </summary>
   public static bool IsBuybackAbandonConfirm(string? promptText) =>
-    Decide(promptText) == BuybackConfirmDecision.ParkForPlayer;
+    Decide(promptText) == BuybackConfirmDecision.ConfirmLeave;
 }

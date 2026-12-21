@@ -165,7 +165,14 @@ that simulation is SC4's dry-run evidence. The `[AM][dry-run] would ...` strings
 (`DryRunFormat`) remain as that harness's simulation formatter and are suite-pinned
 (case 139); no in-game code path emits them.
 
-## 7. The vendor buyback window is a protected resource
+## 7. The vendor buyback confirm
+
+**Amended 0.2.8.30.** The sweep now answers this confirm with Yes and goes on to the next
+retainer, exactly as AutoRetainer does after an Auto-Market session. Parking there stopped
+every button-started sweep at each retainer that vendored anything, while the AutoRetainer
+path never kept the window either. Vendored stock is protected before the sale, by the
+bounded junk path (§4), not by the confirm. A run that has already failed still leaves the
+confirm to the player. The original 0.2.0.0 rule, for the record:
 
 The game keeps a buyback list per retainer; closing the bell after vendoring
 surfaces "Your retainer will be unable to process item buyback requests once
@@ -185,7 +192,7 @@ protecting the window.) Recovery of incident losses depends on this window.
 | D3 | gear worth tens of thousands vendored | same fantasy comparison routed HQ gear to the vendor leg | §4: NQ-only and non-equippable-only junk path; HQ and gear always Hold | Case 133: HQ gear below threshold → Hold, zero vendor ops |
 | D4 | marketboard listings removed, retainer sale slots left EMPTY | delist pass removed listings with no backfill contract; read-back race made the planner run on a stale container | §2: delist withdrawn; §5: rebuild from fresh snapshot, freed slot → listing or logged hold; bounded read-back retry | Case 134: pull frees a slot → same-plan backfill op or hold note; stale-snapshot probe replans from fresh data |
 
-Plus: case 127 pins the buyback gate never confirming (§7); case 135 replays
+Plus: case 127 pins the buyback gate's prompt match (§7); case 135 replays
 the recorded incident fixtures (below) end-to-end through the decision core
 and asserts zero vendor/pull actions (every listing untouched, stock held);
 case 136 pins the pull pass (confirmed below-threshold only — an unconfirmed
