@@ -1,4 +1,8 @@
-﻿## v0.1.1.34 (2026-12-20) [testing]
+﻿## v0.1.1.35 (2026-12-21) [testing]
+- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: a native window now sets the game's keep-open-on-loading-screen flag when it opens (a new CloseOnZoneTransition option turns the old setting back on), and a hide request from the game now only closes the window when the game asks for a real close (Escape, the close button) - a plain hide keeps the window alive so it can be shown again; numeric input nodes position their parts with vectors and expose focus input, a focus border and a cursor node for controller navigation; and component nodes can hand keyboard or controller focus to another node.
+- The hub window now carries the keep-open-on-loading-screen setting, so the game keeps it across a zone change (hidden during the loading screen, back afterwards) instead of closing it; Escape and the close button still close it. The hub builds no numeric input node and never hands focus to a node. No other hub behavior changes.
+
+## v0.1.1.34 (2026-12-20) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: a dropdown can no longer run an action right before it opens (the different-label-for-the-selected-entry option from the previous update stays), and the toolkit's node base gains a helper that asks the parent window to refresh its click areas; nothing in the toolkit calls that helper yet.
 - The hub window builds no dropdown and defines no node class of its own, and its two window classes derive from the toolkit's window base rather than its node base, so none of the changed lines are on its path and no hub behavior change is expected. No other behavior changes.
 
