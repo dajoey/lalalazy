@@ -1,3 +1,7 @@
+## v3.2.3.37 (2026-12-22) [testing]
+- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update that stops the game from closing the toolkit's own full-screen overlay windows when a close request reaches them.
+- The Wondrous Tails overlay attaches its text nodes to the game's Wondrous Tails window and opens no native window and none of the toolkit's overlay windows, so none of the changed lines are on its path and no setting or probability-window behavior changes.
+
 ## v3.2.3.36 (2026-12-21) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update: a native window now sets the game's keep-open-on-loading-screen flag when it opens (a new CloseOnZoneTransition option turns the old setting back on), and a hide request from the game now only closes the window when the game asks for a real close (Escape, the close button) - a plain hide keeps the window alive so it can be shown again; numeric input nodes position their parts with vectors and expose focus input, a focus border and a cursor node for controller navigation; and component nodes can hand keyboard or controller focus to another node.
 - The Wondrous Tails overlay attaches its text nodes to the game's Wondrous Tails window and opens no native window, builds no numeric input node and never hands focus to a node, so none of the changed lines are on its path and no setting or probability-window behavior changes.
