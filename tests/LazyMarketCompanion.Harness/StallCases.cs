@@ -346,6 +346,32 @@ internal static class StallCases
         check("169 scan: the buyback confirm is answered and never parks the sweep (0.2.8.30)",
           src.Contains("RetainerCloseAction.ConfirmBuyback") && src.Contains("SelectYesno(yesno).Yes()") && !src.Contains("BuybackPark"),
           "a sweep still stops at the buyback confirm");
+        check("169 scan: CloseRetainer feeds the gate the client's own buyback sheet text (row 215, 0.2.8.31)",
+          src.Contains("CmnDefRetainerCall_00010") && src.Contains("BuybackConfirmSheetText()"),
+          "the sheet text is not wired into the close gate");
+        // 0.2.8.31: the message function. With a yes/no window still open, the open-window
+        // sentence is appended and the no-sweep variant drops "its dialogs were closed"; with it
+        // closed, today's strings are unchanged.
+        var msgOpenNone = InterruptedSweepMessage.Build("vendoring", "the stop button", sweepActive: false, notRun: [], yesnoOpen: true);
+        check("169 message: no active sweep, window open - the sentence replaces 'its dialogs were closed' (0.2.8.31)",
+          msgOpenNone == "Auto-Market stopped at vendoring (the stop button). A yes/no window is still open: answer it to get back to the retainer list.",
+          msgOpenNone);
+        var msgOpenDone = InterruptedSweepMessage.Build("vendoring", "the stop button", sweepActive: true, notRun: [], yesnoOpen: true);
+        check("169 message: all finished, window open - the sentence is appended (0.2.8.31)",
+          msgOpenDone == "Auto-Market stopped at vendoring (the stop button); every planned retainer had finished. A yes/no window is still open: answer it to get back to the retainer list.",
+          msgOpenDone);
+        var msgOpenSome = InterruptedSweepMessage.Build("listing", "a step stalled", sweepActive: true, notRun: new[] { "Mimitt", "Pemoti" }, yesnoOpen: true);
+        check("169 message: retainers not run, window open - the sentence is appended (0.2.8.31)",
+          msgOpenSome == "Auto-Market stopped at listing (a step stalled). Did not run: Mimitt, Pemoti. Start the sweep again within 30 minutes and it runs only those. A yes/no window is still open: answer it to get back to the retainer list.",
+          msgOpenSome);
+        var msgClosedNone = InterruptedSweepMessage.Build("vendoring", "the stop button", sweepActive: false, notRun: [], yesnoOpen: false);
+        var msgClosedDone = InterruptedSweepMessage.Build("vendoring", "the stop button", sweepActive: true, notRun: [], yesnoOpen: false);
+        var msgClosedSome = InterruptedSweepMessage.Build("listing", "a step stalled", sweepActive: true, notRun: new[] { "Mimitt", "Pemoti" }, yesnoOpen: false);
+        check("169 message: window closed keeps today's strings (regression)",
+          msgClosedNone == "Auto-Market stopped at vendoring (the stop button); its dialogs were closed."
+          && msgClosedDone == "Auto-Market stopped at vendoring (the stop button); every planned retainer had finished."
+          && msgClosedSome == "Auto-Market stopped at listing (a step stalled). Did not run: Mimitt, Pemoti. Start the sweep again within 30 minutes and it runs only those.",
+          msgClosedNone + " || " + msgClosedDone + " || " + msgClosedSome);
         _ = prov;
       }
     }

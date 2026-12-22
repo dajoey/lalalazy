@@ -1,4 +1,12 @@
-﻿## v0.2.8.30 (2026-12-21) [testing]
+﻿## v0.2.8.31 (2026-12-21) [testing]
+### Fixed
+- The buyback confirm is now also answered on German, French and Japanese clients. The gate matches the client's own text for the confirm (sheet custom/000/CmnDefRetainerCall_00010, row 215, read through ECommons' QuestDialogueText) and confirms the prompt when it equals that text after removing all whitespace from both sides, so line breaks and no-break spaces cannot make it miss. The English phrase match stays as before and applies whatever the sheet says, so a moved or wrong row cannot break English clients (AutoMarket/BuybackConfirmGate.cs, AutoMarket/RetainerCloseGate.cs; MarketAutomation.cs, CloseRetainer).
+- After a sweep stops, the chat message now says when a yes/no window is still open on screen (the buyback confirm a failed run leaves to the player), and the no-active-sweep variant no longer claims "its dialogs were closed" when one of them is not. With the window closed, the messages are unchanged (AutoMarket/InterruptedSweepMessage.cs; MarketAutomation.cs, ReportInterruptedSweep).
+### Notes
+- Untried build: tested offline, not yet in the game.
+- Testing channel only; the production channel is unchanged.
+
+## v0.2.8.30 (2026-12-21) [testing]
 ### Fixed
 - The "Auto Market" button on the retainer list no longer stops at the game's buyback warning after a retainer vendors something. It answers Yes and carries on to the next retainer, the same as a run started by AutoRetainer. Only that one warning is answered; any other yes/no window is left alone (MarketAutomation.cs, CloseRetainer; AutoMarket/RetainerCloseGate.cs).
 - The button now starts every retainer with a clean slate, as an AutoRetainer run does. Before, the list of low-value items to vendor, the prices already looked up and the record of moved stacks carried over from one retainer to the next, so a later retainer could be handled by an earlier retainer's decisions (MarketAutomation.cs, BeginRetainerSession).

@@ -4009,7 +4009,44 @@ StockStack BagStack(uint id, int slot, int qty, uint cat = CatA, bool marketable
     && !BuybackConfirmGate.IsBuybackAbandonConfirm("Buy Back"));
   Check("127 buyback: prompt marker is the scoped phrase, not a bare 'buyback'",
     BuybackConfirmGate.PromptMarker.Equals("unable to process item buyback", StringComparison.Ordinal));
+
+  // 0.2.8.31: row 215 of custom/000/CmnDefRetainerCall_00010 (TEXT_CMNDEFRETAINERCALL_00010_ASK_RETURN_WITH_BUYBACK),
+  // read from the installed game's sheets with a throwaway Lumina reader (en/de/fr/ja all carry the
+  // same key; the en value equals the live prompt above). Pinned as literals - the harness never
+  // reads the game. fr keeps the no-break space the sheet carries before "?"; every non-ASCII
+  // character is escaped so the bytes stay exact.
+  var promptDe127 = "Wenn du deinen Gehilfen wegschickst, kannst du die von ihm verkauften Gegenst\u00e4nde nicht mehr zur\u00fcckkaufen. M\u00f6chtest du trotzdem fortfahren?";
+  var sheetFr127 = "Renvoyer le servant effacera la liste de rachat. Confirmer\u00a0?";
+  var promptJa127 = "\u30ea\u30c6\u30a4\u30ca\u30fc\u3092\u5e30\u3059\u3068\u58f2\u5374\u4f9d\u983c\u30a2\u30a4\u30c6\u30e0\u306e\u8cb7\u3044\u623b\u3057\u304c\u3067\u304d\u306a\u304f\u306a\u308a\u307e\u3059\u304c\u3001\u3088\u308d\u3057\u3044\u3067\u3059\u304b\uff1f";
+
+  // 0.2.8.31 (design §7): rule 1 - the client's own sheet text, full equality, ordinal, after
+  // removing ALL whitespace from both sides. The checks below marked NEW failed before 0.2.8.31:
+  // any non-English prompt fell through to IgnoreOther and the sweep stalled at the confirm.
+  Check("127 buyback: de sheet text (live prompt, de client) is ConfirmLeave [NEW 0.2.8.31]",
+    BuybackConfirmGate.Decide(promptDe127, promptDe127) == BuybackConfirmDecision.ConfirmLeave);
+  Check("127 buyback: fr sheet text with a line break in the prompt is ConfirmLeave [NEW 0.2.8.31]",
+    BuybackConfirmGate.Decide("Renvoyer le servant effacera la liste de rachat. \nConfirmer\u00a0?", sheetFr127) == BuybackConfirmDecision.ConfirmLeave);
+  Check("127 buyback: fr sheet text with a plain space before ? in the prompt is ConfirmLeave [NEW 0.2.8.31]",
+    BuybackConfirmGate.Decide("Renvoyer le servant effacera la liste de rachat. Confirmer ?", sheetFr127) == BuybackConfirmDecision.ConfirmLeave);
+  Check("127 buyback: ja sheet text (row 215, read from the game sheet) is ConfirmLeave [NEW 0.2.8.31]",
+    BuybackConfirmGate.Decide(promptJa127, promptJa127) == BuybackConfirmDecision.ConfirmLeave);
+  // Regressions: the English phrase match is unchanged whatever the sheet says (a moved or wrong
+  // row cannot break English clients), and near-miss non-English prompts stay IgnoreOther.
+  Check("127 buyback: en prompt with a de sheet text is ConfirmLeave via the phrase (regression)",
+    BuybackConfirmGate.Decide(live, promptDe127) == BuybackConfirmDecision.ConfirmLeave);
+  Check("127 buyback: en prompt with blank and null sheet texts is ConfirmLeave via the phrase (regression)",
+    BuybackConfirmGate.Decide(live, "") == BuybackConfirmDecision.ConfirmLeave
+    && BuybackConfirmGate.Decide(live, "   ") == BuybackConfirmDecision.ConfirmLeave
+    && BuybackConfirmGate.Decide(live, null) == BuybackConfirmDecision.ConfirmLeave);
+  Check("127 buyback: de prompt with a blank sheet is IgnoreOther (regression)",
+    BuybackConfirmGate.Decide(promptDe127, "") == BuybackConfirmDecision.IgnoreOther);
+  Check("127 buyback: a substring of the de sheet is IgnoreOther - equality, never contains (regression)",
+    BuybackConfirmGate.Decide("M\u00f6chtest du trotzdem fortfahren?", promptDe127) == BuybackConfirmDecision.IgnoreOther);
+  Check("127 buyback: de prompt plus one extra sentence is IgnoreOther (regression)",
+    BuybackConfirmGate.Decide(promptDe127 + " One extra sentence that changes the question.", promptDe127)
+      == BuybackConfirmDecision.IgnoreOther);
 }
+
 
 
 // 128. RETAINER CLOSE GATE (0.1.65.0): Governs retainer exit across all sweeps.
@@ -4132,6 +4169,20 @@ StockStack BagStack(uint id, int slot, int qty, uint cat = CatA, bool marketable
       closeSent: true,
       closeTicks: 10,
       buybackConfirmed: false) == RetainerCloseAction.Wait);
+
+  // 0.2.8.31: the de client's live prompt matches its own sheet text, so the close gate confirms
+  // it. NEW below failed before 0.2.8.31: a de prompt hit IgnoreOther and CloseRetainer stalled.
+  const string BuybackPromptDe128 = "Wenn du deinen Gehilfen wegschickst, kannst du die von ihm verkauften Gegenst\u00e4nde nicht mehr zur\u00fcckkaufen. M\u00f6chtest du trotzdem fortfahren?";
+  Check("128 close: de buyback SelectYesno prompt with its sheet text triggers ConfirmBuyback [NEW 0.2.8.31]",
+    RetainerCloseGate.Decide(
+      retainerListReady: false,
+      selectYesnoReady: true,
+      yesnoPrompt: BuybackPromptDe128,
+      selectStringReady: false,
+      closeSent: true,
+      closeTicks: 10,
+      buybackConfirmed: false,
+      sheetText: BuybackPromptDe128) == RetainerCloseAction.ConfirmBuyback);
 
   // Case I: RetainerList ready even if closeSent was false (e.g. already at bell) -> Done
   Check("128 close: RetainerList ready without prior closeSent is Done",

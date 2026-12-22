@@ -6,6 +6,7 @@ using Dalamud.Bindings.ImGui;
 using ECommons;
 using ECommons.Automation.LegacyTaskManager;
 using ECommons.DalamudServices;
+using ECommons.ExcelServices.Sheets;
 using ECommons.ImGuiMethods;
 using ECommons.UIHelpers.AddonMasterImplementations;
 using ECommons.UIHelpers.AtkReaderImplementations;
@@ -1057,7 +1058,8 @@ internal sealed class MarketAutomation : Window, IDisposable
       selectStringReady,
       _retainerCloseSent,
       _retainerCloseTicks,
-      _buybackConfirmed);
+      _buybackConfirmed,
+      BuybackConfirmSheetText());
 
     switch (action)
     {
@@ -2596,15 +2598,59 @@ internal sealed class MarketAutomation : Window, IDisposable
     EndArSession(reason, surfaceLoudly: loud, lastStage: stage);
   }
 
+  // 0.2.8.31: the client's own text for the post-vendoring buyback confirm - retainer-call sheet
+  // custom/000/CmnDefRetainerCall_00010, row 215 (key contains ASK_RETURN_WITH_BUYBACK). Read
+  // once, lazily, inside try/catch. A missing, blank, wrong-key or throwing read stores "" and
+  // logs one warning; the gate then matches only the English phrase rule. Not retrying within the
+  // session is intentional: the sheet does not change mid-session, so a failed read stays failed.
+  private const string BuybackConfirmSheetName = "custom/000/CmnDefRetainerCall_00010";
+  private const uint BuybackConfirmSheetRow = 215;
+  private const string BuybackConfirmSheetKeyNeedle = "ASK_RETURN_WITH_BUYBACK";
+  private static string _buybackConfirmSheetText = "";
+  private static bool _buybackConfirmSheetTextRead;
+
+  /// <summary>The client's own buyback-confirm text ("" when unreadable: English fallback only).</summary>
+  private static string BuybackConfirmSheetText()
+  {
+    if (!_buybackConfirmSheetTextRead)
+    {
+      _buybackConfirmSheetTextRead = true;
+      try
+      {
+        var row = Svc.Data.GetExcelSheet<QuestDialogueText>(name: BuybackConfirmSheetName)?.GetRowOrDefault(BuybackConfirmSheetRow);
+        var key = row?.Key.GetText() ?? "";
+        var value = row?.Value.GetText() ?? "";
+        if (row == null || string.IsNullOrWhiteSpace(value) || !key.Contains(BuybackConfirmSheetKeyNeedle, StringComparison.OrdinalIgnoreCase))
+        {
+          Svc.Log.Warning($"[LMC] buyback-confirm sheet row {BuybackConfirmSheetRow} of {BuybackConfirmSheetName} unreadable (key: '{key}') - only English clients keep the phrase fallback");
+          _buybackConfirmSheetText = "";
+        }
+        else
+        {
+          _buybackConfirmSheetText = value;
+        }
+      }
+      catch (Exception e)
+      {
+        Svc.Log.Warning($"[LMC] buyback-confirm sheet read threw ({e.GetType().Name}: {e.Message}) - only English clients keep the phrase fallback");
+        _buybackConfirmSheetText = "";
+      }
+    }
+    return _buybackConfirmSheetText;
+  }
+
   /// <summary>Says plainly where a manual sweep stopped and which retainers did not run.</summary>
   private void ReportInterruptedSweep(string reason, string stage)
   {
-    var notRun = _sweepActive ? _sweep.NotRun : [];
-    var text = !_sweepActive
-      ? $"Auto-Market stopped at {stage} ({reason}); its dialogs were closed."
-      : notRun.Count == 0
-        ? $"Auto-Market stopped at {stage} ({reason}); every planned retainer had finished."
-        : $"Auto-Market stopped at {stage} ({reason}). Did not run: {string.Join(", ", notRun)}. Start the sweep again within 30 minutes and it runs only those.";
+    // 0.2.8.31: the text is InterruptedSweepMessage.Build (case 169). A yes/no window still open -
+    // the buyback confirm a failed run leaves to the player - is named, so a stop that could not
+    // dismiss it no longer claims "its dialogs were closed".
+    var text = InterruptedSweepMessage.Build(
+      stage,
+      reason,
+      sweepActive: _sweepActive,
+      notRun: _sweepActive ? _sweep.NotRun : [],
+      yesnoOpen: IsDialogOpen(DialogRecovery.ProtectedConfirm));
     Svc.Log.Error($"[LMC] {text}");
     if (Plugin.Configuration.ShowErrorsInChat)
       Svc.Chat.PrintError($"[LMC] {text}");

@@ -46,18 +46,52 @@ public static class BuybackConfirmGate
   /// <summary>
   /// Decides whether a SelectYesno prompt is the retainer buyback-abandon confirm.
   /// Null/empty text is <see cref="BuybackConfirmDecision.None"/> (addon not readable yet).
+  /// <para><paramref name="sheetText"/> (0.2.8.31) is the client's own text for this confirm,
+  /// retainer-call sheet custom/000/CmnDefRetainerCall_00010 row 215 (ASK_RETURN_WITH_BUYBACK),
+  /// read by CloseRetainer. It matches when it equals the prompt after removing ALL whitespace
+  /// from both sides (full equality, ordinal, never a substring), which covers the line-break and
+  /// no-break-space differences between languages. The English phrase rule below applies whatever
+  /// the sheet says, so a moved or wrong row cannot break English clients.</para>
   /// </summary>
-  public static BuybackConfirmDecision Decide(string? promptText)
+  public static BuybackConfirmDecision Decide(string? promptText, string? sheetText = null)
   {
     if (string.IsNullOrWhiteSpace(promptText))
       return BuybackConfirmDecision.None;
 
-    // Normalize newlines the way AddonMaster.SelectYesno.TextLegacy does, so a multi-line
-    // prompt still matches the marker.
+    // Rule 1 (0.2.8.31, design §7): the client's own sheet text for this confirm, in any language.
+    if (!string.IsNullOrWhiteSpace(sheetText) && EqualIgnoringWhitespace(promptText, sheetText))
+      return BuybackConfirmDecision.ConfirmLeave;
+
+    // Rule 2 (0.2.8.30, unchanged): the distinctive English phrase. Matching requires this phrase
+    // so a generic YesAlready-style dismiss stays impossible through this gate.
     var normalized = promptText.Replace('\n', ' ').Trim();
     if (normalized.IndexOf(PromptMarker, StringComparison.OrdinalIgnoreCase) >= 0)
       return BuybackConfirmDecision.ConfirmLeave;
     return BuybackConfirmDecision.IgnoreOther;
+  }
+
+  /// <summary>
+  /// Ordinal equality after removing every whitespace character (char.IsWhiteSpace, so line
+  /// breaks and the no-break space count) from both sides. Full equality, never "contains".
+  /// </summary>
+  private static bool EqualIgnoringWhitespace(string left, string right)
+  {
+    int i = 0, j = 0;
+    while (i < left.Length)
+    {
+      if (char.IsWhiteSpace(left[i]))
+      {
+        i++;
+        continue;
+      }
+      while (j < right.Length && char.IsWhiteSpace(right[j])) j++;
+      if (j >= right.Length || left[i] != right[j])
+        return false;
+      i++;
+      j++;
+    }
+    while (j < right.Length && char.IsWhiteSpace(right[j])) j++;
+    return j >= right.Length;
   }
 
   /// <summary>

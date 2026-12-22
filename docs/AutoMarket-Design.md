@@ -172,7 +172,17 @@ retainer, exactly as AutoRetainer does after an Auto-Market session. Parking the
 every button-started sweep at each retainer that vendored anything, while the AutoRetainer
 path never kept the window either. Vendored stock is protected before the sale, by the
 bounded junk path (§4), not by the confirm. A run that has already failed still leaves the
-confirm to the player. The original 0.2.0.0 rule, for the record:
+confirm to the player. **Amended 0.2.8.31.** The confirm is matched in every client language,
+not only English: CloseRetainer reads the client's own text for this confirm once per session
+— sheet `custom/000/CmnDefRetainerCall_00010`, row 215 (`ASK_RETURN_WITH_BUYBACK`, read
+through ECommons' QuestDialogueText) — and feeds it to the gate. The gate confirms when the
+prompt equals that text after removing every whitespace character from both sides (full
+equality, ordinal, never "contains", so line breaks and no-break spaces between languages
+cannot make it miss), or when the English phrase matches, exactly as in 0.2.8.30. The English
+rule applies whatever the sheet says, so a moved or wrong row cannot break English clients. A
+missing, blank, wrong-key or throwing sheet read stores "" and logs one warning; only the
+English rule then applies. Only this one confirm is matched; any other yes/no window is left
+alone, as before. The original 0.2.0.0 rule, for the record:
 
 The game keeps a buyback list per retainer; closing the bell after vendoring
 surfaces "Your retainer will be unable to process item buyback requests once

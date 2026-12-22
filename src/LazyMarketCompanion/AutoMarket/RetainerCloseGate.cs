@@ -42,7 +42,8 @@ public static class RetainerCloseGate
     bool selectStringReady,
     bool closeSent,
     int closeTicks,
-    bool buybackConfirmed)
+    bool buybackConfirmed,
+    string? sheetText = null)
   {
     // 1. If RetainerList is ready, the retainer has been closed and we are back at the bell list.
     if (retainerListReady)
@@ -53,7 +54,7 @@ public static class RetainerCloseGate
     // never clicked.
     if (selectYesnoReady)
     {
-      if (BuybackConfirmGate.Decide(yesnoPrompt) == BuybackConfirmDecision.ConfirmLeave
+      if (BuybackConfirmGate.Decide(yesnoPrompt, sheetText) == BuybackConfirmDecision.ConfirmLeave
           && (!buybackConfirmed || closeTicks >= RetryCloseIntervalTicks))
         return RetainerCloseAction.ConfirmBuyback;
       return RetainerCloseAction.Wait;
