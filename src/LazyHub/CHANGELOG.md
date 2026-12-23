@@ -1,4 +1,8 @@
-﻿## v0.1.1.36 (2026-12-22) [testing]
+﻿## v0.1.1.37 (2026-12-23) [testing]
+- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update that stops the toolkit's own full-screen overlay windows from being hidden when the game sends them a hide request, and stops the toolkit from counting a node twice when it is inserted before or after all of a parent's existing children.
+- The hub window is a regular native window, not one of the toolkit's full-screen overlay windows, so its hide and close behavior is unchanged: Escape and the close button still close it. Its nodes are only appended as a last child or placed right after an existing node, so the corrected child count does not touch it. No other hub behavior changes.
+
+## v0.1.1.36 (2026-12-22) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update that stops the game from closing the toolkit's own full-screen overlay windows when a close request reaches them.
 - The hub window is a regular native window, not one of the toolkit's full-screen overlay windows, so its close behavior is unchanged: Escape and the close button still close it. No other hub behavior changes.
 

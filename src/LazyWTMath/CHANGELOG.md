@@ -1,3 +1,7 @@
+## v3.2.3.38 (2026-12-23) [testing]
+- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update that stops the toolkit's own full-screen overlay windows from being hidden when the game sends them a hide request, and stops the toolkit from counting a node twice when it is inserted before or after all of a parent's existing children.
+- The Wondrous Tails overlay attaches its one text node right after an existing node of the game's Wondrous Tails window and opens no native window of its own, so none of the changed lines are on its path and no setting or probability-window behavior changes. No other behavior changes.
+
 ## v3.2.3.37 (2026-12-22) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update that stops the game from closing the toolkit's own full-screen overlay windows when a close request reaches them.
 - The Wondrous Tails overlay attaches its text nodes to the game's Wondrous Tails window and opens no native window and none of the toolkit's overlay windows, so none of the changed lines are on its path and no setting or probability-window behavior changes.
