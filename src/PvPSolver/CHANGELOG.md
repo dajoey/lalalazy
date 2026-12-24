@@ -1,3 +1,10 @@
+## v0.1.2.45 (2026-12-24) [testing]
+- Ground-targeted actions (ones placed at a point on the ground): the point is accepted only where the game's collision data has a floor and that floor section is enabled. Before, a point with no floor under it kept its own height, so an action could be placed where the game has no ground.
+- Hostile ground-targeted actions: the enemy picked as the centre of the area must have ground under it (searched up to 10 yalms below it), and the action is placed on that ground point instead of at the enemy's own height.
+- Friendly ground-targeted actions placed on the character: when the character stands where there is no floor, the action is not offered instead of being placed at the character's own position.
+- Ported from upstream RotationSolverReborn cdcf6e3c2a (range ca082b2f2..299c6d0de): the ground-targeting fix, which is the engine code this plugin has matching code for. Not carried: the upstream changelog file. No rotation file was in the range.
+- Testing channel only; the production channel is unchanged. Not verified in play yet.
+
 ## v0.1.2.44 (2026-12-16) [testing]
 - Engine timers: combat time, time spent moving or standing still, time alive or dead, the auto-off-after-combat countdown, the time since the last action, the random-delay timers and the age of a lock-on effect now run on a steady clock instead of the system date and time, so a system clock change can no longer jump them; elapsed values never go below zero. The status text shows the special-state countdown only while a timed special state is active, and a special state that was never started or was ended reports as ended at once.
 - A random delay whose range reads as unset now still resets when its input turns off, so the next input starts a fresh delay instead of being released at once by an expired one.
