@@ -1,3 +1,10 @@
+## v0.1.2.46 (2026-12-25) [testing]
+- Action charges at a lower level: when the character's synced level grants only one charge of an action that has several at max level, the solver now counts that single charge from the action's recast timer (ready = 1, recovering = 0) instead of the game's charge counter.
+- "Will the action be back within N GCDs": the check now compares only the part of the recast timer the character can use; the time that belongs to charges the level does not grant is subtracted first, so a level-synced charge action is no longer held back for a charge it cannot hold.
+- Time until the next charge: reads 0 as soon as the character holds every charge the level grants.
+- Ported from upstream RotationSolverReborn eac3a8889f (range 299c6d0dea..eac3a8889f: the charge-model fix in ActionCooldownInfo.cs, which is the engine code this plugin has matching code for). Not carried: the PvE job-rotation changes and the upstream changelog file.
+- Where the synced level already grants every charge of an action (the usual case), the new logic does not engage and behavior is unchanged. Testing channel only; the production channel is unchanged. Not verified in play yet.
+
 ## v0.1.2.45 (2026-12-24) [testing]
 - Ground-targeted actions (ones placed at a point on the ground): the point is accepted only where the game's collision data has a floor and that floor section is enabled. Before, a point with no floor under it kept its own height, so an action could be placed where the game has no ground.
 - Hostile ground-targeted actions: the enemy picked as the centre of the area must have ground under it (searched up to 10 yalms below it), and the action is placed on that ground point instead of at the enemy's own height.
