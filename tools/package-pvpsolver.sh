@@ -11,8 +11,14 @@
 #   tools/package-pvpsolver.sh production         # → plugins/PvPSolver/latest/latest.zip
 #   tools/package-pvpsolver.sh testing 0.2.0.3    # override AssemblyVersion in the zip's manifest
 #
-# After running, commit + push, then in-game switch between production and
-# testing via /xlplugins → toggle "Test plugin builds" on PvP Solver.
+# The script commits the two release-owned paths itself (testing.zip + PvPSolver.json, message
+# "release: PvPSolver <ver> (<channel>) [packager]"), pushes HEAD:main and verifies
+# origin/main == HEAD - unless PVP_PACKAGER_NO_PUSH=1 (commit, no push) or
+# PVP_PACKAGER_NO_COMMIT=1 (the pre-2026-12-26 behaviour: leave both files for you to commit).
+# Publish the release with the full SHA it prints:
+#   . ./tools/PackageRelease.ps1
+#   Publish-PluginRelease -PluginName PvPSolver -Version <ver> -Channel <channel> -ZipPath <zip> -TargetCommit <full 40-hex SHA>
+# then in-game switch between production and testing via /xlplugins -> toggle "Test plugin builds" on PvP Solver.
 #
 # Prereqs: .NET 10 SDK on PATH, NuGet sources configured (nuget.org), python (pinned below).
 set -euo pipefail
@@ -36,11 +42,15 @@ case "$CHANNEL" in
   testing)
     OUT_DIR="$REPO_ROOT/plugins/PvPSolver/testing"
     OUT_ZIP="$OUT_DIR/testing.zip"
+    REL_DIR="plugins/PvPSolver/testing"
+    REL_ZIP="$REL_DIR/testing.zip"
     VERSION_FIELD="TestingAssemblyVersion"
     ;;
   production)
     OUT_DIR="$REPO_ROOT/plugins/PvPSolver/latest"
     OUT_ZIP="$OUT_DIR/latest.zip"
+    REL_DIR="plugins/PvPSolver/latest"
+    REL_ZIP="$REL_DIR/latest.zip"
     VERSION_FIELD="AssemblyVersion"
     ;;
   *)
@@ -143,6 +153,43 @@ with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as zf:
 PY
 
 cp "$STAGE/PvPSolver.json" "$OUT_DIR/PvPSolver.json"
+
+# ---------------------------------------------------------------------------
+# Release commit (2026-12-26, pinned finding p_04cfb4e3 / card t_b732df2c).
+# Until now this script left the zip + manifest uncommitted ("after running, commit +
+# push") while Publish-PluginRelease tags whatever -TargetCommit names. Package-Plugin.ps1
+# commits its own output and publishes with the pushed SHA; this path did not, and a
+# release published before the hand commit was tagged on a commit that carries no zip
+# (PvPSolver 0.1.2.46). So: commit ONLY the two release-owned paths (a pathspec commit
+# leaves anything else staged untouched), push HEAD:main, and prove origin/main == HEAD
+# before the SHA is handed to the publisher.
+# ---------------------------------------------------------------------------
+if [ "${PVP_PACKAGER_NO_COMMIT:-0}" = "1" ]; then
+  echo "==> PVP_PACKAGER_NO_COMMIT=1: $REL_ZIP and $REL_DIR/PvPSolver.json are left uncommitted."
+else
+  git -C "$REPO_ROOT" add -- "$REL_ZIP" "$REL_DIR/PvPSolver.json"
+  if [ -n "$(git -C "$REPO_ROOT" status --porcelain -- "$REL_ZIP" "$REL_DIR/PvPSolver.json")" ]; then
+    git -C "$REPO_ROOT" commit -q -m "release: PvPSolver $VERSION ($CHANNEL) [packager]" -- "$REL_ZIP" "$REL_DIR/PvPSolver.json" \
+      || { echo "ERROR: the release commit failed (git's message is above - a fresh checkout without user.name/user.email fails here). Fix it, then re-run with PVP_PACKAGER_NO_COMMIT=1 and commit by hand." >&2; exit 1; }
+    echo "==> Release commit: $(git -C "$REPO_ROOT" rev-parse --short HEAD)  ($REL_ZIP, $REL_DIR/PvPSolver.json)"
+  else
+    echo "==> Nothing to commit: HEAD $(git -C "$REPO_ROOT" rev-parse --short HEAD) already carries identical $REL_ZIP / PvPSolver.json."
+  fi
+  HEAD_SHA="$(git -C "$REPO_ROOT" rev-parse HEAD)"
+  if [ "${PVP_PACKAGER_NO_PUSH:-0}" = "1" ]; then
+    echo "==> PVP_PACKAGER_NO_PUSH=1: NOT pushed. Do not publish until 'git push origin HEAD:main' lands;"
+    echo "    -TargetCommit must then be: $HEAD_SHA"
+  else
+    git -C "$REPO_ROOT" push -q origin HEAD:main || { echo "ERROR: push of HEAD:main failed (git's message is above). Release commit $HEAD_SHA is local only - do not publish until it is on origin/main." >&2; exit 1; }
+    REMOTE_SHA="$(git -C "$REPO_ROOT" ls-remote origin refs/heads/main | cut -f1)"
+    if [ "$REMOTE_SHA" != "$HEAD_SHA" ]; then
+      echo "ERROR: origin/main is $REMOTE_SHA but the release commit is $HEAD_SHA - refusing to name a target commit. Push the release commit, then re-run." >&2
+      exit 1
+    fi
+    echo "==> origin/main == HEAD: $HEAD_SHA"
+    echo "==> Publish with -TargetCommit $HEAD_SHA"
+  fi
+fi
 
 echo
 echo "==> Done."
