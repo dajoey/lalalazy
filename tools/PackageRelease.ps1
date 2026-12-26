@@ -39,6 +39,10 @@ function Assert-TargetCommitOnOrigin {
       release; tools/check-release-tags.py is the gate). Fetch first so the check reads
       origin as it is now, not as the last fetch saw it. -RepoRoot defaults to the caller's
       current directory (tools/tests/Test-PackageRelease.ps1 drives a scratch repo pair).
+      Returns the commit's full 40-hex SHA (added 2026-12-26). $TargetCommit may be a short
+      SHA, a branch or a tag name: git accepted a short one, so this check passed, but the
+      create-release POST then answered 422 and nothing was created (found live 2026-12-24,
+      PvPSolver 0.1.2.45: 5e457f7ac). The caller sends the returned SHA as target_commitish.
     #>
     param([Parameter(Mandatory)] [string] $TargetCommit, [string] $RepoRoot = (Get-Location).Path)
     # PS 5.1 + $ErrorActionPreference='Stop' turns any redirected stderr record from a native
@@ -49,19 +53,28 @@ function Assert-TargetCommitOnOrigin {
     try {
         $null = & git -C $RepoRoot fetch -q origin 2>&1
         $fetchCode = $LASTEXITCODE
-        & git -C $RepoRoot merge-base --is-ancestor $TargetCommit origin/main
-        $ancestorCode = $LASTEXITCODE
+        # Resolve the revision to the full 40-hex SHA of the commit itself.
+        $full = [string](& git -C $RepoRoot rev-parse --verify --quiet "$($TargetCommit)^{commit}" 2>$null)
+        $resolveCode = $LASTEXITCODE
+        if ($resolveCode -eq 0) {
+            & git -C $RepoRoot merge-base --is-ancestor $full origin/main
+            $ancestorCode = $LASTEXITCODE
+        } else { $ancestorCode = 1 }
     } finally { $ErrorActionPreference = $prev }
     if ($fetchCode -ne 0) { throw "git fetch origin failed in $RepoRoot (exit $fetchCode); cannot verify the target commit is on origin/main." }
+    if ($resolveCode -ne 0 -or $full -notmatch '^[0-9a-f]{40}$') {
+        throw "Refusing to create a tag at '$TargetCommit': git cannot resolve it to a commit in $RepoRoot. Pass the release commit's SHA (short or full) once it is pushed to origin/main."
+    }
     if ($ancestorCode -ne 0) {
         throw @"
-Refusing to create a tag at ${TargetCommit}: that commit is not reachable from origin/main.
+Refusing to create a tag at $full ($TargetCommit): that commit is not reachable from origin/main.
 A release tag must name its own release commit ON origin - a tag created at an unpushed
 worktree state lands on whatever origin/main tip is current, i.e. the previous release's
 commit (found live 2026-10-04). Push the release commit to origin/main first, then pass
 its SHA as -TargetCommit (Package-Plugin.ps1 does this itself; see step 6 there).
 "@
     }
+    return $full
 }
 
 function Get-ReleaseGitHubToken {
@@ -121,8 +134,9 @@ function Publish-PluginRelease {
         [Parameter(Mandatory)] [string] $ZipPath,
         [string] $DisplayName,
         [string] $Notes,
-        # The exact commit (already on origin/main) the release's tag must land on. Required
-        # whenever this call CREATES the release - creating a release creates its tag.
+        # The commit (already on origin/main) the release's tag must land on: a full or short
+        # SHA, a branch or a tag name - it is resolved to the full SHA before GitHub sees it.
+        # Required whenever this call CREATES the release - creating a release creates its tag.
         [string] $TargetCommit,
         # Repo root for the origin/main verification (defaults to the caller's cwd, which
         # git resolves to the enclosing worktree).
@@ -152,7 +166,8 @@ release commit and passes that SHA). A tag created without one lands on the curr
 'main' tip - the previous release's commit (found live 2026-10-04: 81 mis-tagged releases).
 "@
         }
-        Assert-TargetCommitOnOrigin -TargetCommit $TargetCommit -RepoRoot $(if ($RepoRoot) { $RepoRoot } else { (Get-Location).Path })
+        # Returns the full 40-hex SHA; GitHub's create-release POST answers 422 to a short one.
+        $TargetCommit = Assert-TargetCommitOnOrigin -TargetCommit $TargetCommit -RepoRoot $(if ($RepoRoot) { $RepoRoot } else { (Get-Location).Path })
         $body = @{ tag_name = $tag; target_commitish = $TargetCommit; name = "$DisplayName $Version"
                    body = $(if ($Notes) { $Notes } else { '' }); prerelease = ($Channel -eq 'testing'); make_latest = 'false' }
         $rel = Invoke-ReleaseApi -Method Post -Uri "$api/releases" -Body $body -Token $Token

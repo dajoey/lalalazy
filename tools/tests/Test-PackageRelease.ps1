@@ -49,13 +49,30 @@ try {
     $notMain = [string](& git -C $workRepo rev-parse HEAD)
 
     $refused = $false
-    try { Assert-TargetCommitOnOrigin -TargetCommit $notMain -RepoRoot $workRepo }
+    try { $null = Assert-TargetCommitOnOrigin -TargetCommit $notMain -RepoRoot $workRepo }
     catch { $refused = ($_.Exception.Message -match 'not reachable from origin/main') }
     Check 'off-main commit refused' $refused $true
 
-    $accepted = $true
-    try { Assert-TargetCommitOnOrigin -TargetCommit $onMain -RepoRoot $workRepo } catch { $accepted = $false }
-    Check 'on-main commit accepted' $accepted $true
+    $returned = ''
+    try { $returned = [string](Assert-TargetCommitOnOrigin -TargetCommit $onMain -RepoRoot $workRepo | Select-Object -First 1) } catch { $returned = "THREW: $($_.Exception.Message)" }
+    Check 'on-main commit accepted, returns its full SHA' $returned $onMain
+
+    # A short SHA is what a hand-driven release passes (2026-12-24: PvPSolver 0.1.2.45 with
+    # 5e457f7ac - this check passed, GitHub's create-release POST answered 422). It must
+    # resolve to the full 40-hex SHA, which is what Publish-PluginRelease now sends.
+    $shortResolved = ''
+    try { $shortResolved = [string](Assert-TargetCommitOnOrigin -TargetCommit $onMain.Substring(0, 9) -RepoRoot $workRepo | Select-Object -First 1) } catch { $shortResolved = "THREW: $($_.Exception.Message)" }
+    Check 'short SHA resolves to the full commit' $shortResolved $onMain
+
+    $branchResolved = ''
+    try { $branchResolved = [string](Assert-TargetCommitOnOrigin -TargetCommit 'origin/main' -RepoRoot $workRepo | Select-Object -First 1) } catch { $branchResolved = "THREW: $($_.Exception.Message)" }
+    Check 'branch name resolves to the full commit' $branchResolved $onMain
+
+    # Something git cannot resolve is refused here, by name - never sent to GitHub.
+    $unresolvable = $false
+    try { $null = Assert-TargetCommitOnOrigin -TargetCommit 'no-such-revision' -RepoRoot $workRepo }
+    catch { $unresolvable = ($_.Exception.Message -match 'cannot resolve') }
+    Check 'unresolvable revision refused' $unresolvable $true
 }
 finally { Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue }
 
@@ -73,7 +90,9 @@ if ($Live) {
     Check 'live main tip resolved' ($mainTip -match '^[0-9a-f]{40}$') $true
     try {
         [System.IO.File]::WriteAllBytes($zip, [byte[]](1..200 | ForEach-Object { $_ % 256 }))
-        $u = Publish-PluginRelease -PluginName 'ZzReleaseProbe' -Version $ver -Channel testing -ZipPath $zip -DisplayName 'Release probe' -Notes 'Throwaway, deleted by the test.' -Token $token -TargetCommit $mainTip
+        # A SHORT SHA on purpose (2026-12-24: this call with 5e457f7ac answered 422 and created
+        # nothing). The tag check below still expects the full tip: the function resolves it.
+        $u = Publish-PluginRelease -PluginName 'ZzReleaseProbe' -Version $ver -Channel testing -ZipPath $zip -DisplayName 'Release probe' -Notes 'Throwaway, deleted by the test.' -Token $token -TargetCommit $mainTip.Substring(0, 9) -RepoRoot $repoRoot
         Check 'live testing url' $u (Get-ReleaseAssetUrl 'ZzReleaseProbe' $ver 'testing')
         $rel = Invoke-ReleaseApi -Uri "$api/releases/tags/$tag" -Token $token
         Check 'live testing is pre-release' $rel.prerelease $true
