@@ -1,6 +1,7 @@
 using ECommons.GameHelpers;
 using ECommons.Logging;
 using FFXIVClientStructs.FFXIV.Client.Game;
+using FFXIVClientStructs.FFXIV.Client.System.Framework;
 using RotationSolver.Basic.Tweaks;
 using System.Diagnostics;
 
@@ -44,7 +45,11 @@ public sealed unsafe class ActionManagerEx : IDisposable
 	{
 		if (ActionManager.Instance() == null) return;
 
-		var dt = (float)_stopwatch.Elapsed.TotalSeconds;
+		// Upstream c0ee3c120 (RotationSolverReborn 595a796091): the cooldown-delay arithmetic runs in game time, so
+		// the frame delta it reads is scaled by the game's speed multiplier. The fork measures the delta itself
+		// instead of reading Framework.FrameDeltaTime; the factor applies the same way.
+		var gameSpeed = Framework.Instance()->GameSpeedMultiplier;
+		var dt = (float)(_stopwatch.Elapsed.TotalSeconds * (gameSpeed > 0f ? gameSpeed : 1f));
 		_frameDeltaSec = Math.Clamp(dt, 0f, 0.25f);
 		_stopwatch.Restart();
 
@@ -197,7 +202,8 @@ public sealed unsafe class ActionManagerEx : IDisposable
 	/// <summary>
 	/// Get the remaining cooldown for a specific action, accounting for charges and
 	/// additional recast groups (upstream ActionManagerEx rework: the plain remaining
-	/// time overstates the wait on multi-charge actions).
+	/// time overstates the wait on multi-charge actions; since 595a796091 the wait for
+	/// the next charge is the recast total over the level-100 charge count minus elapsed).
 	/// </summary>
 	private static float GetRemainingCooldown(ActionType actionType, uint actionId)
 	{
@@ -205,35 +211,24 @@ public sealed unsafe class ActionManagerEx : IDisposable
 		if (actionManager == null) return 0;
 
 		var adjustedId = actionType == ActionType.Action ? actionManager->GetAdjustedActionId(actionId) : actionId;
-		var group = actionManager->GetRecastGroup((int)actionType, actionId);
+		var group = actionManager->GetRecastGroup((int)actionType, adjustedId);
 		var primaryRemain = 0f;
 		if (group >= 0)
 		{
 			var detail = actionManager->GetRecastGroupDetail(group);
 			if (detail != null && detail->IsActive)
 			{
-				var maxCharges = actionType == ActionType.Action
-					? Math.Max(ActionManager.GetMaxCharges(adjustedId, (uint)DataCenter.PlayerSyncedLevel()), (ushort)1)
+				// Upstream c0ee3c120 (RotationSolverReborn 595a796091): one charge's recast time is the detail total
+				// over the level-100 charge count, so the wait for the next charge reads without the charge-counter
+				// and modulo walk. The fork keeps its Action-type guard on the charge lookup.
+				var fullCharges = actionType == ActionType.Action
+					? Math.Max(ActionManager.GetMaxCharges(adjustedId, 100), (ushort)1)
 					: (ushort)1;
-
-				if (maxCharges > 1)
-				{
-					if (actionManager->GetCurrentCharges(adjustedId) == 0 && detail->Total > 0f)
-					{
-						var oneCharge = detail->Total / maxCharges;
-						var totalRem = Math.Max(0f, detail->Total - detail->Elapsed);
-						var mod = totalRem % oneCharge;
-						primaryRemain = mod == 0f && totalRem > 0f ? oneCharge : mod;
-					}
-				}
-				else
-				{
-					primaryRemain = Math.Max(0f, detail->Total - detail->Elapsed);
-				}
+				primaryRemain = Math.Max(0f, (detail->Total / fullCharges) - detail->Elapsed);
 			}
 		}
 
-		var additionalGroup = actionManager->GetAdditionalRecastGroup(actionType, actionId);
+		var additionalGroup = actionManager->GetAdditionalRecastGroup(actionType, adjustedId);
 		var additionalRemain = 0f;
 		if (additionalGroup >= 0 && additionalGroup != group)
 		{
