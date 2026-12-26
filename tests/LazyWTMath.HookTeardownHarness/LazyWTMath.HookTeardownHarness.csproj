@@ -33,7 +33,12 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="FFXIVClientStructs">
-      <HintPath>$(DalamudLibPath)FFXIVClientStructs.dll</HintPath>
+      <!-- 2026-12-26: normalise the folder. A -p:DalamudLibPath=C:/x/payload with no trailing
+           slash (the form the nightly RUNBOOK's UiHarness line uses) used to concatenate to
+           .../payloadFFXIVClientStructs.dll, the reference went unresolved (MSB3245) and the
+           build died with CS0012 x N - on 2026-12-17 and 2026-12-21 the QA kit then ran the
+           stale binary and reported the harness green. Either form builds now. -->
+      <HintPath>$([MSBuild]::EnsureTrailingSlash('$(DalamudLibPath)'))FFXIVClientStructs.dll</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>
