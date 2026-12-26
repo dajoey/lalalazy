@@ -1,3 +1,8 @@
+## v0.1.2.47 (2026-12-26) [testing]
+- Time until the next charge of a multi-charge action: read as the recast total over the level-100 charge count minus the elapsed time. This replaces the charge-counter and modulo walk, which could misread the wait while a charge was recovering. The recast groups are looked up by the adjusted action id.
+- Cooldown delay removal: the frame time the adjustment is computed from is scaled by the game speed multiplier, so the arithmetic stays in game time (the multiplier is 1.0 in normal play, so nothing changes there).
+- Ported from upstream RotationSolverReborn 595a796091 (range eac3a8889f..595a796091: c0ee3c120 Update RBMT, fix for animation lock tweaks, the two ActionManagerEx hunks this plugin has matching code for; the animation-lock sanity-check hunk was already in). Not carried: the action-effect hook guard for PvE mudras (hook architecture this plugin does not have; PvE action ids) and the RebornMaterial package bump (not referenced). Testing channel only; the production channel is unchanged. Not verified in play yet.
+
 ## v0.1.2.46 (2026-12-25) [testing]
 - Action charges at a lower level: when the character's synced level grants only one charge of an action that has several at max level, the solver now counts that single charge from the action's recast timer (ready = 1, recovering = 0) instead of the game's charge counter.
 - "Will the action be back within N GCDs": the check now compares only the part of the recast timer the character can use; the time that belongs to charges the level does not grant is subtracted first, so a level-synced charge action is no longer held back for a charge it cannot hold.
