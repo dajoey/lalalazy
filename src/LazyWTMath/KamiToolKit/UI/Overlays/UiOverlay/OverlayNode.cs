@@ -1,29 +1,40 @@
+using Dalamud.Game.NativeUi;
+using Dalamud.Game.NativeWrapper;
+using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Core.Enums;
 using KamiToolKit.UI.Nodes;
 
 namespace KamiToolKit.UI.Overlays.UiOverlay;
 
 /// <summary>
-/// Node used in <see cref="OverlayController"/> to display ui elements in the HUD.
+/// Node used in <see cref="INativeOverlayProvider"/> to display ui elements in the HUD.
 /// </summary>
-public abstract unsafe class OverlayNode : ResNode {
+public abstract unsafe class OverlayNode : ResNode, IOverlayNode {
 
-    /// <summary>
-    /// The UI Layer that should show this node.
-    /// </summary>
-    public abstract OverlayLayer OverlayLayer { get; }
+    /// <inheritdoc/>
+    public nint NodePointer
+        => this;
+
+    /// <inheritdoc/>
+    public void PerformAttach(AtkUnitBasePtr atkUnitBase)
+        => AttachNode((AtkUnitBase*)atkUnitBase.Address);
+
+    /// <inheritdoc/>
+    public void PerformDetach(AtkUnitBasePtr atkUnitBase)
+        => DetachNode();
 
     /// <summary>
     /// When true, this node will automatically hide when the game hides things like nameplates
     /// </summary>
-    public virtual bool HideWithNativeUi => true;
+    public virtual bool HideWithNativeUi
+        => true;
 
     /// <summary>
     ///  When true, this node automatically hides when the Toggle UI Display Mode hotkey is used
     /// </summary>
-    public virtual bool HideWithUiToggled => true;
+    public virtual bool HideWithUiToggled
+        => true;
 
     /// <summary>
     /// Gets or sets whether this node should be visible.
@@ -48,7 +59,7 @@ public abstract unsafe class OverlayNode : ResNode {
     protected abstract void OnUpdate();
 
     private static bool IsNameplateVisible() {
-        var nameplateAddon = RaptureAtkUnitManager.Instance()->GetAddonByName("NamePlate");
+        var nameplateAddon = RaptureAtkUnitManager.Instance()->GetAddonByName("NamePlate"u8);
         if (nameplateAddon is null) return false;
 
         return nameplateAddon->IsVisible;
