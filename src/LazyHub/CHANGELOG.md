@@ -1,4 +1,8 @@
-﻿## v0.1.1.38 (2026-12-26) [testing]
+﻿## v0.1.1.39 (2026-12-28) [testing]
+- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update that adds an option for a native window to ignore the game's hide requests (off by default; a real close request from the game still closes the window) and reads the close-request flag once at the top of the window's hide handling instead of after the hide call.
+- The hub window does not turn that option on and the close-request flag has the same value at both points, so its hide and close behavior is unchanged: Escape and the close button still close it. No other hub behavior changes.
+
+## v0.1.1.38 (2026-12-26) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update that moves the toolkit's full-screen overlay windows onto the game client's own overlay support (Dalamud's native overlay provider) instead of the toolkit's own overlay window code, and adds helper methods for overlay windows. The bundled toolkit is now built against Dalamud 15.0.5.0 (the previous build reference was 15.0.4.0); only the toolkit's overlay-window classes use the new 15.0.5.0 interface, and the hub window never uses those classes.
 - The hub window is a regular native window, not one of the toolkit's overlay windows; the base window class it builds on only lost an unused import and had a comment updated, so no hub behavior changes.
 
