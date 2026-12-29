@@ -1,4 +1,7 @@
-﻿## v0.1.1.39 (2026-12-28) [testing]
+﻿## v0.1.1.40 (2026-12-29)
+- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).
+
+## v0.1.1.39 (2026-12-28) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update that adds an option for a native window to ignore the game's hide requests (off by default; a real close request from the game still closes the window) and reads the close-request flag once at the top of the window's hide handling instead of after the hide call.
 - The hub window does not turn that option on and the close-request flag has the same value at both points, so its hide and close behavior is unchanged: Escape and the close button still close it. No other hub behavior changes.
 
