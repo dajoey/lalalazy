@@ -1,3 +1,6 @@
+## v3.2.3.41 (2026-12-29)
+- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).
+
 ## v3.2.3.40 (2026-12-28) [testing]
 - Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update that adds an option for a native window to ignore the game's hide requests (off by default; a real close request from the game still closes the window) and reads the close-request flag once at the top of the window's hide handling instead of after the hide call.
 - The Wondrous Tails overlay attaches its one text node to the game's own Wondrous Tails window and opens no native window of its own, so none of the changed lines are on its path and no setting or probability-window behavior changes.
