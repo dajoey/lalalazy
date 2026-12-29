@@ -126,6 +126,32 @@ internal static class FarmTests
         ("HuntLoop: kills per batch = items missing, clamped to [3, 30]", () =>
             HuntLoop.KillsFor(1) == HuntLoop.MinKills && HuntLoop.KillsFor(12) == 12 && HuntLoop.KillsFor(500) == HuntLoop.MaxKills
             && HuntLoop.KillsFor(0) == HuntLoop.MinKills),
+        ("HuntLoop: later batches follow the drop rate seen so far (1 of 6 from 6 kills -> 30 for the other 5)", () =>
+            HuntLoop.KillsFor(5, gained: 1, kills: 6) == 30
+            && HuntLoop.KillsFor(3, gained: 3, kills: 6) == 6
+            && HuntLoop.KillsFor(2, gained: 3, kills: 10) == 7      // 6.67 rounds up
+            && HuntLoop.KillsFor(1, gained: 9, kills: 10) == HuntLoop.MinKills
+            && HuntLoop.KillsFor(20, gained: 1, kills: 30) == HuntLoop.MaxKills),
+        ("HuntLoop: nothing dropped yet -> double the kills so far, within the cap", () =>
+            HuntLoop.KillsFor(6, gained: 0, kills: 6) == 12
+            && HuntLoop.KillsFor(1, gained: 0, kills: 3) == 6
+            && HuntLoop.KillsFor(6, gained: -2, kills: 6) == 12     // bags shrank mid-hunt
+            && HuntLoop.KillsFor(20, gained: 0, kills: 20) == HuntLoop.MaxKills),
+        ("HuntLoop: an uncommon drop (every 6th kill) is hunted to the end instead of given up", () =>
+        {
+            const int need = 6;
+            int gained = 0, kills = 0, asked = 0, batches = 0, dry = 0;
+            while (HuntLoop.Next(need, gained, batches, dry) == HuntLoop.Step.HuntMore)
+            {
+                var before = gained;
+                var batch = HuntLoop.KillsFor(need - gained, gained, asked);
+                asked += batch;
+                batches++;
+                for (var i = 0; i < batch && gained < need; i++) if (++kills % 6 == 0) gained++;
+                dry = gained > before ? 0 : dry + 1;
+            }
+            return gained == need && kills == 36;   // stops on the kill that completes the count
+        }),
         ("an excluded item drops its dependent crafts, not unrelated ones", () =>
         {
             var graph = new RecipeGraph(World());
