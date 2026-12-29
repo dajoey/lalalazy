@@ -1,3 +1,6 @@
+## v0.1.0.9 (2026-12-29)
+- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).
+
 ## v0.1.0.8 (2026-11-16) [testing]
 - Fixed the local listener spinning a CPU core after the port changed; the port now applies when Enter is pressed.
 
