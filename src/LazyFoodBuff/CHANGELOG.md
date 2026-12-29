@@ -1,4 +1,7 @@
-﻿## v0.1.5.6 (2026-11-15) [testing]
+﻿## v0.1.5.7 (2026-12-29)
+- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).
+
+## v0.1.5.6 (2026-11-15) [testing]
 - The Refresh threshold and Low-food warning sliders accept a typed value again (Ctrl+click or double-click) and keyboard or gamepad steps.
 - The help text of the Log food decisions switch names the log line prefix again, and the helper line under the master switch is back.
 - The What's new window and the Report a problem popup now use the same custom window style as the plugin windows.
