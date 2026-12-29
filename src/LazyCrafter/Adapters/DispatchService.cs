@@ -1764,7 +1764,7 @@ public sealed class DispatchService : IDisposable
 
                     // Measure, don't assume: remember what the bags hold now so WaitCraftEnd can tell whether
                     // anything was actually made.
-                    _madeBefore = _plugin.Inventory.CountInBags(_current.ResultItemId);
+                    _madeBefore = _plugin.Inventory.CountCrafted(_current.ResultItemId);
                     _expected = _current.Crafts * Math.Max(1, recipeRow?.ResultAmount ?? 1);
 
                     SetStatus($"Artisan: {Name(_current.ResultItemId)} x{_current.Crafts}");
@@ -1881,7 +1881,7 @@ public sealed class DispatchService : IDisposable
 
                     // Artisan going idle is not proof it made anything. Count the result in the bags and compare.
                     _plugin.Inventory.DropMemo();
-                    var after = _plugin.Inventory.CountInBags(_current!.ResultItemId);
+                    var after = _plugin.Inventory.CountCrafted(_current!.ResultItemId);
                     var made = Math.Max(0, after - _madeBefore);
                     if (made >= _expected)
                     {
