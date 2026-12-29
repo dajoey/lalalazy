@@ -327,5 +327,44 @@ internal static class LoopTests
             loop2.CraftDone(World.IngotBsm, DispatchLoop.CreditedCrafts(2, 1, 3));   // made 2 of 3
             return loop2.Remaining.Count == 1 && loop2.Remaining[0] is { RecipeId: World.IngotBsm, Crafts: 1 };
         }),
+        ("craft stall signal: monotonic high-water mark clamped to expected prevents endless waits on bag drops or overshoot", () =>
+        {
+            var guard = new StallGuard(TimeSpan.FromMinutes(10));
+            var t0 = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            var peak = 0;
+            // 15 crafts of 3 (45 of 63 expected) over 11:15: steady delivery never stalls.
+            for (var s = 0; s <= 15 * 45; s += 5)
+                if (guard.Observe(DispatchLoop.CraftProgressSignal(s / 45 * 3, 63, ref peak), t0.AddSeconds(s))) return false;
+            var stalledAt = t0.AddSeconds(15 * 45);
+            // Moving/consuming an item drops made from 45 -> 42 -> 39, but peak stays 45 so the 10-min timer still fires.
+            if (guard.Observe(DispatchLoop.CraftProgressSignal(42, 63, ref peak), stalledAt.AddMinutes(5))) return false;
+            if (guard.Observe(DispatchLoop.CraftProgressSignal(39, 63, ref peak), stalledAt.AddMinutes(9))) return false;
+            if (!guard.Observe(DispatchLoop.CraftProgressSignal(39, 63, ref peak), stalledAt.AddMinutes(10))) return false;
+
+            // Runaway output past expected (63 -> 66 -> 69 -> 72) clamps at 63 and still fires 10 minutes after reaching 63.
+            guard.Reset();
+            peak = 0;
+            if (guard.Observe(DispatchLoop.CraftProgressSignal(63, 63, ref peak), t0)) return false;
+            if (guard.Observe(DispatchLoop.CraftProgressSignal(66, 63, ref peak), t0.AddMinutes(3))) return false;
+            if (guard.Observe(DispatchLoop.CraftProgressSignal(69, 63, ref peak), t0.AddMinutes(6))) return false;
+            if (guard.Observe(DispatchLoop.CraftProgressSignal(72, 63, ref peak), t0.AddMinutes(9))) return false;
+            return guard.Observe(DispatchLoop.CraftProgressSignal(75, 63, ref peak), t0.AddMinutes(10));
+        }),
+        ("mid-queue craft stall credits finished depth-0 crafts so Resume only makes the remainder", () =>
+        {
+            var rig3 = new Rig();
+            rig3.Inv.Set(World.Feather, 100);   // enough for 21 crafts of Arrows (x3 each = 63 expected) and more
+            var loop3 = rig3.Loop((World.ArrowsRecipe, 21));
+            var d1 = loop3.Begin();
+            if (d1.Outcome != DispatchLoop.Outcome.Wave || d1.Plan.Crafts.Count != 1 || d1.Plan.Crafts[0].Crafts != 21) return false;
+            // 15 crafts (45 units) landed before the 10-minute stall fired.
+            loop3.CraftDone(World.ArrowsRecipe, DispatchLoop.CreditedCrafts(45, 3, 21));
+            var d2 = loop3.Resume();
+            return d2.Outcome == DispatchLoop.Outcome.Wave
+                && loop3.Remaining.Count == 1
+                && loop3.Remaining[0] is { RecipeId: World.ArrowsRecipe, Crafts: 6 }
+                && d2.Plan.Crafts.Count == 1
+                && d2.Plan.Crafts[0].Crafts == 6;
+        }),
     };
 }

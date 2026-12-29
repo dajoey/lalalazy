@@ -95,7 +95,7 @@ public sealed class DispatchService : IDisposable
     /// <summary>Crafts refused at execution time by the bags guard, reported in the summary alongside the plan's own deferrals.</summary>
     private readonly List<DispatchPlan.Deferral> _deferredAtRun = new();
     /// <summary>Bag count of the current craft's result immediately before <c>Artisan.CraftItem</c>, and how many units we expect it to add.</summary>
-    private int _madeBefore, _expected;
+    private int _madeBefore, _expected, _craftMadePeak;
     /// <summary>
     /// Crafts the GAME refused because a UI window owned the client's input, and which window it was
     /// (card t_0b4d8b2c). Reset per run by <see cref="StartRun"/>.
@@ -634,7 +634,7 @@ public sealed class DispatchService : IDisposable
         _blockedItems = new List<BlockedItem>();
         _stoppedReason = null;
         _craftsDone = _craftsFailed = 0;
-        _madeBefore = _expected = 0;
+        _madeBefore = _expected = _craftMadePeak = 0;
         _fetchBefore = _fetchedOk = 0;
         _batchFetched = 0;
         _batchCrafts = Array.Empty<uint>();
@@ -1785,6 +1785,7 @@ public sealed class DispatchService : IDisposable
                     Say($"Artisan: crafting {Name(_current.ResultItemId)} x{_current.Crafts} ({_craftsDone + 1}/{_craftsDone + _craftsFailed + _crafts.Count + 1}).");
                     TrackStep(StepKind.Craft, _current.ResultItemId, _current.Crafts, StepState.Running, recipeId: _current.RecipeId, ext: "Artisan");
                     _craftStall.Reset();
+                    _craftMadePeak = 0;
                     Enter(Phase.WaitCraftStart);
                     break;
 
@@ -1873,13 +1874,26 @@ public sealed class DispatchService : IDisposable
                         SetStatus($"Artisan: {Name(_current!.ResultItemId)} x{_current.Crafts} ({_phaseClock.Elapsed:m\\:ss})");
                         Heartbeat($"crafting {Name(_current!.ResultItemId)} x{_current.Crafts} ({_phaseClock.Elapsed:m\\:ss})");
                         // Stall guard (card t_efde145c): an Artisan that never goes idle must not hold the dispatcher
-                        // forever. The signal is the number made so far, so a long queue that keeps delivering runs
-                        // to its end; only 10 minutes without a new result stop it.
-                        _plugin.Inventory.DropMemo();
-                        if (_craftStall.Observe(_plugin.Inventory.CountCrafted(_current!.ResultItemId).ToString(), DateTime.UtcNow))
+                        // forever. The signal is the number made so far, clamped and monotonic so neither a bag drop
+                        // nor runaway output past _expected can reset the clock forever. CountCrafted reads the
+                        // client directly (no DropMemo), so 500 ms polling never clears unrelated inventory caches.
+                        var madeSoFar = Math.Max(0, _plugin.Inventory.CountCrafted(_current!.ResultItemId) - _madeBefore);
+                        if (_craftStall.Observe(DispatchLoop.CraftProgressSignal(madeSoFar, _expected, ref _craftMadePeak), DateTime.UtcNow))
                         {
                             Artisan.Stop();
-                            var why = $"Artisan made no {Name(_current!.ResultItemId)} for 10 minutes";
+                            _craftsFailed++;
+                            if (madeSoFar > 0)
+                            {
+                                _made.Add((_current.ResultItemId, madeSoFar));
+                                _waveProgress = true;
+                            }
+                            if (_current.Depth == 0)
+                            {
+                                var stallResultAmount = Math.Max(1, _graph?.Row(_current.RecipeId)?.ResultAmount ?? 1);
+                                var credited = DispatchLoop.CreditedCrafts(madeSoFar, stallResultAmount, _current.Crafts);
+                                if (credited > 0) _loop?.CraftDone(_current.RecipeId, credited);
+                            }
+                            var why = $"Artisan made no {Name(_current.ResultItemId)} for 10 minutes";
                             Say($"{why} - sending a stop request and stopping the run.", error: true);
                             TrackStep(StepKind.Craft, _current.ResultItemId, _current.Crafts, StepState.Failed, why, recipeId: _current.RecipeId);
                             Finish(Phase.Failed, why);

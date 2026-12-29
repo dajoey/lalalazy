@@ -77,6 +77,19 @@ public sealed class DispatchLoop
     public static int CreditedCrafts(int made, int resultAmount, int planned) =>
         Math.Clamp(made / Math.Max(1, resultAmount), 0, planned);
 
+    /// <summary>
+    /// Monotonic progress signal for the craft stall guard: clamps units made so far to
+    /// <c>[0, expected]</c> (when <paramref name="expected"/> is positive) and never moves backwards,
+    /// so an item leaving the bags or a runaway craft past <paramref name="expected"/> cannot keep
+    /// resetting the 10-minute stall clock forever.
+    /// </summary>
+    public static string CraftProgressSignal(int made, int expected, ref int peak)
+    {
+        var bounded = expected > 0 ? Math.Clamp(made, 0, expected) : Math.Max(0, made);
+        if (bounded > peak) peak = bounded;
+        return peak.ToString();
+    }
+
     /// <summary>First pass: plan from the bags as they are.</summary>
     public Decision Begin() => Advance(progressed: true);
 

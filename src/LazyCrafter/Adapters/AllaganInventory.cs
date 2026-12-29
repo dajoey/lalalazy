@@ -247,12 +247,13 @@ public sealed class AllaganInventory : IInventory, IDisposable
     }
 
     /// <summary>
-    /// <see cref="CountInBags"/> plus the collectable copies in the four bags - "how many of this did a craft make?".
-    /// The client's item count leaves collectables out, so a finished collectable craft measured with
-    /// <see cref="CountInBags"/> reads as zero made and is crafted again. The two stay separate because a
-    /// collectable cannot be used as a material. Never memoised. Framework thread.
+    /// Live bag count (same client read as <see cref="CountInBags"/>, bypassing the memo) plus the collectable
+    /// copies in the four bags - "how many of this did a craft make?". The client's item count leaves collectables
+    /// out, so a finished collectable craft measured with <see cref="CountInBags"/> reads as zero made and is
+    /// crafted again. The two stay separate because a collectable cannot be used as a material. Never memoised,
+    /// so polling it during a craft needs no <see cref="DropMemo"/>. Framework thread.
     /// </summary>
-    public int CountCrafted(uint itemId) => CountInBags(itemId) + CollectablesViaClient(itemId);
+    public int CountCrafted(uint itemId) => CountViaClient(itemId) + CollectablesViaClient(itemId);
 
     private static unsafe int CollectablesViaClient(uint itemId)
     {
