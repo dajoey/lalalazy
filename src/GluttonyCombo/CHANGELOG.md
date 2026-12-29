@@ -1,4 +1,7 @@
-﻿## v1.0.4.350 (2026-12-03) [testing]
+﻿## v1.0.4.351 (2026-12-29)
+- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).
+
+## v1.0.4.350 (2026-12-03) [testing]
 ### Changed
 - **Blocked and parried hits now count toward tracked health** (merged from upstream WrathCombo). The network effect reader only treated plain damage and heal entries as health changes, so a hit that was blocked or parried was skipped by the party health estimate and by the in-flight damage estimate the auto-rotation uses to skip nearly-dead enemies. Those entries carry the reduced damage the target actually took and are now counted.
 - **Server opcode names are looked up through a cached table** instead of a linear search wrapped in a try/catch on every network packet (merged from upstream WrathCombo). No behavior change.
