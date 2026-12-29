@@ -12,11 +12,13 @@ namespace LazyCrafter.Adapters.Dispatch;
 /// with the setting off. The decisions are in <see cref="CraftTripPolicy"/>. Framework thread only.
 /// </summary>
 public sealed class CraftTrip(LifestreamDispatch lifestream, IAetheryteList aetherytes, IDataManager data,
-    IClientState clientState, ICondition condition, IPluginLog log, Action<string> say)
+    IClientState clientState, ICondition condition, ClientReadiness readiness, IPluginLog log, Action<string> say)
 {
     private int _tries;
     private DateTime _lastTry;
     private DateTime? _arrivedAt;
+    private bool _travelled;
+    private bool _promptSaid;
     private bool _over;
 
     /// <summary>A new wave may have led back into the field, so it gets its own trip.</summary>
@@ -24,6 +26,8 @@ public sealed class CraftTrip(LifestreamDispatch lifestream, IAetheryteList aeth
     {
         _tries = 0;
         _arrivedAt = null;
+        _travelled = false;
+        _promptSaid = false;
         _over = false;
     }
 
@@ -36,8 +40,18 @@ public sealed class CraftTrip(LifestreamDispatch lifestream, IAetheryteList aeth
         var zoning = condition[ConditionFlag.BetweenAreas] || condition[ConditionFlag.BetweenAreas51];
         if (inField || zoning) _arrivedAt = null;
         else _arrivedAt ??= now;
+        var casting = condition[ConditionFlag.Casting];
+        var blockedBy = inField && !zoning ? readiness.BusyBecause() : null;
+        var pending = casting || blockedBy is not null;
+        if (pending) _lastTry = now;   // the retry clock starts when the prompt is answered or the cast ends
+        if (inField && casting || zoning) _travelled = true;
+        if (blockedBy is not null && !_promptSaid)
+        {
+            _promptSaid = true;
+            say($"waiting to travel - {blockedBy} is open. Answer or close it to continue.");
+        }
 
-        switch (CraftTripPolicy.Next(inField, zoning, _tries, now - _lastTry, now - (_arrivedAt ?? now)))
+        switch (CraftTripPolicy.Next(inField, zoning, pending, _travelled, _tries, now - _lastTry, now - (_arrivedAt ?? now)))
         {
             case CraftTripPolicy.Step.Wait:
                 return true;

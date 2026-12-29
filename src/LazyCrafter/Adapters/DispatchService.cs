@@ -318,7 +318,7 @@ public sealed class DispatchService : IDisposable
         // 0.1.7.16: shared soft dependency on Mapping the Realm for the cross-zone legs; every refusal falls back to Lifestream.
         Mtr = new Lalalazy.MtrNav.MtrNav(Plugin.Pi, log, Plugin.ClientState, Plugin.Objects, () => _plugin.Config.UseMappingTheRealm);
         Lifestream = new LifestreamDispatch(Plugin.Pi, Plugin.GameGui, chat, log, Mtr, Plugin.Objects, Plugin.Targets, Plugin.Condition);
-        _craftTrip = new CraftTrip(Lifestream, Plugin.Aetherytes, Plugin.Data, Plugin.ClientState, Plugin.Condition, log, line => Say(line));
+        _craftTrip = new CraftTrip(Lifestream, Plugin.Aetherytes, Plugin.Data, Plugin.ClientState, Plugin.Condition, Readiness, log, line => Say(line));
         PriceMatch = new PriceMatchDispatch(Plugin.Pi, chat);
         Fetch = new RetainerFetch(Guard, log);
         _framework.Update += Tick;

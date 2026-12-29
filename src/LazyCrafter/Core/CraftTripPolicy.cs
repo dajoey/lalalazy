@@ -34,14 +34,20 @@ public static class CraftTripPolicy
 
     /// <param name="inField">The character stands in an open-world zone. Cities, housing and inns are fine to craft in.</param>
     /// <param name="zoning">A zone change is in progress.</param>
+    /// <param name="pending">
+    /// A cast is running or a window waits for an answer, such as the game asking whether to use an aetheryte ticket.
+    /// The answer is the player's and can take any time, so this is neither a failed try nor a moment to craft.
+    /// </param>
+    /// <param name="travelled">A cast or zone change was seen since the wave began, whoever started it.</param>
     /// <param name="tries">Teleports asked for so far, refused ones included.</param>
-    /// <param name="sinceTry">Time since the last of them.</param>
-    /// <param name="sinceArrival">Time since the character was first seen outside the field after a teleport.</param>
-    public static Step Next(bool inField, bool zoning, int tries, TimeSpan sinceTry, TimeSpan sinceArrival)
+    /// <param name="sinceTry">Time since the last of them, or since <paramref name="pending"/> last held.</param>
+    /// <param name="sinceArrival">Time since the character was first seen outside the field.</param>
+    public static Step Next(bool inField, bool zoning, bool pending, bool travelled, int tries, TimeSpan sinceTry, TimeSpan sinceArrival)
     {
-        if (tries == 0) return inField && !zoning ? Step.Teleport : zoning ? Step.Wait : Step.CraftHere;
         if (zoning) return Step.Wait;
-        if (!inField) return sinceArrival >= Settle ? Step.CraftHere : Step.Wait;
+        if (!inField) return travelled && sinceArrival < Settle ? Step.Wait : Step.CraftHere;
+        if (pending) return Step.Wait;
+        if (tries == 0) return Step.Teleport;
         if (sinceTry < RetryAfter) return Step.Wait;
         return tries >= MaxTries ? Step.GiveUp : Step.Teleport;
     }
