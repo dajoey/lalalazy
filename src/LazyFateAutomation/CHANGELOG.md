@@ -1,4 +1,10 @@
-﻿## v0.0.3.15 (2026-11-30) [testing]
+﻿## v0.0.3.16 (2026-12-29) [testing]
+### Fixed
+- **Switching from Settings back to FATEs no longer throws a NullReferenceException (issue #44).** The FATE list is now populated after top-bar navigation is processed, so returning to the live FATE list via the FATEs tab or the header brand chip renders cleanly on the same frame without triggering Dalamud's error screen.
+### Notes
+- Testing channel only; the production channel is unchanged.
+
+## v0.0.3.15 (2026-11-30) [testing]
 - Zone swaps, the trip back after a revive and long hauls to a far FATE now use the Mapping the Realm plugin when it is loaded. It plans the shortest route (walk, fly, ferry or teleport) instead of the fixed aetheryte teleport. It pauses 3-4 seconds to plan; the status line says so and that wait is never counted as being stuck.
 - Zones with no teleport aetheryte, such as The Dravanian Hinterlands, can now be picked by automatic zone swaps while Mapping the Realm is available. Without it they stay excluded, as before.
 - A new setting, "Use Mapping the Realm for cross-zone travel" (Display page, on by default), turns this off. When it is off, or the plugin is missing or fails, the aetheryte teleport and vnavmesh run exactly as before. FATE pathing, the stuck handling and the combat movement stay on vnavmesh.

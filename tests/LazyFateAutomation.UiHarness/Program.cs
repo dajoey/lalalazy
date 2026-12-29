@@ -223,6 +223,8 @@ internal static class Program
                 throw new InvalidOperationException("--strict-glyphs: text the window draws contains characters the game font lacks.");
             VerifyCloseControl();
             Console.WriteLine("Custom close control: the drawn close button closes the window.");
+            VerifySettingsToFatesNavigation();
+            Console.WriteLine("Settings -> FATEs navigation (issue #44): switching via FATEs tab (normal & narrow) and brand chip succeeds in one frame.");
             return 0;
         }
         catch (Exception ex)
@@ -376,6 +378,98 @@ internal static class Program
             }
             if (window.IsOpen)
                 throw new InvalidOperationException("The drawn close button did not close the window after a press and release.");
+        }
+        finally
+        {
+            ImGui.DestroyContext(context);
+        }
+    }
+
+    /// <summary>
+    /// Regression check for issue #44: switching from any Settings page back to FATEs within one draw frame
+    /// (via the FATEs tab at normal or narrow width, or via the header brand chip) must populate the FATE list
+    /// before drawing the page header and live body, never throwing NullReferenceException.
+    /// </summary>
+    private static void VerifySettingsToFatesNavigation()
+    {
+        ClickHeaderToLivePage(SelectionPage, FirstUseWidth, FirstUseHeight, () =>
+        {
+            var gutter = FateChrome.Gutter(FirstUseWidth);
+            var rightWidth = FateChrome.Control + 8 + FateChrome.PillWidth() + 8 + FateChrome.Control;
+            var brandWidth = MathF.Min(FateChrome.BrandWidth("LazyFateAutomation"),
+                MathF.Max(120, FirstUseWidth - (2 * gutter) - rightWidth - 16));
+            var navX = gutter + brandWidth + 16;
+            var fatesWidth = MathF.Max(72, FateChrome.TextWidth("FATEs") + 32);
+            return new Vector2(navX + (fatesWidth / 2f), 16 + (FateChrome.Control / 2f));
+        }, "FATEs tab (normal width)");
+
+        ClickHeaderToLivePage(DisplayPage, FirstUseWidth, FirstUseHeight, () =>
+        {
+            var gutter = FateChrome.Gutter(FirstUseWidth);
+            return new Vector2(gutter + 40, 14 + 20);
+        }, "brand chip (normal width)");
+
+        ClickHeaderToLivePage(ZonesPage, 520, FirstUseHeight, () =>
+        {
+            const float width = 520f;
+            var gutter = FateChrome.Gutter(width);
+            var rightWidth = FateChrome.Control + 8 + FateChrome.PillWidth() + 8 + FateChrome.Control;
+            var fatesWidth = MathF.Max(72, FateChrome.TextWidth("FATEs") + 32);
+            var settingsWidth = MathF.Max(72, FateChrome.TextWidth("Settings") + 32);
+            var navTotal = fatesWidth + 8 + settingsWidth;
+            var brandWidth = FateChrome.BrandWidth("LazyFateAutomation");
+            var single = width >= gutter + brandWidth + 16 + navTotal + 16 + rightWidth + gutter;
+            brandWidth = MathF.Min(brandWidth, MathF.Max(120, width - (2 * gutter) - rightWidth - 16));
+            var navX = single ? gutter + brandWidth + 16 : gutter;
+            var navY = single ? 16f : 14f + 40f + 12f;
+            var pillWidth = single ? fatesWidth : (width - (2 * gutter) - 8f) / 2f;
+            return new Vector2(navX + (pillWidth / 2f), navY + (FateChrome.Control / 2f));
+        }, "FATEs tab (narrow two-row header)");
+    }
+
+    private static void ClickHeaderToLivePage(string startPage, int width, int height, Func<Vector2> targetPoint, string label)
+    {
+        ResetState();
+        var tweak = new FateToolKit();
+        var window = new FateToolKitWindow(tweak) { IsOpen = true };
+        var ctx = new Ctx(tweak, window);
+        Populate(ctx);
+        ctx.Page(startPage);
+
+        var currentPageField = typeof(FateToolKitWindow).GetField("_currentPage", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var context = ImGui.CreateContext();
+        try
+        {
+            var io = ImGui.GetIO();
+            var size = new Vector2(width, height);
+            io.DisplaySize = size;
+            io.DisplayFramebufferScale = Vector2.One;
+            io.DeltaTime = 1f / 60f;
+            _ = UiLook.Apply(Options);
+
+            var away = new Vector2(-10000, -10000);
+            var click = away;
+            for (var step = 0; step < 7; step++)
+            {
+                io.MousePos = step < 3 ? away : click;
+                io.MouseDown[0] = step == 4;
+                ImGui.NewFrame();
+                ImGui.SetNextWindowPos(Vector2.Zero);
+                ImGui.SetNextWindowSize(size);
+                var open = true;
+                window.PreDraw();
+                ImGui.Begin(window.WindowName, ref open, window.Flags | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoSavedSettings);
+                if (step == 2)
+                    click = targetPoint();
+                window.Draw();
+                ImGui.End();
+                window.PostDraw();
+                ImGui.Render();
+            }
+
+            var page = (string)currentPageField.GetValue(window)!;
+            if (page != LivePage)
+                throw new InvalidOperationException($"Issue #44 regression check ({label}): clicking did not switch from '{startPage}' to '{LivePage}' (still '{page}').");
         }
         finally
         {

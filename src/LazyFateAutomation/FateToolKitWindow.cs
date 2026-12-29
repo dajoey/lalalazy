@@ -88,9 +88,6 @@ public class FateToolKitWindow : MinimisableWindow
             }
 
             var (state, action) = OverallState();
-            List<(PublicEvent Fate, bool IsAvailable)>? fates = _currentPage == LivePage
-                ? _tweak.GetOrderedFates().ToList()
-                : null;
 
             var winPos = ImGui.GetWindowPos();
             var winSize = ImGui.GetWindowSize();
@@ -100,6 +97,10 @@ public class FateToolKitWindow : MinimisableWindow
             var y = DrawTopBar(state, winPos, winSize.X, gutter);
             if (Current.Group == "Settings")
                 y += DrawFeatureBar(y, winPos, winSize.X, gutter);
+
+            List<(PublicEvent Fate, bool IsAvailable)>? fates = _currentPage == LivePage
+                ? _tweak.GetOrderedFates().ToList()
+                : null;
             y += DrawPageHeader(y, fates, winPos, winSize.X, gutter);
 
             var footerHeight = FooterHeight(winSize.X);
