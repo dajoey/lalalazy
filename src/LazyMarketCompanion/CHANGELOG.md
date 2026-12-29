@@ -1,4 +1,7 @@
-﻿## v0.2.8.31 (2026-12-21) [testing]
+﻿## v0.2.8.32 (2026-12-29)
+- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).
+
+## v0.2.8.31 (2026-12-21) [testing]
 ### Fixed
 - The buyback confirm is now also answered on German, French and Japanese clients. The gate matches the client's own text for the confirm (sheet custom/000/CmnDefRetainerCall_00010, row 215, read through ECommons' QuestDialogueText) and confirms the prompt when it equals that text after removing all whitespace from both sides, so line breaks and no-break spaces cannot make it miss. The English phrase match stays as before and applies whatever the sheet says, so a moved or wrong row cannot break English clients (AutoMarket/BuybackConfirmGate.cs, AutoMarket/RetainerCloseGate.cs; MarketAutomation.cs, CloseRetainer).
 - After a sweep stops, the chat message now says when a yes/no window is still open on screen (the buyback confirm a failed run leaves to the player), and the no-active-sweep variant no longer claims "its dialogs were closed" when one of them is not. With the window closed, the messages are unchanged (AutoMarket/InterruptedSweepMessage.cs; MarketAutomation.cs, ReportInterruptedSweep).
