@@ -1,4 +1,11 @@
-﻿## v0.1.7.22 (2026-12-29) [testing]
+﻿## v0.1.7.23 (2026-12-29) [testing]
+### Fixed
+- Gather targets now count non-HQ stock only when telling GatherBuddyReborn how much to collect, so HQ copies already in the inventory no longer inflate the list.
+- A partly finished craft now credits the crafts that did finish instead of re-making the whole line on the next pass.
+### Notes
+- Testing channel only; the production channel is unchanged.
+
+## v0.1.7.22 (2026-12-29) [testing]
 ### Fixed
 - Finished collectable crafts are now counted, so a cart no longer gathers and crafts the same collectables again.
 - Gathering now collects the full missing amount when some of the material is already in the inventory.
