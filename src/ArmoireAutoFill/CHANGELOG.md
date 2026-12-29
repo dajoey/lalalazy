@@ -1,4 +1,7 @@
-﻿## v0.5.7.6 (2026-11-15) [testing]
+﻿## v0.5.7.7 (2026-12-29)
+- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).
+
+## v0.5.7.6 (2026-11-15) [testing]
 - The dungeon checklist columns are resizable again.
 - The shop catalog build-failure reason is shown in the banner again, not only on hover.
 - The expanded pieces panel stays inside the scrolling page and no longer draws over the footer; header counts and the footer detail line stay visible in short windows.
