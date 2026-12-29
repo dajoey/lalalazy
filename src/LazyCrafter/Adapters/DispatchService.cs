@@ -1872,12 +1872,14 @@ public sealed class DispatchService : IDisposable
                     {
                         SetStatus($"Artisan: {Name(_current!.ResultItemId)} x{_current.Crafts} ({_phaseClock.Elapsed:m\\:ss})");
                         Heartbeat($"crafting {Name(_current!.ResultItemId)} x{_current.Crafts} ({_phaseClock.Elapsed:m\\:ss})");
-                        // 10-minute cap per craft (card t_efde145c): before this, an Artisan that never went idle
-                        // held the dispatcher forever with no timeout.
-                        if (_craftStall.Observe("busy", DateTime.UtcNow))
+                        // Stall guard (card t_efde145c): an Artisan that never goes idle must not hold the dispatcher
+                        // forever. The signal is the number made so far, so a long queue that keeps delivering runs
+                        // to its end; only 10 minutes without a new result stop it.
+                        _plugin.Inventory.DropMemo();
+                        if (_craftStall.Observe(_plugin.Inventory.CountCrafted(_current!.ResultItemId).ToString(), DateTime.UtcNow))
                         {
                             Artisan.Stop();
-                            var why = $"Artisan did not finish {Name(_current!.ResultItemId)} within 10 minutes";
+                            var why = $"Artisan made no {Name(_current!.ResultItemId)} for 10 minutes";
                             Say($"{why} - sending a stop request and stopping the run.", error: true);
                             TrackStep(StepKind.Craft, _current.ResultItemId, _current.Crafts, StepState.Failed, why, recipeId: _current.RecipeId);
                             Finish(Phase.Failed, why);

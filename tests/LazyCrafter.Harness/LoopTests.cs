@@ -198,6 +198,16 @@ internal static class LoopTests
                 && loop.Pass == DispatchLoop.MaxPasses + 1
                 && advances == DispatchLoop.MaxPasses + 1;
         }),
+        ("stall guard on the made count: a 16-minute queue that keeps delivering is not a stall, 10 minutes without a result is", () =>
+        {
+            var guard = new StallGuard(TimeSpan.FromMinutes(10));
+            var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            // 21 crafts of 3 at 45 s each, polled every 5 s: 15:45 in total.
+            for (var s = 0; s <= 21 * 45; s += 5)
+                if (guard.Observe((s / 45 * 3).ToString(), now.AddSeconds(s))) return false;
+            var end = now.AddSeconds(21 * 45);
+            return !guard.Observe("63", end.AddMinutes(9)) && guard.Observe("63", end.AddMinutes(10));
+        }),
         ("the stall guard fires on a signal that never changes, resets when it moves, and holds the clock while paused", () =>
         {
             var guard = new StallGuard(TimeSpan.FromMinutes(10));
