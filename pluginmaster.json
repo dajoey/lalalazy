@@ -1,631 +1,631 @@
 [
     {
-        "Author":  "dajoey",
-        "Name":  "PvP Solver",
-        "Punchline":  "PvP-only auto-rotation",
-        "Description":  "PvP-only auto-rotation for FFXIV. Activates in PvP zones.",
-        "InternalName":  "PvPSolver",
-        "AssemblyVersion":  "0.1.2.48",
-        "TestingAssemblyVersion":  "0.1.2.47",
-        "Changelog":  "v0.1.2.47 (2026-12-26) [testing]\n- Time until the next charge of a multi-charge action: read as the recast total over the level-100 charge count minus the elapsed time. This replaces the charge-counter and modulo walk, which could misread the wait while a charge was recovering. The recast groups are looked up by the adjusted action id.\n- Cooldown delay removal: the frame time the adjustment is computed from is scaled by the game speed multiplier, so the arithmetic stays in game time (the multiplier is 1.0 in normal play, so nothing changes there).\n- Ported from upstream RotationSolverReborn 595a796091 (range eac3a8889f..595a796091: c0ee3c120 Update RBMT, fix for animation lock tweaks, the two ActionManagerEx hunks this plugin has matching code for; the animation-lock sanity-check hunk was already in). Not carried: the action-effect hook guard for PvE mudras (hook architecture this plugin does not have; PvE action ids) and the RebornMaterial package bump (not referenced). Testing channel only; the production channel is unchanged. Not verified in play yet.",
-        "RepoUrl":  "https://github.com/dajoey/lalalazy/tree/main/src/PvPSolver",
-        "ApplicableVersion":  "any",
-        "DalamudApiLevel":  15,
-        "TestingDalamudApiLevel":  15,
-        "IsHide":  false,
-        "IsTestingExclusive":  false,
-        "DownloadLinkInstall":  "https://github.com/dajoey/lalalazy/releases/download/PvPSolver-v0.1.2.48/PvPSolver.zip",
-        "DownloadLinkUpdate":  "https://github.com/dajoey/lalalazy/releases/download/PvPSolver-v0.1.2.48/PvPSolver.zip",
-        "DownloadLinkTesting":  "https://github.com/dajoey/lalalazy/releases/download/PvPSolver-v0.1.2.47/PvPSolver-testing.zip",
-        "Tags":  null,
-        "CategoryTags":  null,
-        "IconUrl":  "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/pvpsolver-icon.png",
-        "ImageUrls":  [
-                          ""
-                      ],
-        "DownloadCount":  0,
-        "LastUpdate":  "0"
+        "Author": "dajoey",
+        "Name": "PvP Solver",
+        "Punchline": "PvP-only auto-rotation",
+        "Description": "PvP-only auto-rotation for FFXIV. Activates in PvP zones.",
+        "InternalName": "PvPSolver",
+        "AssemblyVersion": "0.1.2.48",
+        "TestingAssemblyVersion": "0.1.2.49",
+        "Changelog": "v0.1.2.49 (2026-12-29) [testing]\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.1.2.48 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.1.2.47 (2026-12-26) [testing]\n- Time until the next charge of a multi-charge action: read as the recast total over the level-100 charge count minus the elapsed time. This replaces the charge-counter and modulo walk, which could misread the wait while a charge was recovering. The recast groups are looked up by the adjusted action id.\n- Cooldown delay removal: the frame time the adjustment is computed from is scaled by the game speed multiplier, so the arithmetic stays in game time (the multiplier is 1.0 in normal play, so nothing changes there).\n- Ported from upstream RotationSolverReborn 595a796091 (range eac3a8889f..595a796091: c0ee3c120 Update RBMT, fix for animation lock tweaks, the two ActionManagerEx hunks this plugin has matching code for; the animation-lock sanity-check hunk was already in). Not carried: the action-effect hook guard for PvE mudras (hook architecture this plugin does not have; PvE action ids) and the RebornMaterial package bump (not referenced). Testing channel only; the production channel is unchanged. Not verified in play yet.\n\nv0.1.2.46 (2026-12-25) [testing]\n- Action charges at a lower level: when the character's synced level grants only one charge of an action that has several at max level, the solver now counts that single charge from the action's recast timer (ready = 1, recovering = 0) instead of the game's charge counter.\n- \"Will the action be back within N GCDs\": the check now compares only the part of the recast timer the character can use; the time that belongs to charges the level does not grant is subtracted first, so a level-synced charge action is no longer held back for a charge it cannot hold.\n- Time until the next charge: reads 0 as soon as the character holds every charge the level grants.\n- Ported from upstream RotationSolverReborn eac3a8889f (range 299c6d0dea..eac3a8889f: the charge-model fix in ActionCooldownInfo.cs, which is the engine code this plugin has matching code for). Not carried: the PvE job-rotation changes and the upstream changelog file.\n- Where the synced level already grants every charge of an action (the usual case), the new logic does not engage and behavior is unchanged. Testing channel only; the production channel is unchanged. Not verified in play yet.\n\nv0.1.2.45 (2026-12-24) [testing]\n- Ground-targeted actions (ones placed at a point on the ground): the point is accepted only where the game's collision data has a floor and that floor section is enabled. Before, a point with no floor under it kept its own height, so an action could be placed where the game has no ground.\n- Hostile ground-targeted actions: the enemy picked as the centre of the area must have ground under it (searched up to 10 yalms below it), and the action is placed on that ground point instead of at the enemy's own height.\n- Friendly ground-targeted actions placed on the character: when the character stands where there is no floor, the action is not offered instead of being placed at the character's own position.\n- Ported from upstream RotationSolverReborn cdcf6e3c2a (range ca082b2f2..299c6d0de): the ground-targeting fix, which is the engine code this plugin has matching code for. Not carried: the upstream changelog file. No rotation file was in the range.\n- Testing channel only; the production channel is unchanged. Not verified in play yet.\n\nv0.1.2.44 (2026-12-16) [testing]\n- Engine timers: combat time, time spent moving or standing still, time alive or dead, the auto-off-after-combat countdown, the time since the last action, the random-delay timers and the age of a lock-on effect now run on a steady clock instead of the system date and time, so a system clock change can no longer jump them; elapsed values never go below zero. The status text shows the special-state countdown only while a timed special state is active, and a special state that was never started or was ended reports as ended at once.\n- A random delay whose range reads as unset now still resets when its input turns off, so the next input starts a fresh delay instead of being released at once by an expired one.\n- Lock-on effects: the hook on the game's visual effects now checks the start of the effect path before it reads the path from memory or creates an object reference, so effects other than lock-on effects (the large majority) no longer cost a memory read and an allocation each. Only lock-on effects were ever read by the tankbuster and shared-damage checks.\n- Auto-on: while only auto-on is enabled and the player is out of combat, the full target scan now runs at most every 200 ms instead of on every update; with the solver switched on, and in combat, it still runs on every update.\n- Ported from upstream RotationSolverReborn (the engine part of 5c0ae7580 that this plugin has matching code for). Not carried: the object-list, plugin-list and tankbuster-target caches, the integration and duty-action changes (this plugin has no such code), window text and color options, translations and the package bumps.",
+        "RepoUrl": "https://github.com/dajoey/lalalazy/tree/main/src/PvPSolver",
+        "ApplicableVersion": "any",
+        "DalamudApiLevel": 15,
+        "TestingDalamudApiLevel": 15,
+        "IsHide": false,
+        "IsTestingExclusive": false,
+        "DownloadLinkInstall": "https://github.com/dajoey/lalalazy/releases/download/PvPSolver-v0.1.2.48/PvPSolver.zip",
+        "DownloadLinkUpdate": "https://github.com/dajoey/lalalazy/releases/download/PvPSolver-v0.1.2.48/PvPSolver.zip",
+        "DownloadLinkTesting": "https://github.com/dajoey/lalalazy/releases/download/PvPSolver-v0.1.2.49/PvPSolver-testing.zip",
+        "Tags": null,
+        "CategoryTags": null,
+        "IconUrl": "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/pvpsolver-icon.png",
+        "ImageUrls": [
+            ""
+        ],
+        "DownloadCount": 0,
+        "LastUpdate": "0"
     },
     {
-        "Author":  "dajoey",
-        "Name":  "AutoPotion",
-        "Punchline":  "Per-job HP, MP, and deep dungeon potion automation.",
-        "Description":  "Auto-uses the highest-tier HP potion, MP potion (Ether), and the deep dungeon regen potion (Sustaining / Eurekan / Orthos / Pilgrim\u0027s) at configurable thresholds. Each potion\u0027s threshold and on/off state is stored per-job, so casters and tanks can have completely different setups.",
-        "InternalName":  "AutoPotion",
-        "AssemblyVersion":  "0.2.5.11",
-        "Changelog":  "v0.2.5.11 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.2.5.10 (2026-11-27) [testing]\n- A summoned chocobo switches to Healer Stance when three or more hostile mobs target the player. Its previous stance is restored only after the attacker count drops below three and the player reaches full HP.\n- Chocobo control is enabled by default and has a dedicated Settings toggle. Existing configurations retain the default unless the feature is explicitly disabled.\n\nv0.2.5.9 (2026-11-16) [testing]\n- `/autopotion debug` now prints a one-line state summary in chat.\n\nv0.2.5.8 (2026-11-15) [testing]\n- The HP, MP and regen threshold sliders accept a typed value again (Ctrl+click).\n- The active job icon is back in the page header, and stat-card notes show at narrow widths.\n- The telemetry switch help text shows the exact command again.\n- The What\u0027s new window and the Report a problem popup now use the same custom window style as the plugin windows.\n\nv0.2.5.7 (2026-11-15) [testing]\n- The window was polished for the real in-game font and scale: text no longer clips or sits against card borders.\n- On narrow windows the footer status line reads in full instead of ending in an ellipsis, and the Stop button takes its own full-width row, tinted red.\n- The threshold value sits at the right of the label line above the slider, so the slider thumb never covers it.\n- Stat notes are shorter, and a long note wraps and grows the cards together instead of being cut.\n- With the master switch off, rule titles, values and toggles are muted so the stopped state looks different from running; the header, close button and status pill match the other plugin windows.\n\nv0.2.5.6 (2026-11-15) [testing]\n- The settings window has a custom close button in the header, and the redundant outer scrollbar is gone; the body, rules and rail regions keep their own scrolling. Settings, profiles, potion decisions and automation behaviour are unchanged.",
-        "RepoUrl":  "https://github.com/dajoey/lalalazy/tree/main/src/AutoPotion",
-        "ApplicableVersion":  "any",
-        "DalamudApiLevel":  15,
-        "IsHide":  false,
-        "IsTestingExclusive":  false,
-        "DownloadLinkInstall":  "https://github.com/dajoey/lalalazy/releases/download/AutoPotion-v0.2.5.11/AutoPotion.zip",
-        "DownloadLinkUpdate":  "https://github.com/dajoey/lalalazy/releases/download/AutoPotion-v0.2.5.11/AutoPotion.zip",
-        "DownloadLinkTesting":  "https://github.com/dajoey/lalalazy/releases/download/AutoPotion-v0.2.5.11/AutoPotion-testing.zip",
-        "Tags":  [
-                     "auto",
-                     "potion",
-                     "healing",
-                     "deep dungeon"
-                 ],
-        "CategoryTags":  [
-                             "utility"
-                         ],
-        "IconUrl":  "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/autopotion-icon.png",
-        "ImageUrls":  [
-                          ""
-                      ],
-        "DownloadCount":  0,
-        "LastUpdate":  "0",
-        "TestingAssemblyVersion":  "0.2.5.11",
-        "TestingDalamudApiLevel":  15
+        "Author": "dajoey",
+        "Name": "AutoPotion",
+        "Punchline": "Per-job HP, MP, and deep dungeon potion automation.",
+        "Description": "Auto-uses the highest-tier HP potion, MP potion (Ether), and the deep dungeon regen potion (Sustaining / Eurekan / Orthos / Pilgrim's) at configurable thresholds. Each potion's threshold and on/off state is stored per-job, so casters and tanks can have completely different setups.",
+        "InternalName": "AutoPotion",
+        "AssemblyVersion": "0.2.5.11",
+        "Changelog": "v0.2.5.11 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.2.5.10 (2026-11-27) [testing]\n- A summoned chocobo switches to Healer Stance when three or more hostile mobs target the player. Its previous stance is restored only after the attacker count drops below three and the player reaches full HP.\n- Chocobo control is enabled by default and has a dedicated Settings toggle. Existing configurations retain the default unless the feature is explicitly disabled.\n\nv0.2.5.9 (2026-11-16) [testing]\n- `/autopotion debug` now prints a one-line state summary in chat.\n\nv0.2.5.8 (2026-11-15) [testing]\n- The HP, MP and regen threshold sliders accept a typed value again (Ctrl+click).\n- The active job icon is back in the page header, and stat-card notes show at narrow widths.\n- The telemetry switch help text shows the exact command again.\n- The What's new window and the Report a problem popup now use the same custom window style as the plugin windows.\n\nv0.2.5.7 (2026-11-15) [testing]\n- The window was polished for the real in-game font and scale: text no longer clips or sits against card borders.\n- On narrow windows the footer status line reads in full instead of ending in an ellipsis, and the Stop button takes its own full-width row, tinted red.\n- The threshold value sits at the right of the label line above the slider, so the slider thumb never covers it.\n- Stat notes are shorter, and a long note wraps and grows the cards together instead of being cut.\n- With the master switch off, rule titles, values and toggles are muted so the stopped state looks different from running; the header, close button and status pill match the other plugin windows.\n\nv0.2.5.6 (2026-11-15) [testing]\n- The settings window has a custom close button in the header, and the redundant outer scrollbar is gone; the body, rules and rail regions keep their own scrolling. Settings, profiles, potion decisions and automation behaviour are unchanged.",
+        "RepoUrl": "https://github.com/dajoey/lalalazy/tree/main/src/AutoPotion",
+        "ApplicableVersion": "any",
+        "DalamudApiLevel": 15,
+        "IsHide": false,
+        "IsTestingExclusive": false,
+        "DownloadLinkInstall": "https://github.com/dajoey/lalalazy/releases/download/AutoPotion-v0.2.5.11/AutoPotion.zip",
+        "DownloadLinkUpdate": "https://github.com/dajoey/lalalazy/releases/download/AutoPotion-v0.2.5.11/AutoPotion.zip",
+        "DownloadLinkTesting": "https://github.com/dajoey/lalalazy/releases/download/AutoPotion-v0.2.5.11/AutoPotion-testing.zip",
+        "Tags": [
+            "auto",
+            "potion",
+            "healing",
+            "deep dungeon"
+        ],
+        "CategoryTags": [
+            "utility"
+        ],
+        "IconUrl": "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/autopotion-icon.png",
+        "ImageUrls": [
+            ""
+        ],
+        "DownloadCount": 0,
+        "LastUpdate": "0",
+        "TestingAssemblyVersion": "0.2.5.11",
+        "TestingDalamudApiLevel": 15
     },
     {
-        "Author":  "dajoey",
-        "Name":  "Armoire Auto-Fill",
-        "Punchline":  "Per-dungeon view of which armoire-eligible gear pieces you\u0027re still missing",
-        "Description":  "Lists every armoire-eligible dungeon drop in the game and shows whether each is in your inventory, in your armoire, or still missing. Sort by level, hide completed dungeons, toggle to show owned items too. Open the armoire UI at an inn once per session to populate the in-armoire state; in-inventory and equipped state is detected automatically.",
-        "InternalName":  "ArmoireAutoFill",
-        "AssemblyVersion":  "0.5.7.7",
-        "Changelog":  "v0.5.7.7 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.5.7.6 (2026-11-15) [testing]\n- The dungeon checklist columns are resizable again.\n- The shop catalog build-failure reason is shown in the banner again, not only on hover.\n- The expanded pieces panel stays inside the scrolling page and no longer draws over the footer; header counts and the footer detail line stay visible in short windows.\n- The What\u0027s new window and the Report a problem popup now use the same custom window style as the plugin windows.\n\nv0.5.7.5 (2026-11-15) [testing]\n- The windows were polished for the real in-game font and scale: text no longer clips or sits against card borders.\n- The window header fits on one row at the default size, with the brand chip, tabs, a state pill and a close button whose tooltip appears below the button.\n- Page titles carry a plain description line, with the owned count and snapshot note aligned to the right.\n- Stat cards without a real ratio no longer draw an empty progress bar, the Stop button is a dark red filled button with a white label, and item tooltips open below their row instead of covering neighbouring entries.\n\nv0.5.7.4 (2026-11-15) [testing]\n- The Collection and Settings windows now have a custom close button in the header, and long content scrolls inside each window\u0027s body instead of behind a second outer scrollbar. Collection, shopping, storage automation, import and export, and settings are unchanged.\n\nv0.5.7.3 (2026-11-15) [testing]\n- The Collection, Shopping, Auto-store and Settings windows now use custom headers instead of the native title bar, with responsive card layouts, live collection and shopping counts, and persistent storage controls. Item data, ownership scans, storage automation, import and export, and settings are unchanged.\n\nv0.5.7.2 (2026-11-14) [testing]\n- The plugin windows have been rebuilt on the shared LalaUiKit: one consistent layout with themed section headers, unified spacing and colour accents. All settings and behaviour are unchanged, and existing configuration loads as-is.",
-        "RepoUrl":  "https://github.com/dajoey/lalalazy/tree/main/src/ArmoireAutoFill",
-        "ApplicableVersion":  "any",
-        "DalamudApiLevel":  15,
-        "IsHide":  false,
-        "IsTestingExclusive":  false,
-        "DownloadLinkInstall":  "https://github.com/dajoey/lalalazy/releases/download/ArmoireAutoFill-v0.5.7.7/ArmoireAutoFill.zip",
-        "DownloadLinkUpdate":  "https://github.com/dajoey/lalalazy/releases/download/ArmoireAutoFill-v0.5.7.7/ArmoireAutoFill.zip",
-        "DownloadLinkTesting":  "https://github.com/dajoey/lalalazy/releases/download/ArmoireAutoFill-v0.5.7.7/ArmoireAutoFill-testing.zip",
-        "Tags":  [
-                     "armoire",
-                     "dungeon",
-                     "gear",
-                     "collection",
-                     "scanner"
-                 ],
-        "CategoryTags":  [
-                             "utility"
-                         ],
-        "IconUrl":  "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/armoireautofill-icon.png",
-        "ImageUrls":  [
-                          ""
-                      ],
-        "DownloadCount":  0,
-        "LastUpdate":  "0",
-        "TestingAssemblyVersion":  "0.5.7.7",
-        "TestingDalamudApiLevel":  15
+        "Author": "dajoey",
+        "Name": "Armoire Auto-Fill",
+        "Punchline": "Per-dungeon view of which armoire-eligible gear pieces you're still missing",
+        "Description": "Lists every armoire-eligible dungeon drop in the game and shows whether each is in your inventory, in your armoire, or still missing. Sort by level, hide completed dungeons, toggle to show owned items too. Open the armoire UI at an inn once per session to populate the in-armoire state; in-inventory and equipped state is detected automatically.",
+        "InternalName": "ArmoireAutoFill",
+        "AssemblyVersion": "0.5.7.7",
+        "Changelog": "v0.5.7.7 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.5.7.6 (2026-11-15) [testing]\n- The dungeon checklist columns are resizable again.\n- The shop catalog build-failure reason is shown in the banner again, not only on hover.\n- The expanded pieces panel stays inside the scrolling page and no longer draws over the footer; header counts and the footer detail line stay visible in short windows.\n- The What's new window and the Report a problem popup now use the same custom window style as the plugin windows.\n\nv0.5.7.5 (2026-11-15) [testing]\n- The windows were polished for the real in-game font and scale: text no longer clips or sits against card borders.\n- The window header fits on one row at the default size, with the brand chip, tabs, a state pill and a close button whose tooltip appears below the button.\n- Page titles carry a plain description line, with the owned count and snapshot note aligned to the right.\n- Stat cards without a real ratio no longer draw an empty progress bar, the Stop button is a dark red filled button with a white label, and item tooltips open below their row instead of covering neighbouring entries.\n\nv0.5.7.4 (2026-11-15) [testing]\n- The Collection and Settings windows now have a custom close button in the header, and long content scrolls inside each window's body instead of behind a second outer scrollbar. Collection, shopping, storage automation, import and export, and settings are unchanged.\n\nv0.5.7.3 (2026-11-15) [testing]\n- The Collection, Shopping, Auto-store and Settings windows now use custom headers instead of the native title bar, with responsive card layouts, live collection and shopping counts, and persistent storage controls. Item data, ownership scans, storage automation, import and export, and settings are unchanged.\n\nv0.5.7.2 (2026-11-14) [testing]\n- The plugin windows have been rebuilt on the shared LalaUiKit: one consistent layout with themed section headers, unified spacing and colour accents. All settings and behaviour are unchanged, and existing configuration loads as-is.",
+        "RepoUrl": "https://github.com/dajoey/lalalazy/tree/main/src/ArmoireAutoFill",
+        "ApplicableVersion": "any",
+        "DalamudApiLevel": 15,
+        "IsHide": false,
+        "IsTestingExclusive": false,
+        "DownloadLinkInstall": "https://github.com/dajoey/lalalazy/releases/download/ArmoireAutoFill-v0.5.7.7/ArmoireAutoFill.zip",
+        "DownloadLinkUpdate": "https://github.com/dajoey/lalalazy/releases/download/ArmoireAutoFill-v0.5.7.7/ArmoireAutoFill.zip",
+        "DownloadLinkTesting": "https://github.com/dajoey/lalalazy/releases/download/ArmoireAutoFill-v0.5.7.7/ArmoireAutoFill-testing.zip",
+        "Tags": [
+            "armoire",
+            "dungeon",
+            "gear",
+            "collection",
+            "scanner"
+        ],
+        "CategoryTags": [
+            "utility"
+        ],
+        "IconUrl": "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/armoireautofill-icon.png",
+        "ImageUrls": [
+            ""
+        ],
+        "DownloadCount": 0,
+        "LastUpdate": "0",
+        "TestingAssemblyVersion": "0.5.7.7",
+        "TestingDalamudApiLevel": 15
     },
     {
-        "Author":  "dajoey",
-        "Name":  "Gluttony Combo",
-        "Punchline":  "Lalalazy fork of Wrath Combo - XIVCombo for very lazy players.",
-        "Description":  "Gluttony Combo - lalalazy fork of Gluttony Combo. XIVCombo for very lazy players.",
-        "InternalName":  "GluttonyCombo",
-        "AssemblyVersion":  "1.0.4.351",
-        "Changelog":  "v1.0.4.351 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv1.0.4.350 (2026-12-03) [testing]\n- **Blocked and parried hits now count toward tracked health** (merged from upstream WrathCombo). The network effect reader only treated plain damage and heal entries as health changes, so a hit that was blocked or parried was skipped by the party health estimate and by the in-flight damage estimate the auto-rotation uses to skip nearly-dead enemies. Those entries carry the reduced damage the target actually took and are now counted.\n- **Server opcode names are looked up through a cached table** instead of a linear search wrapped in a try/catch on every network packet (merged from upstream WrathCombo). No behavior change.\n- Testing channel only; the production channel is unchanged. Not verified in play yet.\n- Upstream\u0027s own pending-health rework in the same release (batched effect-result parsing, a pending-entry timeout, packet-decoded health written back to the enemy tracker) was not taken: the fork\u0027s 1.0.4.347 and 1.0.4.348 pending-health design already expires pending entries after 1.5 seconds and keeps packet-decoded health out of the tracker, and is unchanged.\n\nv1.0.4.349 (2026-12-01) [testing]\n- **The White Mage and Astrologian raidwide regen locks no longer re-press their cast-time regen while the player is moving.** The movement stand-down only applied until the lock\u0027s first press: once latched, the lock re-queued the roughly two-second Medica III / Helios Conjunction cast on every tick while the player moved, until its four-second expiry let go. In a recorded fight the lock started Medica III ten times across six seconds around one raidwide, with eight of those casts cancelled a fraction of a second in. A moving player now gets no regen press at all, latched or not; the lock presses again on the first tick standing still before the expiry, or hands the movement to the Orbwalker when that integration is on.\n- **Raidwide regen presses and completions now write one diagnostic log line each** (rate-limited to one per 250 milliseconds), so a second, unexplained re-press after a landed cast can be attributed to its cause from play data.\n- Testing channel only; the production channel is unchanged. Not verified in play yet.\n\nv1.0.4.348 (2026-12-01) [testing]\n- **Enemy health checks no longer read HP values decoded from network packets.** A network message table that can fall out of step with a game update could make a received packet be misread and a wrong health value written onto the tracker the auto-rotation reads. The tracker\u0027s health now comes only from the game object itself plus damage still in flight, recomputed every frame, so a misread packet can no longer put a wrong health in front of the rotation. Damage still in flight is still counted, so overkill avoidance is unchanged.\n- Testing channel only; the production channel is unchanged. Not verified in play yet.\n\nv1.0.4.347 (2026-12-01) [testing]\n- **The auto-rotation no longer stops attacking an enemy once it falls to about half health.** Every hit seen on the network is held as pending damage until the game confirms it, and the rotation skips enemies whose health minus pending damage is zero. The confirmation was only recognised through a network message table that can fall out of step with a game update; when it did, no pending hit was ever cleared, the whole fight\u0027s damage stayed counted twice, and every enemy looked dead at about half health. Bosses and trash alike stopped being attacked from that point while manual presses kept working. A pending hit now stops counting 1.5 seconds after it was seen, whether or not the confirmation is recognised, so only damage still in flight is counted.\n- Testing channel only; the production channel is unchanged. Not verified in play yet.\n\nv1.0.4.346 (2026-11-30) [testing]\n- **The debug log\u0027s running-combo line reads the filtered combo list directly instead of copying it into an array first** (merged from upstream WrathCombo). The logged count and combo names are unchanged.\n- **The loaded-plugin list in the debug file is now sorted by plugin name.**\n- Testing channel only; the production channel is unchanged. Not verified in play yet.",
-        "RepoUrl":  "https://github.com/dajoey/lalalazy/tree/main/src/GluttonyCombo",
-        "ApplicableVersion":  "any",
-        "DalamudApiLevel":  15,
-        "IsHide":  false,
-        "IsTestingExclusive":  false,
-        "DownloadLinkTesting":  "https://github.com/dajoey/lalalazy/releases/download/GluttonyCombo-v1.0.4.351/GluttonyCombo-testing.zip",
-        "DownloadLinkInstall":  "https://github.com/dajoey/lalalazy/releases/download/GluttonyCombo-v1.0.4.351/GluttonyCombo.zip",
-        "DownloadLinkUpdate":  "https://github.com/dajoey/lalalazy/releases/download/GluttonyCombo-v1.0.4.351/GluttonyCombo.zip",
-        "Tags":  [
-                     "combo",
-                     "gluttony",
-                     "wrath",
-                     "wrathcombo",
-                     "auto",
-                     "autorotation",
-                     "rotation",
-                     "pve",
-                     "pvp",
-                     "lalalazy"
-                 ],
-        "CategoryTags":  null,
-        "IconUrl":  "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/gluttonycombo-icon.png",
-        "ImageUrls":  [
-                          ""
-                      ],
-        "DownloadCount":  0,
-        "LastUpdate":  "1790560588",
-        "TestingAssemblyVersion":  "1.0.4.351",
-        "TestingDalamudApiLevel":  15
+        "Author": "dajoey",
+        "Name": "Gluttony Combo",
+        "Punchline": "Lalalazy fork of Wrath Combo - XIVCombo for very lazy players.",
+        "Description": "Gluttony Combo - lalalazy fork of Gluttony Combo. XIVCombo for very lazy players.",
+        "InternalName": "GluttonyCombo",
+        "AssemblyVersion": "1.0.4.351",
+        "Changelog": "v1.0.4.351 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv1.0.4.350 (2026-12-03) [testing]\n- **Blocked and parried hits now count toward tracked health** (merged from upstream WrathCombo). The network effect reader only treated plain damage and heal entries as health changes, so a hit that was blocked or parried was skipped by the party health estimate and by the in-flight damage estimate the auto-rotation uses to skip nearly-dead enemies. Those entries carry the reduced damage the target actually took and are now counted.\n- **Server opcode names are looked up through a cached table** instead of a linear search wrapped in a try/catch on every network packet (merged from upstream WrathCombo). No behavior change.\n- Testing channel only; the production channel is unchanged. Not verified in play yet.\n- Upstream's own pending-health rework in the same release (batched effect-result parsing, a pending-entry timeout, packet-decoded health written back to the enemy tracker) was not taken: the fork's 1.0.4.347 and 1.0.4.348 pending-health design already expires pending entries after 1.5 seconds and keeps packet-decoded health out of the tracker, and is unchanged.\n\nv1.0.4.349 (2026-12-01) [testing]\n- **The White Mage and Astrologian raidwide regen locks no longer re-press their cast-time regen while the player is moving.** The movement stand-down only applied until the lock's first press: once latched, the lock re-queued the roughly two-second Medica III / Helios Conjunction cast on every tick while the player moved, until its four-second expiry let go. In a recorded fight the lock started Medica III ten times across six seconds around one raidwide, with eight of those casts cancelled a fraction of a second in. A moving player now gets no regen press at all, latched or not; the lock presses again on the first tick standing still before the expiry, or hands the movement to the Orbwalker when that integration is on.\n- **Raidwide regen presses and completions now write one diagnostic log line each** (rate-limited to one per 250 milliseconds), so a second, unexplained re-press after a landed cast can be attributed to its cause from play data.\n- Testing channel only; the production channel is unchanged. Not verified in play yet.\n\nv1.0.4.348 (2026-12-01) [testing]\n- **Enemy health checks no longer read HP values decoded from network packets.** A network message table that can fall out of step with a game update could make a received packet be misread and a wrong health value written onto the tracker the auto-rotation reads. The tracker's health now comes only from the game object itself plus damage still in flight, recomputed every frame, so a misread packet can no longer put a wrong health in front of the rotation. Damage still in flight is still counted, so overkill avoidance is unchanged.\n- Testing channel only; the production channel is unchanged. Not verified in play yet.\n\nv1.0.4.347 (2026-12-01) [testing]\n- **The auto-rotation no longer stops attacking an enemy once it falls to about half health.** Every hit seen on the network is held as pending damage until the game confirms it, and the rotation skips enemies whose health minus pending damage is zero. The confirmation was only recognised through a network message table that can fall out of step with a game update; when it did, no pending hit was ever cleared, the whole fight's damage stayed counted twice, and every enemy looked dead at about half health. Bosses and trash alike stopped being attacked from that point while manual presses kept working. A pending hit now stops counting 1.5 seconds after it was seen, whether or not the confirmation is recognised, so only damage still in flight is counted.\n- Testing channel only; the production channel is unchanged. Not verified in play yet.\n\nv1.0.4.346 (2026-11-30) [testing]\n- **The debug log's running-combo line reads the filtered combo list directly instead of copying it into an array first** (merged from upstream WrathCombo). The logged count and combo names are unchanged.\n- **The loaded-plugin list in the debug file is now sorted by plugin name.**\n- Testing channel only; the production channel is unchanged. Not verified in play yet.",
+        "RepoUrl": "https://github.com/dajoey/lalalazy/tree/main/src/GluttonyCombo",
+        "ApplicableVersion": "any",
+        "DalamudApiLevel": 15,
+        "IsHide": false,
+        "IsTestingExclusive": false,
+        "DownloadLinkTesting": "https://github.com/dajoey/lalalazy/releases/download/GluttonyCombo-v1.0.4.351/GluttonyCombo-testing.zip",
+        "DownloadLinkInstall": "https://github.com/dajoey/lalalazy/releases/download/GluttonyCombo-v1.0.4.351/GluttonyCombo.zip",
+        "DownloadLinkUpdate": "https://github.com/dajoey/lalalazy/releases/download/GluttonyCombo-v1.0.4.351/GluttonyCombo.zip",
+        "Tags": [
+            "combo",
+            "gluttony",
+            "wrath",
+            "wrathcombo",
+            "auto",
+            "autorotation",
+            "rotation",
+            "pve",
+            "pvp",
+            "lalalazy"
+        ],
+        "CategoryTags": null,
+        "IconUrl": "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/gluttonycombo-icon.png",
+        "ImageUrls": [
+            ""
+        ],
+        "DownloadCount": 0,
+        "LastUpdate": "1790560588",
+        "TestingAssemblyVersion": "1.0.4.351",
+        "TestingDalamudApiLevel": 15
     },
     {
-        "Author":  "daemitus, MidoriKami, dajoey",
-        "Name":  "Lazy WT Math",
-        "Punchline":  "FFXIV Wondrous Tails probability calculator.",
-        "Description":  "Adds row probabilities to the Wondrous Tails display along with the average probability of what would happen if you shuffled. Upgraded for modern FFXIV.",
-        "InternalName":  "LazyWTMath",
-        "AssemblyVersion":  "3.2.3.41",
-        "Changelog":  "v3.2.3.42 (2026-12-29) [testing]\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv3.2.3.41 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv3.2.3.40 (2026-12-28) [testing]\n- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update that adds an option for a native window to ignore the game\u0027s hide requests (off by default; a real close request from the game still closes the window) and reads the close-request flag once at the top of the window\u0027s hide handling instead of after the hide call.\n- The Wondrous Tails overlay attaches its one text node to the game\u0027s own Wondrous Tails window and opens no native window of its own, so none of the changed lines are on its path and no setting or probability-window behavior changes.\n\nv3.2.3.39 (2026-12-26) [testing]\n- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update that moves the toolkit\u0027s full-screen overlay windows onto the game client\u0027s own overlay support (Dalamud\u0027s native overlay provider) instead of the toolkit\u0027s own overlay window code, and adds helper methods for overlay windows. The bundled toolkit is now built against Dalamud 15.0.5.0 (the previous build reference was 15.0.4.0); only the toolkit\u0027s overlay-window classes use the new 15.0.5.0 interface, and this plugin never uses those classes.\n- The Wondrous Tails overlay attaches its one text node to the game\u0027s own Wondrous Tails window and opens no native window of its own, so none of the changed lines are on its path and no setting or probability-window behavior changes.\n\nv3.2.3.38 (2026-12-23) [testing]\n- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update that stops the toolkit\u0027s own full-screen overlay windows from being hidden when the game sends them a hide request, and stops the toolkit from counting a node twice when it is inserted before or after all of a parent\u0027s existing children.\n- The Wondrous Tails overlay attaches its one text node right after an existing node of the game\u0027s Wondrous Tails window and opens no native window of its own, so none of the changed lines are on its path and no setting or probability-window behavior changes. No other behavior changes.\n\nv3.2.3.37 (2026-12-22) [testing]\n- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update that stops the game from closing the toolkit\u0027s own full-screen overlay windows when a close request reaches them.\n- The Wondrous Tails overlay attaches its text nodes to the game\u0027s Wondrous Tails window and opens no native window and none of the toolkit\u0027s overlay windows, so none of the changed lines are on its path and no setting or probability-window behavior changes.",
-        "RepoUrl":  "https://github.com/dajoey/lalalazy/tree/main/src/LazyWTMath",
-        "ApplicableVersion":  "any",
-        "DalamudApiLevel":  15,
-        "IsHide":  false,
-        "IsTestingExclusive":  false,
-        "DownloadLinkInstall":  "https://github.com/dajoey/lalalazy/releases/download/LazyWTMath-v3.2.3.41/LazyWTMath.zip",
-        "DownloadLinkUpdate":  "https://github.com/dajoey/lalalazy/releases/download/LazyWTMath-v3.2.3.41/LazyWTMath.zip",
-        "DownloadLinkTesting":  "https://github.com/dajoey/lalalazy/releases/download/LazyWTMath-v3.2.3.42/LazyWTMath-testing.zip",
-        "Tags":  [
-                     "wondrous tails",
-                     "math",
-                     "calculator",
-                     "probability"
-                 ],
-        "CategoryTags":  [
-                             "utility"
-                         ],
-        "IconUrl":  "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazywtmath-icon.png",
-        "ImageUrls":  [
-                          ""
-                      ],
-        "DownloadCount":  0,
-        "LastUpdate":  "0",
-        "TestingAssemblyVersion":  "3.2.3.42",
-        "TestingDalamudApiLevel":  15
+        "Author": "daemitus, MidoriKami, dajoey",
+        "Name": "Lazy WT Math",
+        "Punchline": "FFXIV Wondrous Tails probability calculator.",
+        "Description": "Adds row probabilities to the Wondrous Tails display along with the average probability of what would happen if you shuffled. Upgraded for modern FFXIV.",
+        "InternalName": "LazyWTMath",
+        "AssemblyVersion": "3.2.3.41",
+        "Changelog": "v3.2.3.42 (2026-12-29) [testing]\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv3.2.3.41 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv3.2.3.40 (2026-12-28) [testing]\n- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update that adds an option for a native window to ignore the game's hide requests (off by default; a real close request from the game still closes the window) and reads the close-request flag once at the top of the window's hide handling instead of after the hide call.\n- The Wondrous Tails overlay attaches its one text node to the game's own Wondrous Tails window and opens no native window of its own, so none of the changed lines are on its path and no setting or probability-window behavior changes.\n\nv3.2.3.39 (2026-12-26) [testing]\n- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update that moves the toolkit's full-screen overlay windows onto the game client's own overlay support (Dalamud's native overlay provider) instead of the toolkit's own overlay window code, and adds helper methods for overlay windows. The bundled toolkit is now built against Dalamud 15.0.5.0 (the previous build reference was 15.0.4.0); only the toolkit's overlay-window classes use the new 15.0.5.0 interface, and this plugin never uses those classes.\n- The Wondrous Tails overlay attaches its one text node to the game's own Wondrous Tails window and opens no native window of its own, so none of the changed lines are on its path and no setting or probability-window behavior changes.\n\nv3.2.3.38 (2026-12-23) [testing]\n- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update that stops the toolkit's own full-screen overlay windows from being hidden when the game sends them a hide request, and stops the toolkit from counting a node twice when it is inserted before or after all of a parent's existing children.\n- The Wondrous Tails overlay attaches its one text node right after an existing node of the game's Wondrous Tails window and opens no native window of its own, so none of the changed lines are on its path and no setting or probability-window behavior changes. No other behavior changes.\n\nv3.2.3.37 (2026-12-22) [testing]\n- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update that stops the game from closing the toolkit's own full-screen overlay windows when a close request reaches them.\n- The Wondrous Tails overlay attaches its text nodes to the game's Wondrous Tails window and opens no native window and none of the toolkit's overlay windows, so none of the changed lines are on its path and no setting or probability-window behavior changes.",
+        "RepoUrl": "https://github.com/dajoey/lalalazy/tree/main/src/LazyWTMath",
+        "ApplicableVersion": "any",
+        "DalamudApiLevel": 15,
+        "IsHide": false,
+        "IsTestingExclusive": false,
+        "DownloadLinkInstall": "https://github.com/dajoey/lalalazy/releases/download/LazyWTMath-v3.2.3.41/LazyWTMath.zip",
+        "DownloadLinkUpdate": "https://github.com/dajoey/lalalazy/releases/download/LazyWTMath-v3.2.3.41/LazyWTMath.zip",
+        "DownloadLinkTesting": "https://github.com/dajoey/lalalazy/releases/download/LazyWTMath-v3.2.3.42/LazyWTMath-testing.zip",
+        "Tags": [
+            "wondrous tails",
+            "math",
+            "calculator",
+            "probability"
+        ],
+        "CategoryTags": [
+            "utility"
+        ],
+        "IconUrl": "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazywtmath-icon.png",
+        "ImageUrls": [
+            ""
+        ],
+        "DownloadCount": 0,
+        "LastUpdate": "0",
+        "TestingAssemblyVersion": "3.2.3.42",
+        "TestingDalamudApiLevel": 15
     },
     {
-        "Author":  "Blackcatz1911, dajoey",
-        "Name":  "Lazy Currency Spender",
-        "Punchline":  "Find the absolute best way to spend all your FFXIV currencies.",
-        "Description":  "Fork of CurrencySpender by Blackcatz1911. Never wonder \u0027What should I do with this?\u0027 again. Access real-time prices from Universalis, identify missing collectibles tied to your currencies, and unlock new possibilities for utilizing your in-game resources effectively.",
-        "InternalName":  "LazyCurrencySpender",
-        "AssemblyVersion":  "1.3.1.10",
-        "Changelog":  "v1.3.1.11 (2026-12-29) [testing]\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv1.3.1.10 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv1.3.1.9 (2026-11-30) [testing]\n- **The TP button can travel with the Mapping the Realm plugin.** When Mapping the Realm is loaded, TP routes all the way to the shop NPC by the shortest walk, flight, ferry or teleport route it plans, instead of teleporting to the nearest aetheryte. Planning can pause for a few seconds; chat shows a routing line. A shop that can only be reached from inside its own zone keeps the aetheryte teleport.\n- A new setting, \"Use MappingTheRealm for the TP button\", on the settings page (on by default).\n- With Mapping the Realm absent, switched off, busy with another plugin\u0027s route or failing, TP is exactly the aetheryte teleport that shipped before. A route that fails after it started falls back to that teleport once and says so in chat.\n- Testing channel only; the production channel is unchanged.\n\nv1.3.1.8 (2026-11-15) [testing]\n- The windows were polished for the real in-game font and scale: text no longer clips or sits against card borders.\n- The main, settings, spending-guide, debug and setup windows share one look: a header bar with brand, status and window buttons, a navigation band, a page title block and a status footer.\n- Currency balances and spending-guide tables use fixed, right-aligned number columns and framed Flag, TP and Spend it buttons; long names are shortened with the full name on hover.\n- In narrow windows the tables keep their sideways scroll and a readable name column, so every button stays reachable.\n- The settings window gains a framed Minimum sales field and a full-width separator list, and the instructions use numbered step cards.\n\nv1.3.1.7 (2026-11-15) [testing]\n- The plugin windows now use responsive card-based layouts with custom close and minimize controls in place of the native title bars, clear currency state indicators, and scrollable settings, wizard and table content. Currency calculations, spending behavior and saved configuration are unchanged.\n- Testing channel only; the production channel is unchanged.\n\nv1.3.1.6 (2026-11-15) [testing]\n- The main and debug windows now register under their own window IDs (Windows/MainTabWindow.cs and Windows/DebugTabWindow.cs constructors): since 1.3.1.5 both were created with a blank internal window ID, so on every launch the second registration threw and the plugin\u0027s startup stopped before its interface, task manager and currency list were built - the plugin appeared to do nothing. Both windows now open normally every session.\n- Testing channel only; the production channel is unchanged.",
-        "RepoUrl":  "https://github.com/dajoey/lalalazy/tree/main/src/LazyCurrencySpender",
-        "ApplicableVersion":  "any",
-        "DalamudApiLevel":  15,
-        "IsHide":  false,
-        "IsTestingExclusive":  false,
-        "DownloadLinkInstall":  "https://github.com/dajoey/lalalazy/releases/download/LazyCurrencySpender-v1.3.1.10/LazyCurrencySpender.zip",
-        "DownloadLinkUpdate":  "https://github.com/dajoey/lalalazy/releases/download/LazyCurrencySpender-v1.3.1.10/LazyCurrencySpender.zip",
-        "DownloadLinkTesting":  "https://github.com/dajoey/lalalazy/releases/download/LazyCurrencySpender-v1.3.1.11/LazyCurrencySpender-testing.zip",
-        "Tags":  [
-                     "currency",
-                     "poetics",
-                     "tomestone",
-                     "lazy"
-                 ],
-        "CategoryTags":  null,
-        "IconUrl":  "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazycurrencyspender-icon.png",
-        "ImageUrls":  [
-                          ""
-                      ],
-        "DownloadCount":  0,
-        "LastUpdate":  "0",
-        "TestingAssemblyVersion":  "1.3.1.11",
-        "TestingDalamudApiLevel":  15
+        "Author": "Blackcatz1911, dajoey",
+        "Name": "Lazy Currency Spender",
+        "Punchline": "Find the absolute best way to spend all your FFXIV currencies.",
+        "Description": "Fork of CurrencySpender by Blackcatz1911. Never wonder 'What should I do with this?' again. Access real-time prices from Universalis, identify missing collectibles tied to your currencies, and unlock new possibilities for utilizing your in-game resources effectively.",
+        "InternalName": "LazyCurrencySpender",
+        "AssemblyVersion": "1.3.1.10",
+        "Changelog": "v1.3.1.11 (2026-12-29) [testing]\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv1.3.1.10 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv1.3.1.9 (2026-11-30) [testing]\n- **The TP button can travel with the Mapping the Realm plugin.** When Mapping the Realm is loaded, TP routes all the way to the shop NPC by the shortest walk, flight, ferry or teleport route it plans, instead of teleporting to the nearest aetheryte. Planning can pause for a few seconds; chat shows a routing line. A shop that can only be reached from inside its own zone keeps the aetheryte teleport.\n- A new setting, \"Use MappingTheRealm for the TP button\", on the settings page (on by default).\n- With Mapping the Realm absent, switched off, busy with another plugin's route or failing, TP is exactly the aetheryte teleport that shipped before. A route that fails after it started falls back to that teleport once and says so in chat.\n- Testing channel only; the production channel is unchanged.\n\nv1.3.1.8 (2026-11-15) [testing]\n- The windows were polished for the real in-game font and scale: text no longer clips or sits against card borders.\n- The main, settings, spending-guide, debug and setup windows share one look: a header bar with brand, status and window buttons, a navigation band, a page title block and a status footer.\n- Currency balances and spending-guide tables use fixed, right-aligned number columns and framed Flag, TP and Spend it buttons; long names are shortened with the full name on hover.\n- In narrow windows the tables keep their sideways scroll and a readable name column, so every button stays reachable.\n- The settings window gains a framed Minimum sales field and a full-width separator list, and the instructions use numbered step cards.\n\nv1.3.1.7 (2026-11-15) [testing]\n- The plugin windows now use responsive card-based layouts with custom close and minimize controls in place of the native title bars, clear currency state indicators, and scrollable settings, wizard and table content. Currency calculations, spending behavior and saved configuration are unchanged.\n- Testing channel only; the production channel is unchanged.\n\nv1.3.1.6 (2026-11-15) [testing]\n- The main and debug windows now register under their own window IDs (Windows/MainTabWindow.cs and Windows/DebugTabWindow.cs constructors): since 1.3.1.5 both were created with a blank internal window ID, so on every launch the second registration threw and the plugin's startup stopped before its interface, task manager and currency list were built - the plugin appeared to do nothing. Both windows now open normally every session.\n- Testing channel only; the production channel is unchanged.",
+        "RepoUrl": "https://github.com/dajoey/lalalazy/tree/main/src/LazyCurrencySpender",
+        "ApplicableVersion": "any",
+        "DalamudApiLevel": 15,
+        "IsHide": false,
+        "IsTestingExclusive": false,
+        "DownloadLinkInstall": "https://github.com/dajoey/lalalazy/releases/download/LazyCurrencySpender-v1.3.1.10/LazyCurrencySpender.zip",
+        "DownloadLinkUpdate": "https://github.com/dajoey/lalalazy/releases/download/LazyCurrencySpender-v1.3.1.10/LazyCurrencySpender.zip",
+        "DownloadLinkTesting": "https://github.com/dajoey/lalalazy/releases/download/LazyCurrencySpender-v1.3.1.11/LazyCurrencySpender-testing.zip",
+        "Tags": [
+            "currency",
+            "poetics",
+            "tomestone",
+            "lazy"
+        ],
+        "CategoryTags": null,
+        "IconUrl": "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazycurrencyspender-icon.png",
+        "ImageUrls": [
+            ""
+        ],
+        "DownloadCount": 0,
+        "LastUpdate": "0",
+        "TestingAssemblyVersion": "1.3.1.11",
+        "TestingDalamudApiLevel": 15
     },
     {
-        "Author":  "croizat, dajoey",
-        "Name":  "Lazy Fate Automation",
-        "Punchline":  "Fully automated FATE grinding utilizing vnavmesh, lifestream, and Gluttony Combo.",
-        "Description":  "Automates FATE grinding, including Zodiac Atma, Anima Luminous Crystals, Resistance Memories, Phantom Demiatmas, Yo-kai Watch Medals, and Bicolor Gemstones. Seamlessly integrates with vnavmesh for pathing and flight, lifestream for zone swapping, TextAdvance for dialogue skipping, and Gluttony Combo/BossMod for combat. Use /lazyfate to open.",
-        "InternalName":  "LazyFateAutomation",
-        "AssemblyVersion":  "0.0.3.18",
-        "Changelog":  "v0.0.3.19 (2026-12-29) [testing]\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.0.3.18 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.0.3.17 (2026-12-29) [testing]\n- **\"Receive plugin testing versions\" can now be enabled from Dalamud\u0027s Installed Plugins tab.** The plugin\u0027s manifest carries its repository URL. Dalamud uses that URL to match an installed plugin to its feed entry, and a manifest without it never matched, which left that option grayed out on the Installed Plugins tab; the testing build was reachable only through the All Plugins tab, which pairs by name alone (issue #44).\n- No behaviour change. The automation, the settings and the 0.0.3.16 fix are exactly as before; only the manifest differs.\n- Testing channel only; the production channel is unchanged.\n\nv0.0.3.16 (2026-12-29) [testing]\n- **Switching from Settings back to FATEs no longer throws a NullReferenceException (issue #44).** The FATE list is now populated after top-bar navigation is processed, so returning to the live FATE list via the FATEs tab or the header brand chip renders cleanly on the same frame without triggering Dalamud\u0027s error screen.\n- Testing channel only; the production channel is unchanged.\n\nv0.0.3.15 (2026-11-30) [testing]\n- Zone swaps, the trip back after a revive and long hauls to a far FATE now use the Mapping the Realm plugin when it is loaded. It plans the shortest route (walk, fly, ferry or teleport) instead of the fixed aetheryte teleport. It pauses 3-4 seconds to plan; the status line says so and that wait is never counted as being stuck.\n- Zones with no teleport aetheryte, such as The Dravanian Hinterlands, can now be picked by automatic zone swaps while Mapping the Realm is available. Without it they stay excluded, as before.\n- A new setting, \"Use Mapping the Realm for cross-zone travel\" (Display page, on by default), turns this off. When it is off, or the plugin is missing or fails, the aetheryte teleport and vnavmesh run exactly as before. FATE pathing, the stuck handling and the combat movement stay on vnavmesh.\n\nv0.0.3.14 (2026-11-15) [testing]\n- The window was polished for the real in-game font and scale: text no longer clips or sits against card borders.\n- The header has a bordered brand chip, outlined FATEs and Settings tabs, a Minimise button, a status pill and a drawn Close button, each with a tooltip; the tabs stack in two rows when the window is narrow.\n- Page headers show a larger title with the description and counts, and the footer shows a status dot, a two-line status and a fixed-width Start, Stop or Stopping button.\n- Every FATE sits in a card list with the whole row clickable, and stat cards show a progress bar only where a real ratio exists.\n- The FATE hover card says first whether a FATE will be automated and why it is blocked, followed by every event detail; dropdowns and the zone filter are bordered fields, and the Grind mode and Add sort criterion popups open below their buttons and scroll when room is short.",
-        "RepoUrl":  "https://github.com/dajoey/lalalazy/tree/main/src/LazyFateAutomation",
-        "ApplicableVersion":  "any",
-        "DalamudApiLevel":  15,
-        "IsHide":  false,
-        "IsTestingExclusive":  false,
-        "DownloadLinkInstall":  "https://github.com/dajoey/lalalazy/releases/download/LazyFateAutomation-v0.0.3.18/LazyFateAutomation.zip",
-        "DownloadLinkUpdate":  "https://github.com/dajoey/lalalazy/releases/download/LazyFateAutomation-v0.0.3.18/LazyFateAutomation.zip",
-        "DownloadLinkTesting":  "https://github.com/dajoey/lalalazy/releases/download/LazyFateAutomation-v0.0.3.19/LazyFateAutomation-testing.zip",
-        "Tags":  [
-                     "fate",
-                     "grind",
-                     "automation",
-                     "relic",
-                     "yokai",
-                     "vnavmesh"
-                 ],
-        "CategoryTags":  [
-                             "utility"
-                         ],
-        "IconUrl":  "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazyfateautomation-icon.png",
-        "ImageUrls":  [
-                          ""
-                      ],
-        "DownloadCount":  0,
-        "LastUpdate":  "0",
-        "TestingAssemblyVersion":  "0.0.3.19",
-        "TestingDalamudApiLevel":  15
+        "Author": "croizat, dajoey",
+        "Name": "Lazy Fate Automation",
+        "Punchline": "Fully automated FATE grinding utilizing vnavmesh, lifestream, and Gluttony Combo.",
+        "Description": "Automates FATE grinding, including Zodiac Atma, Anima Luminous Crystals, Resistance Memories, Phantom Demiatmas, Yo-kai Watch Medals, and Bicolor Gemstones. Seamlessly integrates with vnavmesh for pathing and flight, lifestream for zone swapping, TextAdvance for dialogue skipping, and Gluttony Combo/BossMod for combat. Use /lazyfate to open.",
+        "InternalName": "LazyFateAutomation",
+        "AssemblyVersion": "0.0.3.18",
+        "Changelog": "v0.0.3.19 (2026-12-29) [testing]\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.0.3.18 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.0.3.17 (2026-12-29) [testing]\n- **\"Receive plugin testing versions\" can now be enabled from Dalamud's Installed Plugins tab.** The plugin's manifest carries its repository URL. Dalamud uses that URL to match an installed plugin to its feed entry, and a manifest without it never matched, which left that option grayed out on the Installed Plugins tab; the testing build was reachable only through the All Plugins tab, which pairs by name alone (issue #44).\n- No behaviour change. The automation, the settings and the 0.0.3.16 fix are exactly as before; only the manifest differs.\n- Testing channel only; the production channel is unchanged.\n\nv0.0.3.16 (2026-12-29) [testing]\n- **Switching from Settings back to FATEs no longer throws a NullReferenceException (issue #44).** The FATE list is now populated after top-bar navigation is processed, so returning to the live FATE list via the FATEs tab or the header brand chip renders cleanly on the same frame without triggering Dalamud's error screen.\n- Testing channel only; the production channel is unchanged.\n\nv0.0.3.15 (2026-11-30) [testing]\n- Zone swaps, the trip back after a revive and long hauls to a far FATE now use the Mapping the Realm plugin when it is loaded. It plans the shortest route (walk, fly, ferry or teleport) instead of the fixed aetheryte teleport. It pauses 3-4 seconds to plan; the status line says so and that wait is never counted as being stuck.\n- Zones with no teleport aetheryte, such as The Dravanian Hinterlands, can now be picked by automatic zone swaps while Mapping the Realm is available. Without it they stay excluded, as before.\n- A new setting, \"Use Mapping the Realm for cross-zone travel\" (Display page, on by default), turns this off. When it is off, or the plugin is missing or fails, the aetheryte teleport and vnavmesh run exactly as before. FATE pathing, the stuck handling and the combat movement stay on vnavmesh.\n\nv0.0.3.14 (2026-11-15) [testing]\n- The window was polished for the real in-game font and scale: text no longer clips or sits against card borders.\n- The header has a bordered brand chip, outlined FATEs and Settings tabs, a Minimise button, a status pill and a drawn Close button, each with a tooltip; the tabs stack in two rows when the window is narrow.\n- Page headers show a larger title with the description and counts, and the footer shows a status dot, a two-line status and a fixed-width Start, Stop or Stopping button.\n- Every FATE sits in a card list with the whole row clickable, and stat cards show a progress bar only where a real ratio exists.\n- The FATE hover card says first whether a FATE will be automated and why it is blocked, followed by every event detail; dropdowns and the zone filter are bordered fields, and the Grind mode and Add sort criterion popups open below their buttons and scroll when room is short.",
+        "RepoUrl": "https://github.com/dajoey/lalalazy/tree/main/src/LazyFateAutomation",
+        "ApplicableVersion": "any",
+        "DalamudApiLevel": 15,
+        "IsHide": false,
+        "IsTestingExclusive": false,
+        "DownloadLinkInstall": "https://github.com/dajoey/lalalazy/releases/download/LazyFateAutomation-v0.0.3.18/LazyFateAutomation.zip",
+        "DownloadLinkUpdate": "https://github.com/dajoey/lalalazy/releases/download/LazyFateAutomation-v0.0.3.18/LazyFateAutomation.zip",
+        "DownloadLinkTesting": "https://github.com/dajoey/lalalazy/releases/download/LazyFateAutomation-v0.0.3.19/LazyFateAutomation-testing.zip",
+        "Tags": [
+            "fate",
+            "grind",
+            "automation",
+            "relic",
+            "yokai",
+            "vnavmesh"
+        ],
+        "CategoryTags": [
+            "utility"
+        ],
+        "IconUrl": "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazyfateautomation-icon.png",
+        "ImageUrls": [
+            ""
+        ],
+        "DownloadCount": 0,
+        "LastUpdate": "0",
+        "TestingAssemblyVersion": "0.0.3.19",
+        "TestingDalamudApiLevel": 15
     },
     {
-        "Author":  "dajoey",
-        "Name":  "Lazy Skyward Tracker",
-        "Punchline":  "Track your Skyward points for all jobs toward the Pteranodon mount",
-        "Description":  "Tracks all jobs\u0027 Skyward points for the Pteranodon mount achievement. Scans your inventory for Skybuilders turn-in items and projects how many points they\u0027ll add, shown as a cyan bar extension on each job\u0027s progress bar. Use /lazysky to open.",
-        "InternalName":  "LazySkywardTracker",
-        "AssemblyVersion":  "0.0.3.9",
-        "Changelog":  "v0.0.3.10 (2026-12-29) [testing]\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.0.3.9 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.0.3.8 (2026-11-16) [testing]\n- The tracker window now says when progress tracking is offline instead of showing empty bars.\n\nv0.0.3.7 (2026-11-15) [testing]\n- The completed-jobs count stays visible in short windows.\n- Progress bars of finished jobs are visibly different from ones still in progress.\n- The inventory projection tooltip is reachable in the narrow layout.\n- The What\u0027s new window and the Report a problem popup now use the same custom window style as the plugin windows.\n\nv0.0.3.6 (2026-11-15) [testing]\n- The window was polished for the real in-game font and scale: text no longer clips or sits against card borders.\n- Job rows and the Refresh button keep a clear margin inside their card edges, so the points text no longer sits against the border.\n- Job rows are compact and vertically centred, with the job, achievement, progress bar and points aligned on one line.\n- Stat cards show a larger value at the same height; cards with a real ratio get a green progress bar and the inventory card shows no empty track.\n- The header has a bordered brand chip, a rounded status pill with only the state word and a drawn close button with a Close tooltip; log-in and no-data messages are tinted, rounded notices, and the footer stays visible even at the minimum size.\n\nv0.0.3.5 (2026-11-15) [testing]\n- The tracker window now has a close button in its header, placed beside the status pill, and the redundant outer scrollbar is gone. The job list keeps its own scrolling for narrow windows. Tracking, settings, commands and refresh behaviour are unchanged.",
-        "RepoUrl":  "https://github.com/dajoey/lalalazy/tree/main/src/LazySkywardTracker",
-        "ApplicableVersion":  "any",
-        "DalamudApiLevel":  15,
-        "IsHide":  false,
-        "IsTestingExclusive":  false,
-        "DownloadLinkInstall":  "https://github.com/dajoey/lalalazy/releases/download/LazySkywardTracker-v0.0.3.9/LazySkywardTracker.zip",
-        "DownloadLinkUpdate":  "https://github.com/dajoey/lalalazy/releases/download/LazySkywardTracker-v0.0.3.9/LazySkywardTracker.zip",
-        "DownloadLinkTesting":  "https://github.com/dajoey/lalalazy/releases/download/LazySkywardTracker-v0.0.3.10/LazySkywardTracker-testing.zip",
-        "Tags":  [
-                     "skybuilders",
-                     "restoration",
-                     "pteranodon",
-                     "achievement",
-                     "tracker"
-                 ],
-        "CategoryTags":  [
-                             "utility"
-                         ],
-        "IconUrl":  "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazyskywardtracker-icon.png",
-        "ImageUrls":  [
-                          ""
-                      ],
-        "DownloadCount":  0,
-        "LastUpdate":  "0",
-        "TestingAssemblyVersion":  "0.0.3.10",
-        "TestingDalamudApiLevel":  15
+        "Author": "dajoey",
+        "Name": "Lazy Skyward Tracker",
+        "Punchline": "Track your Skyward points for all jobs toward the Pteranodon mount",
+        "Description": "Tracks all jobs' Skyward points for the Pteranodon mount achievement. Scans your inventory for Skybuilders turn-in items and projects how many points they'll add, shown as a cyan bar extension on each job's progress bar. Use /lazysky to open.",
+        "InternalName": "LazySkywardTracker",
+        "AssemblyVersion": "0.0.3.9",
+        "Changelog": "v0.0.3.10 (2026-12-29) [testing]\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.0.3.9 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.0.3.8 (2026-11-16) [testing]\n- The tracker window now says when progress tracking is offline instead of showing empty bars.\n\nv0.0.3.7 (2026-11-15) [testing]\n- The completed-jobs count stays visible in short windows.\n- Progress bars of finished jobs are visibly different from ones still in progress.\n- The inventory projection tooltip is reachable in the narrow layout.\n- The What's new window and the Report a problem popup now use the same custom window style as the plugin windows.\n\nv0.0.3.6 (2026-11-15) [testing]\n- The window was polished for the real in-game font and scale: text no longer clips or sits against card borders.\n- Job rows and the Refresh button keep a clear margin inside their card edges, so the points text no longer sits against the border.\n- Job rows are compact and vertically centred, with the job, achievement, progress bar and points aligned on one line.\n- Stat cards show a larger value at the same height; cards with a real ratio get a green progress bar and the inventory card shows no empty track.\n- The header has a bordered brand chip, a rounded status pill with only the state word and a drawn close button with a Close tooltip; log-in and no-data messages are tinted, rounded notices, and the footer stays visible even at the minimum size.\n\nv0.0.3.5 (2026-11-15) [testing]\n- The tracker window now has a close button in its header, placed beside the status pill, and the redundant outer scrollbar is gone. The job list keeps its own scrolling for narrow windows. Tracking, settings, commands and refresh behaviour are unchanged.",
+        "RepoUrl": "https://github.com/dajoey/lalalazy/tree/main/src/LazySkywardTracker",
+        "ApplicableVersion": "any",
+        "DalamudApiLevel": 15,
+        "IsHide": false,
+        "IsTestingExclusive": false,
+        "DownloadLinkInstall": "https://github.com/dajoey/lalalazy/releases/download/LazySkywardTracker-v0.0.3.9/LazySkywardTracker.zip",
+        "DownloadLinkUpdate": "https://github.com/dajoey/lalalazy/releases/download/LazySkywardTracker-v0.0.3.9/LazySkywardTracker.zip",
+        "DownloadLinkTesting": "https://github.com/dajoey/lalalazy/releases/download/LazySkywardTracker-v0.0.3.10/LazySkywardTracker-testing.zip",
+        "Tags": [
+            "skybuilders",
+            "restoration",
+            "pteranodon",
+            "achievement",
+            "tracker"
+        ],
+        "CategoryTags": [
+            "utility"
+        ],
+        "IconUrl": "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazyskywardtracker-icon.png",
+        "ImageUrls": [
+            ""
+        ],
+        "DownloadCount": 0,
+        "LastUpdate": "0",
+        "TestingAssemblyVersion": "0.0.3.10",
+        "TestingDalamudApiLevel": 15
     },
     {
-        "Author":  "dajoey",
-        "Name":  "LazyFoodBuff",
-        "Punchline":  "Never forget to eat your food again.",
-        "Description":  "Auto-eats food in combat duties with per-job selection, auto-select based on best stats, and a low-food warning.",
-        "InternalName":  "LazyFoodBuff",
-        "AssemblyVersion":  "0.1.5.7",
-        "RepoUrl":  "https://github.com/dajoey/lalalazy/tree/main/src/LazyFoodBuff",
-        "ApplicableVersion":  "any",
-        "DalamudApiLevel":  15,
-        "IsHide":  false,
-        "IsTestingExclusive":  false,
-        "DownloadLinkInstall":  "https://github.com/dajoey/lalalazy/releases/download/LazyFoodBuff-v0.1.5.7/LazyFoodBuff.zip",
-        "DownloadLinkUpdate":  "https://github.com/dajoey/lalalazy/releases/download/LazyFoodBuff-v0.1.5.7/LazyFoodBuff.zip",
-        "DownloadLinkTesting":  "https://github.com/dajoey/lalalazy/releases/download/LazyFoodBuff-v0.1.5.7/LazyFoodBuff-testing.zip",
-        "Tags":  [
-                     "auto",
-                     "food",
-                     "buff",
-                     "duty",
-                     "lazy"
-                 ],
-        "CategoryTags":  [
-                             "utility"
-                         ],
-        "IconUrl":  "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazyfoodbuff-icon.png",
-        "ImageUrls":  [
-                          ""
-                      ],
-        "DownloadCount":  0,
-        "LastUpdate":  "0",
-        "Changelog":  "v0.1.5.7 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.1.5.6 (2026-11-15) [testing]\n- The Refresh threshold and Low-food warning sliders accept a typed value again (Ctrl+click or double-click) and keyboard or gamepad steps.\n- The help text of the Log food decisions switch names the log line prefix again, and the helper line under the master switch is back.\n- The What\u0027s new window and the Report a problem popup now use the same custom window style as the plugin windows.\n\nv0.1.5.5 (2026-11-15) [testing]\n- The window was polished for the real in-game font and scale: text no longer clips or sits against card borders.\n- The settings window scrolls as one page with even side margins, so toggles, buttons and values sit well inside their cards.\n- On wide windows the two columns are balanced: Diagnostics sits under Food selection, leaving no large empty card at the end of the page.\n- Job and food pickers are bordered fields with a chevron; the list opens with the search box, then None or Default, then the entries.\n- The title bar has a bordered brand chip, a fixed-width status pill showing only the state word and a drawn close button with a tooltip; the footer Stop button is red-tinted.\n\nv0.1.5.4 (2026-11-15) [testing]\n- The settings window has been redesigned as a responsive card layout: a custom header with a close button instead of the native title bar, no outer scrollbar, switch-style toggles, live requirements and counts, cards that adapt to the window size, and a persistent footer with the live state and a Stop button that only turns the automation off. Food selection, fallback behavior, saved settings and automation are unchanged.\n\nv0.1.5.3 (2026-11-14) [testing]\n- The plugin windows have been rebuilt on the shared LalaUiKit: one consistent layout with themed section headers, unified spacing and colour accents. All settings and behaviour are unchanged, and existing configuration loads as-is.\n\nv0.1.5.2 (2026-11-10) [testing]\n- Rebuilt against the Dalamud 15.0.4.0 payload for game patch 7.58. No functional changes.",
-        "TestingDalamudApiLevel":  15,
-        "TestingAssemblyVersion":  "0.1.5.7"
+        "Author": "dajoey",
+        "Name": "LazyFoodBuff",
+        "Punchline": "Never forget to eat your food again.",
+        "Description": "Auto-eats food in combat duties with per-job selection, auto-select based on best stats, and a low-food warning.",
+        "InternalName": "LazyFoodBuff",
+        "AssemblyVersion": "0.1.5.7",
+        "RepoUrl": "https://github.com/dajoey/lalalazy/tree/main/src/LazyFoodBuff",
+        "ApplicableVersion": "any",
+        "DalamudApiLevel": 15,
+        "IsHide": false,
+        "IsTestingExclusive": false,
+        "DownloadLinkInstall": "https://github.com/dajoey/lalalazy/releases/download/LazyFoodBuff-v0.1.5.7/LazyFoodBuff.zip",
+        "DownloadLinkUpdate": "https://github.com/dajoey/lalalazy/releases/download/LazyFoodBuff-v0.1.5.7/LazyFoodBuff.zip",
+        "DownloadLinkTesting": "https://github.com/dajoey/lalalazy/releases/download/LazyFoodBuff-v0.1.5.7/LazyFoodBuff-testing.zip",
+        "Tags": [
+            "auto",
+            "food",
+            "buff",
+            "duty",
+            "lazy"
+        ],
+        "CategoryTags": [
+            "utility"
+        ],
+        "IconUrl": "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazyfoodbuff-icon.png",
+        "ImageUrls": [
+            ""
+        ],
+        "DownloadCount": 0,
+        "LastUpdate": "0",
+        "Changelog": "v0.1.5.7 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.1.5.6 (2026-11-15) [testing]\n- The Refresh threshold and Low-food warning sliders accept a typed value again (Ctrl+click or double-click) and keyboard or gamepad steps.\n- The help text of the Log food decisions switch names the log line prefix again, and the helper line under the master switch is back.\n- The What's new window and the Report a problem popup now use the same custom window style as the plugin windows.\n\nv0.1.5.5 (2026-11-15) [testing]\n- The window was polished for the real in-game font and scale: text no longer clips or sits against card borders.\n- The settings window scrolls as one page with even side margins, so toggles, buttons and values sit well inside their cards.\n- On wide windows the two columns are balanced: Diagnostics sits under Food selection, leaving no large empty card at the end of the page.\n- Job and food pickers are bordered fields with a chevron; the list opens with the search box, then None or Default, then the entries.\n- The title bar has a bordered brand chip, a fixed-width status pill showing only the state word and a drawn close button with a tooltip; the footer Stop button is red-tinted.\n\nv0.1.5.4 (2026-11-15) [testing]\n- The settings window has been redesigned as a responsive card layout: a custom header with a close button instead of the native title bar, no outer scrollbar, switch-style toggles, live requirements and counts, cards that adapt to the window size, and a persistent footer with the live state and a Stop button that only turns the automation off. Food selection, fallback behavior, saved settings and automation are unchanged.\n\nv0.1.5.3 (2026-11-14) [testing]\n- The plugin windows have been rebuilt on the shared LalaUiKit: one consistent layout with themed section headers, unified spacing and colour accents. All settings and behaviour are unchanged, and existing configuration loads as-is.\n\nv0.1.5.2 (2026-11-10) [testing]\n- Rebuilt against the Dalamud 15.0.4.0 payload for game patch 7.58. No functional changes.",
+        "TestingDalamudApiLevel": 15,
+        "TestingAssemblyVersion": "0.1.5.7"
     },
     {
-        "Author":  "dajoey",
-        "Name":  "Lazy Gear Collector",
-        "Punchline":  "Track upgradable gear sets and what it costs to finish them",
-        "Description":  "Tracks upgradable gear collections piece by piece. Starts with Occult Crescent: North Horn\u0027s Phantom Vision sets - all 7 roles, 5 slots, 4 tiers. Shows which pieces you own and at what tier, what the next upgrade costs, and the exact obol/fixative shortfall to finish a role or the whole collection. Every item ID and price is read from the game\u0027s own shop data at runtime, so it stays correct across patches. Also flags Arcanaut\u0027s gear you can trade up for free. Use /lazygear to open.",
-        "InternalName":  "LazyGearCollector",
-        "AssemblyVersion":  "0.0.2.7",
-        "TestingDalamudApiLevel":  15,
-        "TestingAssemblyVersion":  "0.0.2.8",
-        "Changelog":  "v0.0.2.8 (2026-12-29) [testing]\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.0.2.7 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.0.2.6 (2026-11-16) [testing]\n- The collector window no longer re-plans every frame.\n\nv0.0.2.5 (2026-11-15) [testing]\n- The window was polished for the real in-game font and scale: text no longer clips or sits against card borders.\n- The window uses a branded top bar with Overview, Roles and Settings, a status pill and a close button, plus a page header and a two-line status footer.\n- Overview shows progress cards, a role progress list and a requirements card beside the settings.\n- Role pages list each piece with its owned state and the materials still needed, with long material names shown in full.\n- Search results open in a floating list under the search box so the page does not shift while typing, and narrow windows collapse the page choices into a dropdown.\n\nv0.0.2.4 (2026-11-15) [testing]\n- The collector window now presents role progress, material requirements, ownership and collection settings in a responsive card-based layout with custom navigation, a close button and search across roles and pages. Collection planning, ownership scanning, shop and trade-up logic, saved settings and hub quick controls are unchanged.\n\nv0.0.2.3 (2026-11-14) [testing]\n- The plugin windows have been rebuilt on the shared LalaUiKit: one consistent layout with themed section headers, unified spacing and colour accents. All settings and behaviour are unchanged, and existing configuration loads as-is.",
-        "RepoUrl":  "https://github.com/dajoey/lalalazy/tree/main/src/LazyGearCollector",
-        "ApplicableVersion":  "any",
-        "DalamudApiLevel":  15,
-        "IsHide":  false,
-        "IsTestingExclusive":  false,
-        "DownloadLinkInstall":  "https://github.com/dajoey/lalalazy/releases/download/LazyGearCollector-v0.0.2.7/LazyGearCollector.zip",
-        "DownloadLinkUpdate":  "https://github.com/dajoey/lalalazy/releases/download/LazyGearCollector-v0.0.2.7/LazyGearCollector.zip",
-        "DownloadLinkTesting":  "https://github.com/dajoey/lalalazy/releases/download/LazyGearCollector-v0.0.2.8/LazyGearCollector-testing.zip",
-        "Tags":  [
-                     "occult",
-                     "crescent",
-                     "northhorn",
-                     "phantomvision",
-                     "gear",
-                     "collection",
-                     "tracker"
-                 ],
-        "CategoryTags":  [
-                             "utility"
-                         ],
-        "IconUrl":  "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazygearcollector-icon.png",
-        "ImageUrls":  [
-                          ""
-                      ],
-        "DownloadCount":  0,
-        "LastUpdate":  "0"
+        "Author": "dajoey",
+        "Name": "Lazy Gear Collector",
+        "Punchline": "Track upgradable gear sets and what it costs to finish them",
+        "Description": "Tracks upgradable gear collections piece by piece. Starts with Occult Crescent: North Horn's Phantom Vision sets - all 7 roles, 5 slots, 4 tiers. Shows which pieces you own and at what tier, what the next upgrade costs, and the exact obol/fixative shortfall to finish a role or the whole collection. Every item ID and price is read from the game's own shop data at runtime, so it stays correct across patches. Also flags Arcanaut's gear you can trade up for free. Use /lazygear to open.",
+        "InternalName": "LazyGearCollector",
+        "AssemblyVersion": "0.0.2.7",
+        "TestingDalamudApiLevel": 15,
+        "TestingAssemblyVersion": "0.0.2.8",
+        "Changelog": "v0.0.2.8 (2026-12-29) [testing]\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.0.2.7 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.0.2.6 (2026-11-16) [testing]\n- The collector window no longer re-plans every frame.\n\nv0.0.2.5 (2026-11-15) [testing]\n- The window was polished for the real in-game font and scale: text no longer clips or sits against card borders.\n- The window uses a branded top bar with Overview, Roles and Settings, a status pill and a close button, plus a page header and a two-line status footer.\n- Overview shows progress cards, a role progress list and a requirements card beside the settings.\n- Role pages list each piece with its owned state and the materials still needed, with long material names shown in full.\n- Search results open in a floating list under the search box so the page does not shift while typing, and narrow windows collapse the page choices into a dropdown.\n\nv0.0.2.4 (2026-11-15) [testing]\n- The collector window now presents role progress, material requirements, ownership and collection settings in a responsive card-based layout with custom navigation, a close button and search across roles and pages. Collection planning, ownership scanning, shop and trade-up logic, saved settings and hub quick controls are unchanged.\n\nv0.0.2.3 (2026-11-14) [testing]\n- The plugin windows have been rebuilt on the shared LalaUiKit: one consistent layout with themed section headers, unified spacing and colour accents. All settings and behaviour are unchanged, and existing configuration loads as-is.",
+        "RepoUrl": "https://github.com/dajoey/lalalazy/tree/main/src/LazyGearCollector",
+        "ApplicableVersion": "any",
+        "DalamudApiLevel": 15,
+        "IsHide": false,
+        "IsTestingExclusive": false,
+        "DownloadLinkInstall": "https://github.com/dajoey/lalalazy/releases/download/LazyGearCollector-v0.0.2.7/LazyGearCollector.zip",
+        "DownloadLinkUpdate": "https://github.com/dajoey/lalalazy/releases/download/LazyGearCollector-v0.0.2.7/LazyGearCollector.zip",
+        "DownloadLinkTesting": "https://github.com/dajoey/lalalazy/releases/download/LazyGearCollector-v0.0.2.8/LazyGearCollector-testing.zip",
+        "Tags": [
+            "occult",
+            "crescent",
+            "northhorn",
+            "phantomvision",
+            "gear",
+            "collection",
+            "tracker"
+        ],
+        "CategoryTags": [
+            "utility"
+        ],
+        "IconUrl": "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazygearcollector-icon.png",
+        "ImageUrls": [
+            ""
+        ],
+        "DownloadCount": 0,
+        "LastUpdate": "0"
     },
     {
-        "Author":  "dajoey",
-        "Name":  "LazyCrafter",
-        "Punchline":  "What can I make right now, what\u0027s it worth, and what would it take to make the rest?",
-        "Description":  "Catalogs every recipe you can craft, buckets them by how much effort the missing materials take, prices them with Universalis, and hands the missing-material work to Artisan / GBR / ARC / Lifestream.",
-        "InternalName":  "LazyCrafter",
-        "AssemblyVersion":  "0.1.7.20",
-        "TestingAssemblyVersion":  "0.1.7.21",
-        "TestingDalamudApiLevel":  15,
-        "Changelog":  "v0.1.7.21 (2026-12-29) [testing]\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.1.7.20 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.1.7.19 (2026-12-29) [testing]\n- Fetching materials from retainers works again with Artisan 5.0.5 (updated for Artisan\u0027s moved retainer class and task-queue layout). Artisan 5.0.5 or newer is now required for retainer fetching.\n- Fixed a null-reference error that could stop Dispatch from starting after viewing a recipe with sub-crafts.\n- Testing channel only; the production channel is unchanged.\n\nv0.1.7.18 (2026-12-09) [testing]\n- The GatherBuddyReborn gather hand-off no longer goes through GatherBuddyReborn\u0027s crafting IPC. That IPC creates the LazyCrafter gather list switched off and marks it as GatherBuddyReborn\u0027s own, and GatherBuddyReborn only gathers from enabled lists — so the hand-off could report success and then sit in the gather wait with nothing ever gathered: every character or install with no LazyCrafter list yet, on GatherBuddyReborn 7.5.8.14 or newer. The hand-off now always builds the list directly, the way it did before the IPC existed: create the list, switch it on, start auto-gather.\n- Testing channel only; the production channel is unchanged.\n\nv0.1.7.17 (2026-12-09) [testing]\n- Re-pinned the GatherBuddyReborn gather hand-off to the crafting IPC as it actually merged upstream. The IPC now manages only gather lists it created itself, so when it declines to replace an existing LazyCrafter list, the plugin falls back to its reflection hand-off — which rebuilds the list — instead of reporting the materials as un-gatherable. The reflection hand-off stays the permanent fallback and its pinned member list is unchanged by the upstream refactor.\n- Testing channel only; the production channel is unchanged.\n\nv0.1.7.16 (2026-11-30) [testing]\n- **Cross-zone travel can use the Mapping the Realm plugin.** When Mapping the Realm is loaded, a vendor stop routes to the vendor itself, the market-board trip routes to the nearest market board and opens it on arrival, and the summoning-bell trip routes to the nearest summoning bell, each by the shortest walk, flight, ferry or teleport route Mapping the Realm plans. Planning can pause for a few seconds; chat shows a planning line and then a travelling line, and the fetch and shopping holds wait for the trip like they wait for a Lifestream teleport.\n- A new setting, \"Use MappingTheRealm for cross-zone travel\", under Dispatch behavior (on by default).\n- With Mapping the Realm absent, switched off, busy with another plugin\u0027s route or failing mid-route, travel is exactly the Lifestream route that shipped before: the teleport to the aetheryte nearest the vendor, `/li mb` and `/li inn`. A failed Mapping the Realm route falls back once and says so in chat. Stop also cancels a running Mapping the Realm trip.\n- Testing channel only; the production channel is unchanged.",
-        "RepoUrl":  "https://github.com/dajoey/lalalazy/tree/main/src/LazyCrafter",
-        "ApplicableVersion":  "any",
-        "DalamudApiLevel":  15,
-        "IsHide":  false,
-        "IsTestingExclusive":  false,
-        "DownloadLinkInstall":  "https://github.com/dajoey/lalalazy/releases/download/LazyCrafter-v0.1.7.20/LazyCrafter.zip",
-        "DownloadLinkUpdate":  "https://github.com/dajoey/lalalazy/releases/download/LazyCrafter-v0.1.7.20/LazyCrafter.zip",
-        "DownloadLinkTesting":  "https://github.com/dajoey/lalalazy/releases/download/LazyCrafter-v0.1.7.21/LazyCrafter-testing.zip",
-        "Tags":  [
-                     "crafting",
-                     "recipe",
-                     "market",
-                     "universalis",
-                     "artisan",
-                     "gatherbuddy",
-                     "lazy"
-                 ],
-        "CategoryTags":  [
-                             "utility"
-                         ],
-        "IconUrl":  "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazycrafter-icon.png",
-        "ImageUrls":  [
-                          ""
-                      ],
-        "DownloadCount":  0,
-        "LastUpdate":  "0"
+        "Author": "dajoey",
+        "Name": "LazyCrafter",
+        "Punchline": "What can I make right now, what's it worth, and what would it take to make the rest?",
+        "Description": "Catalogs every recipe you can craft, buckets them by how much effort the missing materials take, prices them with Universalis, and hands the missing-material work to Artisan / GBR / ARC / Lifestream.",
+        "InternalName": "LazyCrafter",
+        "AssemblyVersion": "0.1.7.20",
+        "TestingAssemblyVersion": "0.1.7.21",
+        "TestingDalamudApiLevel": 15,
+        "Changelog": "v0.1.7.21 (2026-12-29) [testing]\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.1.7.20 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.1.7.19 (2026-12-29) [testing]\n- Fetching materials from retainers works again with Artisan 5.0.5 (updated for Artisan's moved retainer class and task-queue layout). Artisan 5.0.5 or newer is now required for retainer fetching.\n- Fixed a null-reference error that could stop Dispatch from starting after viewing a recipe with sub-crafts.\n- Testing channel only; the production channel is unchanged.\n\nv0.1.7.18 (2026-12-09) [testing]\n- The GatherBuddyReborn gather hand-off no longer goes through GatherBuddyReborn's crafting IPC. That IPC creates the LazyCrafter gather list switched off and marks it as GatherBuddyReborn's own, and GatherBuddyReborn only gathers from enabled lists — so the hand-off could report success and then sit in the gather wait with nothing ever gathered: every character or install with no LazyCrafter list yet, on GatherBuddyReborn 7.5.8.14 or newer. The hand-off now always builds the list directly, the way it did before the IPC existed: create the list, switch it on, start auto-gather.\n- Testing channel only; the production channel is unchanged.\n\nv0.1.7.17 (2026-12-09) [testing]\n- Re-pinned the GatherBuddyReborn gather hand-off to the crafting IPC as it actually merged upstream. The IPC now manages only gather lists it created itself, so when it declines to replace an existing LazyCrafter list, the plugin falls back to its reflection hand-off — which rebuilds the list — instead of reporting the materials as un-gatherable. The reflection hand-off stays the permanent fallback and its pinned member list is unchanged by the upstream refactor.\n- Testing channel only; the production channel is unchanged.\n\nv0.1.7.16 (2026-11-30) [testing]\n- **Cross-zone travel can use the Mapping the Realm plugin.** When Mapping the Realm is loaded, a vendor stop routes to the vendor itself, the market-board trip routes to the nearest market board and opens it on arrival, and the summoning-bell trip routes to the nearest summoning bell, each by the shortest walk, flight, ferry or teleport route Mapping the Realm plans. Planning can pause for a few seconds; chat shows a planning line and then a travelling line, and the fetch and shopping holds wait for the trip like they wait for a Lifestream teleport.\n- A new setting, \"Use MappingTheRealm for cross-zone travel\", under Dispatch behavior (on by default).\n- With Mapping the Realm absent, switched off, busy with another plugin's route or failing mid-route, travel is exactly the Lifestream route that shipped before: the teleport to the aetheryte nearest the vendor, `/li mb` and `/li inn`. A failed Mapping the Realm route falls back once and says so in chat. Stop also cancels a running Mapping the Realm trip.\n- Testing channel only; the production channel is unchanged.",
+        "RepoUrl": "https://github.com/dajoey/lalalazy/tree/main/src/LazyCrafter",
+        "ApplicableVersion": "any",
+        "DalamudApiLevel": 15,
+        "IsHide": false,
+        "IsTestingExclusive": false,
+        "DownloadLinkInstall": "https://github.com/dajoey/lalalazy/releases/download/LazyCrafter-v0.1.7.20/LazyCrafter.zip",
+        "DownloadLinkUpdate": "https://github.com/dajoey/lalalazy/releases/download/LazyCrafter-v0.1.7.20/LazyCrafter.zip",
+        "DownloadLinkTesting": "https://github.com/dajoey/lalalazy/releases/download/LazyCrafter-v0.1.7.21/LazyCrafter-testing.zip",
+        "Tags": [
+            "crafting",
+            "recipe",
+            "market",
+            "universalis",
+            "artisan",
+            "gatherbuddy",
+            "lazy"
+        ],
+        "CategoryTags": [
+            "utility"
+        ],
+        "IconUrl": "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazycrafter-icon.png",
+        "ImageUrls": [
+            ""
+        ],
+        "DownloadCount": 0,
+        "LastUpdate": "0"
     },
     {
-        "Author":  "dajoey",
-        "Name":  "Lazy Market Companion",
-        "Punchline":  "Auto-lists your always-sell items and matches market board prices",
-        "Description":  "Keep an Auto-Market list of items you always sell. The companion lists them through your retainers in the stack size you choose (keeping a reserve in your bags if you want), prices every listing by matching the lowest board price instead of undercutting, and can do all of it inside AutoRetainer\u0027s venture cycle. Also re-prices existing listings (Auto Pinch). Successor to Dagobert Price Matcher; your old settings are imported automatically.",
-        "InternalName":  "LazyMarketCompanion",
-        "AssemblyVersion":  "0.2.8.32",
-        "TestingAssemblyVersion":  "0.2.8.33",
-        "TestingDalamudApiLevel":  15,
-        "Changelog":  "v0.2.8.33 (2026-12-29) [testing]\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.2.8.32 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.2.8.31 (2026-12-21) [testing]\n- The buyback confirm is now also answered on German, French and Japanese clients. The gate matches the client\u0027s own text for the confirm (sheet custom/000/CmnDefRetainerCall_00010, row 215, read through ECommons\u0027 QuestDialogueText) and confirms the prompt when it equals that text after removing all whitespace from both sides, so line breaks and no-break spaces cannot make it miss. The English phrase match stays as before and applies whatever the sheet says, so a moved or wrong row cannot break English clients (AutoMarket/BuybackConfirmGate.cs, AutoMarket/RetainerCloseGate.cs; MarketAutomation.cs, CloseRetainer).\n- After a sweep stops, the chat message now says when a yes/no window is still open on screen (the buyback confirm a failed run leaves to the player), and the no-active-sweep variant no longer claims \"its dialogs were closed\" when one of them is not. With the window closed, the messages are unchanged (AutoMarket/InterruptedSweepMessage.cs; MarketAutomation.cs, ReportInterruptedSweep).\n- Untried build: tested offline, not yet in the game.\n- Testing channel only; the production channel is unchanged.\n\nv0.2.8.30 (2026-12-21) [testing]\n- The \"Auto Market\" button on the retainer list no longer stops at the game\u0027s buyback warning after a retainer vendors something. It answers Yes and carries on to the next retainer, the same as a run started by AutoRetainer. Only that one warning is answered; any other yes/no window is left alone (MarketAutomation.cs, CloseRetainer; AutoMarket/RetainerCloseGate.cs).\n- The button now starts every retainer with a clean slate, as an AutoRetainer run does. Before, the list of low-value items to vendor, the prices already looked up and the record of moved stacks carried over from one retainer to the next, so a later retainer could be handled by an earlier retainer\u0027s decisions (MarketAutomation.cs, BeginRetainerSession).\n- Leaving a retainer after vendoring gives up the chance to buy those items back from it. This was already the case for runs started by AutoRetainer.\n- Untried build: tested offline, not yet in the game.\n- Testing channel only; the production channel is unchanged.\n\nv0.2.8.29 (2026-11-30) [testing]\n- Auto-Market page, \"Auto-Market entries\" list: a search box now sits at the top of the card (\"filter the list: type part of an item name\"). Typing narrows the list as it is typed to the entries whose item name contains the text, ignoring capital letters; an X button beside the box empties it. Next to it are three quick filters: On / Off (entries switched on or off), HQ / NQ, and a market-board category picked from the categories that are on the list. Every filter starts on \"any\", and while one is active the card\u0027s count reads \"showing N of M\" instead of the plain entry count. The wide table and the narrow card layout are both filtered, and every control on a shown row (the On toggle, stack, keep, max, source, fixed price, skip routing, Remove) edits that entry exactly as before. Removing an entry while filtered removes only that entry, and a toggle or removal takes effect from the next frame, so the rows never shift under the cursor mid-frame (AutoMarket/AutoMarketEntriesFilter.cs; Windows/ConfigWindow.cs, DrawEntriesTable and DrawEntriesFilterBar).\n- Each change to the search or the quick filters writes one line to the Dalamud log (`[LMC] entries filter -\u003e text=\"...\" on=.. hq=.. cat=.. showing=N of M`), so a log read shows what the filter matched.\n- The entries list now draws only the rows in view and keeps its sorted order between frames, instead of resolving the name of every entry and re-sorting the whole list on every frame. The narrow layout skips the cards scrolled out of view the same way. Both are lighter with over a thousand entries (Windows/ConfigWindow.cs, DrawEntriesTable and DrawEntryCards).\n- The search text and the quick filters are not saved: they reset when the window closes.\n- Untried build: tested offline, not yet in the game.\n- Testing channel only; the production channel is unchanged.\n\nv0.2.8.28 (2026-11-30) [testing]\n- The docked Auto-Market panel\u0027s title line now carries the status filter as three pills with counts: \"All\", \"Not on list\" and \"On list\". One click narrows the panel to the marketable stacks the Auto-Market list is missing, to the ones already on it, or back to everything, with no trip to the main window. The pills set the same remembered setting as the Status dropdown in the main window\u0027s \"Inventory panel\" card, so a choice made in either place shows in both (Windows/AutoMarketPanelWindow.cs, DrawFrame; AutoMarket/AutoMarketPanelModel.cs, StatusPills and StatusFromPill).\n- When a filter hides every stack, the panel now says which side of the list is empty (\"everything marketable in your bags is already on the list\", \"nothing in your bags is on the Auto-Market list right now\") instead of a generic no-match notice (AutoMarket/AutoMarketPanelModel.cs, EmptyStateText).\n- Untried build: tested offline, not yet in the game.\n- Testing channel only; the production channel is unchanged.",
-        "RepoUrl":  "https://github.com/dajoey/lalalazy/tree/main/src/LazyMarketCompanion",
-        "ApplicableVersion":  "any",
-        "DalamudApiLevel":  15,
-        "IsHide":  false,
-        "IsTestingExclusive":  false,
-        "DownloadLinkInstall":  "https://github.com/dajoey/lalalazy/releases/download/LazyMarketCompanion-v0.2.8.32/LazyMarketCompanion.zip",
-        "DownloadLinkUpdate":  "https://github.com/dajoey/lalalazy/releases/download/LazyMarketCompanion-v0.2.8.32/LazyMarketCompanion.zip",
-        "DownloadLinkTesting":  "https://github.com/dajoey/lalalazy/releases/download/LazyMarketCompanion-v0.2.8.33/LazyMarketCompanion-testing.zip",
-        "Tags":  [
-                     "marketboard",
-                     "retainer",
-                     "sell",
-                     "price",
-                     "match",
-                     "autoretainer"
-                 ],
-        "CategoryTags":  [
-                             "utility"
-                         ],
-        "IconUrl":  "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazymarketcompanion-icon.png",
-        "ImageUrls":  [
-                          ""
-                      ],
-        "DownloadCount":  0,
-        "LastUpdate":  "0"
+        "Author": "dajoey",
+        "Name": "Lazy Market Companion",
+        "Punchline": "Auto-lists your always-sell items and matches market board prices",
+        "Description": "Keep an Auto-Market list of items you always sell. The companion lists them through your retainers in the stack size you choose (keeping a reserve in your bags if you want), prices every listing by matching the lowest board price instead of undercutting, and can do all of it inside AutoRetainer's venture cycle. Also re-prices existing listings (Auto Pinch). Successor to Dagobert Price Matcher; your old settings are imported automatically.",
+        "InternalName": "LazyMarketCompanion",
+        "AssemblyVersion": "0.2.8.32",
+        "TestingAssemblyVersion": "0.2.8.33",
+        "TestingDalamudApiLevel": 15,
+        "Changelog": "v0.2.8.33 (2026-12-29) [testing]\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.2.8.32 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.2.8.31 (2026-12-21) [testing]\n- The buyback confirm is now also answered on German, French and Japanese clients. The gate matches the client's own text for the confirm (sheet custom/000/CmnDefRetainerCall_00010, row 215, read through ECommons' QuestDialogueText) and confirms the prompt when it equals that text after removing all whitespace from both sides, so line breaks and no-break spaces cannot make it miss. The English phrase match stays as before and applies whatever the sheet says, so a moved or wrong row cannot break English clients (AutoMarket/BuybackConfirmGate.cs, AutoMarket/RetainerCloseGate.cs; MarketAutomation.cs, CloseRetainer).\n- After a sweep stops, the chat message now says when a yes/no window is still open on screen (the buyback confirm a failed run leaves to the player), and the no-active-sweep variant no longer claims \"its dialogs were closed\" when one of them is not. With the window closed, the messages are unchanged (AutoMarket/InterruptedSweepMessage.cs; MarketAutomation.cs, ReportInterruptedSweep).\n- Untried build: tested offline, not yet in the game.\n- Testing channel only; the production channel is unchanged.\n\nv0.2.8.30 (2026-12-21) [testing]\n- The \"Auto Market\" button on the retainer list no longer stops at the game's buyback warning after a retainer vendors something. It answers Yes and carries on to the next retainer, the same as a run started by AutoRetainer. Only that one warning is answered; any other yes/no window is left alone (MarketAutomation.cs, CloseRetainer; AutoMarket/RetainerCloseGate.cs).\n- The button now starts every retainer with a clean slate, as an AutoRetainer run does. Before, the list of low-value items to vendor, the prices already looked up and the record of moved stacks carried over from one retainer to the next, so a later retainer could be handled by an earlier retainer's decisions (MarketAutomation.cs, BeginRetainerSession).\n- Leaving a retainer after vendoring gives up the chance to buy those items back from it. This was already the case for runs started by AutoRetainer.\n- Untried build: tested offline, not yet in the game.\n- Testing channel only; the production channel is unchanged.\n\nv0.2.8.29 (2026-11-30) [testing]\n- Auto-Market page, \"Auto-Market entries\" list: a search box now sits at the top of the card (\"filter the list: type part of an item name\"). Typing narrows the list as it is typed to the entries whose item name contains the text, ignoring capital letters; an X button beside the box empties it. Next to it are three quick filters: On / Off (entries switched on or off), HQ / NQ, and a market-board category picked from the categories that are on the list. Every filter starts on \"any\", and while one is active the card's count reads \"showing N of M\" instead of the plain entry count. The wide table and the narrow card layout are both filtered, and every control on a shown row (the On toggle, stack, keep, max, source, fixed price, skip routing, Remove) edits that entry exactly as before. Removing an entry while filtered removes only that entry, and a toggle or removal takes effect from the next frame, so the rows never shift under the cursor mid-frame (AutoMarket/AutoMarketEntriesFilter.cs; Windows/ConfigWindow.cs, DrawEntriesTable and DrawEntriesFilterBar).\n- Each change to the search or the quick filters writes one line to the Dalamud log (`[LMC] entries filter -> text=\"...\" on=.. hq=.. cat=.. showing=N of M`), so a log read shows what the filter matched.\n- The entries list now draws only the rows in view and keeps its sorted order between frames, instead of resolving the name of every entry and re-sorting the whole list on every frame. The narrow layout skips the cards scrolled out of view the same way. Both are lighter with over a thousand entries (Windows/ConfigWindow.cs, DrawEntriesTable and DrawEntryCards).\n- The search text and the quick filters are not saved: they reset when the window closes.\n- Untried build: tested offline, not yet in the game.\n- Testing channel only; the production channel is unchanged.\n\nv0.2.8.28 (2026-11-30) [testing]\n- The docked Auto-Market panel's title line now carries the status filter as three pills with counts: \"All\", \"Not on list\" and \"On list\". One click narrows the panel to the marketable stacks the Auto-Market list is missing, to the ones already on it, or back to everything, with no trip to the main window. The pills set the same remembered setting as the Status dropdown in the main window's \"Inventory panel\" card, so a choice made in either place shows in both (Windows/AutoMarketPanelWindow.cs, DrawFrame; AutoMarket/AutoMarketPanelModel.cs, StatusPills and StatusFromPill).\n- When a filter hides every stack, the panel now says which side of the list is empty (\"everything marketable in your bags is already on the list\", \"nothing in your bags is on the Auto-Market list right now\") instead of a generic no-match notice (AutoMarket/AutoMarketPanelModel.cs, EmptyStateText).\n- Untried build: tested offline, not yet in the game.\n- Testing channel only; the production channel is unchanged.",
+        "RepoUrl": "https://github.com/dajoey/lalalazy/tree/main/src/LazyMarketCompanion",
+        "ApplicableVersion": "any",
+        "DalamudApiLevel": 15,
+        "IsHide": false,
+        "IsTestingExclusive": false,
+        "DownloadLinkInstall": "https://github.com/dajoey/lalalazy/releases/download/LazyMarketCompanion-v0.2.8.32/LazyMarketCompanion.zip",
+        "DownloadLinkUpdate": "https://github.com/dajoey/lalalazy/releases/download/LazyMarketCompanion-v0.2.8.32/LazyMarketCompanion.zip",
+        "DownloadLinkTesting": "https://github.com/dajoey/lalalazy/releases/download/LazyMarketCompanion-v0.2.8.33/LazyMarketCompanion-testing.zip",
+        "Tags": [
+            "marketboard",
+            "retainer",
+            "sell",
+            "price",
+            "match",
+            "autoretainer"
+        ],
+        "CategoryTags": [
+            "utility"
+        ],
+        "IconUrl": "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazymarketcompanion-icon.png",
+        "ImageUrls": [
+            ""
+        ],
+        "DownloadCount": 0,
+        "LastUpdate": "0"
     },
     {
-        "Author":  "dajoey",
-        "Name":  "Lazy Fish Sitter",
-        "Punchline":  "Sits you down while you fish. That\u0027s it.",
-        "Description":  "Checks every few seconds while you are fishing; if you are not sitting, it runs /sit for you. Leaves you alone once you are seated (ground sit, chair, or pose).",
-        "InternalName":  "LazyFishSitter",
-        "AssemblyVersion":  "0.1.5.10",
-        "TestingAssemblyVersion":  "0.1.5.11",
-        "TestingDalamudApiLevel":  15,
-        "Changelog":  "v0.1.5.11 (2026-12-29) [testing]\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.1.5.10 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.1.5.9 (2026-11-16) [testing]\n- A sit command without a leading slash is no longer sent and no longer uses up the trip\u0027s sends; this repeats the note that was missing from the previous build.\n\nv0.1.5.8 (2026-11-16) [testing]\n- A sit command without a leading slash is no longer sent and no longer uses up the trip\u0027s sends.\n\nv0.1.5.7 (2026-11-15) [testing]\n- The window can be dragged from its stat cards and empty areas again.\n- The first-use window height fits smaller screens.\n- The What\u0027s new window and the Report a problem popup now use the same custom window style as the plugin windows.\n\nv0.1.5.6 (2026-11-15) [testing]\n- The window was polished for the real in-game font and scale: text no longer clips or sits against card borders.\n- The settings window opens larger so the whole page, both cards and the footer fit without being cut off; windows already saved at another size keep it.\n- The Sit sends card shows the plain number of sends this trip with no false cap or bar, and turns amber with \"Retry limit reached\" only when the retry limit is actually hit.\n- The invalid-command hint and the Last check line are visible on first open, and Needs setup reads as neutral instead of amber.\n- The header, close button with an anchored tooltip, neutral status pill and red Stop button match the other plugin windows; the redundant single-tab row and the rule under the page header are gone.",
-        "RepoUrl":  "https://github.com/dajoey/lalalazy/tree/main/src/LazyFishSitter",
-        "ApplicableVersion":  "any",
-        "DalamudApiLevel":  15,
-        "IsHide":  false,
-        "IsTestingExclusive":  false,
-        "DownloadLinkInstall":  "https://github.com/dajoey/lalalazy/releases/download/LazyFishSitter-v0.1.5.10/LazyFishSitter.zip",
-        "DownloadLinkUpdate":  "https://github.com/dajoey/lalalazy/releases/download/LazyFishSitter-v0.1.5.10/LazyFishSitter.zip",
-        "DownloadLinkTesting":  "https://github.com/dajoey/lalalazy/releases/download/LazyFishSitter-v0.1.5.11/LazyFishSitter-testing.zip",
-        "Tags":  [
-                     "fishing",
-                     "lazy",
-                     "sit",
-                     "emote",
-                     "utility"
-                 ],
-        "CategoryTags":  [
-                             "utility"
-                         ],
-        "IconUrl":  "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazyfishsitter-icon.png",
-        "ImageUrls":  [
-                          ""
-                      ],
-        "DownloadCount":  0,
-        "LastUpdate":  "0"
+        "Author": "dajoey",
+        "Name": "Lazy Fish Sitter",
+        "Punchline": "Sits you down while you fish. That's it.",
+        "Description": "Checks every few seconds while you are fishing; if you are not sitting, it runs /sit for you. Leaves you alone once you are seated (ground sit, chair, or pose).",
+        "InternalName": "LazyFishSitter",
+        "AssemblyVersion": "0.1.5.10",
+        "TestingAssemblyVersion": "0.1.5.11",
+        "TestingDalamudApiLevel": 15,
+        "Changelog": "v0.1.5.11 (2026-12-29) [testing]\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.1.5.10 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.1.5.9 (2026-11-16) [testing]\n- A sit command without a leading slash is no longer sent and no longer uses up the trip's sends; this repeats the note that was missing from the previous build.\n\nv0.1.5.8 (2026-11-16) [testing]\n- A sit command without a leading slash is no longer sent and no longer uses up the trip's sends.\n\nv0.1.5.7 (2026-11-15) [testing]\n- The window can be dragged from its stat cards and empty areas again.\n- The first-use window height fits smaller screens.\n- The What's new window and the Report a problem popup now use the same custom window style as the plugin windows.\n\nv0.1.5.6 (2026-11-15) [testing]\n- The window was polished for the real in-game font and scale: text no longer clips or sits against card borders.\n- The settings window opens larger so the whole page, both cards and the footer fit without being cut off; windows already saved at another size keep it.\n- The Sit sends card shows the plain number of sends this trip with no false cap or bar, and turns amber with \"Retry limit reached\" only when the retry limit is actually hit.\n- The invalid-command hint and the Last check line are visible on first open, and Needs setup reads as neutral instead of amber.\n- The header, close button with an anchored tooltip, neutral status pill and red Stop button match the other plugin windows; the redundant single-tab row and the rule under the page header are gone.",
+        "RepoUrl": "https://github.com/dajoey/lalalazy/tree/main/src/LazyFishSitter",
+        "ApplicableVersion": "any",
+        "DalamudApiLevel": 15,
+        "IsHide": false,
+        "IsTestingExclusive": false,
+        "DownloadLinkInstall": "https://github.com/dajoey/lalalazy/releases/download/LazyFishSitter-v0.1.5.10/LazyFishSitter.zip",
+        "DownloadLinkUpdate": "https://github.com/dajoey/lalalazy/releases/download/LazyFishSitter-v0.1.5.10/LazyFishSitter.zip",
+        "DownloadLinkTesting": "https://github.com/dajoey/lalalazy/releases/download/LazyFishSitter-v0.1.5.11/LazyFishSitter-testing.zip",
+        "Tags": [
+            "fishing",
+            "lazy",
+            "sit",
+            "emote",
+            "utility"
+        ],
+        "CategoryTags": [
+            "utility"
+        ],
+        "IconUrl": "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazyfishsitter-icon.png",
+        "ImageUrls": [
+            ""
+        ],
+        "DownloadCount": 0,
+        "LastUpdate": "0"
     },
     {
-        "Author":  "dajoey",
-        "Name":  "LazyRetainerLive",
-        "Punchline":  "Real-time retainer venture countdowns for your dashboard.",
-        "Description":  "Serves the logged-in character\u0027s live retainer and venture state on loopback HTTP (127.0.0.1:10504) so the ffxiv dashboard relay can show real-time venture countdowns instead of AutoRetainer\u0027s occasionally-stale file cache.",
-        "InternalName":  "LazyRetainerLive",
-        "AssemblyVersion":  "0.1.0.9",
-        "TestingAssemblyVersion":  "0.1.0.10",
-        "TestingDalamudApiLevel":  15,
-        "Changelog":  "v0.1.0.10 (2026-12-29) [testing]\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.1.0.9 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.1.0.8 (2026-11-16) [testing]\n- Fixed the local listener spinning a CPU core after the port changed; the port now applies when Enter is pressed.\n\nv0.1.0.7 (2026-11-15) [testing]\n- The window was polished for the real in-game font and scale: text no longer clips or sits against card borders.\n- Endpoint and continuity values sit in one aligned column and no longer break letter by letter; requirement rows keep a fixed pitch with the status word on the right in its state colour.\n- Stat cards show larger values at equal heights, with a progress track only on cards that have a real ratio, and collapse to compact cards at narrow widths.\n- The window body is a single scroll area with a soft fade at the bottom and thin scrollbars, and columns end at the same height.\n- The header has a bordered brand chip, a fixed-width neutral status pill and a close button with a small tooltip beneath it; the Stop listener button sizes to its label with a red outline and dims when the listener is already off.\n\nv0.1.0.6 (2026-11-15) [testing]\n- The settings window has a custom close button in the header, next to the state pill, that closes the window directly. The outer window scrollbar is removed; the body and the wide columns keep their own scrolling, so every card and setting stays reachable at narrow sizes while the footer and the Stop listener button remain in view.\n\nv0.1.0.5 (2026-11-15) [testing]\n- The settings window has a new card-based layout: a custom header with a live state pill, summary cards for retainers, active ventures and free inventory slots, and cards for the loopback endpoint, snapshot continuity, requirements and settings. The layout wraps responsively at narrow and wide window sizes, and the body scrolls.\n- The window no longer has a native title bar. A footer pinned to the bottom shows the current listener state and keeps the \"Stop listener\" button reachable at every size.\n- Listener state, retainer details, inventory, venture progress and endpoint information are all taken from the live snapshot and listener status. Saved settings, the listener, automatic port rebinding, commands, Lazy Hub controls and the HTTP response format are unchanged.",
-        "RepoUrl":  "https://github.com/dajoey/lalalazy/tree/main/src/LazyRetainerLive",
-        "ApplicableVersion":  "any",
-        "DalamudApiLevel":  15,
-        "IsHide":  false,
-        "IsTestingExclusive":  false,
-        "DownloadLinkInstall":  "https://github.com/dajoey/lalalazy/releases/download/LazyRetainerLive-v0.1.0.9/LazyRetainerLive.zip",
-        "DownloadLinkUpdate":  "https://github.com/dajoey/lalalazy/releases/download/LazyRetainerLive-v0.1.0.9/LazyRetainerLive.zip",
-        "DownloadLinkTesting":  "https://github.com/dajoey/lalalazy/releases/download/LazyRetainerLive-v0.1.0.10/LazyRetainerLive-testing.zip",
-        "Tags":  [
-                     "retainers",
-                     "ventures",
-                     "dashboard",
-                     "http",
-                     "lazy"
-                 ],
-        "CategoryTags":  [
-                             "utility"
-                         ],
-        "IconUrl":  "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazyretainerlive-icon.png",
-        "ImageUrls":  [
-                          ""
-                      ],
-        "DownloadCount":  0,
-        "LastUpdate":  "0"
+        "Author": "dajoey",
+        "Name": "LazyRetainerLive",
+        "Punchline": "Real-time retainer venture countdowns for your dashboard.",
+        "Description": "Serves the logged-in character's live retainer and venture state on loopback HTTP (127.0.0.1:10504) so the ffxiv dashboard relay can show real-time venture countdowns instead of AutoRetainer's occasionally-stale file cache.",
+        "InternalName": "LazyRetainerLive",
+        "AssemblyVersion": "0.1.0.9",
+        "TestingAssemblyVersion": "0.1.0.10",
+        "TestingDalamudApiLevel": 15,
+        "Changelog": "v0.1.0.10 (2026-12-29) [testing]\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.1.0.9 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.1.0.8 (2026-11-16) [testing]\n- Fixed the local listener spinning a CPU core after the port changed; the port now applies when Enter is pressed.\n\nv0.1.0.7 (2026-11-15) [testing]\n- The window was polished for the real in-game font and scale: text no longer clips or sits against card borders.\n- Endpoint and continuity values sit in one aligned column and no longer break letter by letter; requirement rows keep a fixed pitch with the status word on the right in its state colour.\n- Stat cards show larger values at equal heights, with a progress track only on cards that have a real ratio, and collapse to compact cards at narrow widths.\n- The window body is a single scroll area with a soft fade at the bottom and thin scrollbars, and columns end at the same height.\n- The header has a bordered brand chip, a fixed-width neutral status pill and a close button with a small tooltip beneath it; the Stop listener button sizes to its label with a red outline and dims when the listener is already off.\n\nv0.1.0.6 (2026-11-15) [testing]\n- The settings window has a custom close button in the header, next to the state pill, that closes the window directly. The outer window scrollbar is removed; the body and the wide columns keep their own scrolling, so every card and setting stays reachable at narrow sizes while the footer and the Stop listener button remain in view.\n\nv0.1.0.5 (2026-11-15) [testing]\n- The settings window has a new card-based layout: a custom header with a live state pill, summary cards for retainers, active ventures and free inventory slots, and cards for the loopback endpoint, snapshot continuity, requirements and settings. The layout wraps responsively at narrow and wide window sizes, and the body scrolls.\n- The window no longer has a native title bar. A footer pinned to the bottom shows the current listener state and keeps the \"Stop listener\" button reachable at every size.\n- Listener state, retainer details, inventory, venture progress and endpoint information are all taken from the live snapshot and listener status. Saved settings, the listener, automatic port rebinding, commands, Lazy Hub controls and the HTTP response format are unchanged.",
+        "RepoUrl": "https://github.com/dajoey/lalalazy/tree/main/src/LazyRetainerLive",
+        "ApplicableVersion": "any",
+        "DalamudApiLevel": 15,
+        "IsHide": false,
+        "IsTestingExclusive": false,
+        "DownloadLinkInstall": "https://github.com/dajoey/lalalazy/releases/download/LazyRetainerLive-v0.1.0.9/LazyRetainerLive.zip",
+        "DownloadLinkUpdate": "https://github.com/dajoey/lalalazy/releases/download/LazyRetainerLive-v0.1.0.9/LazyRetainerLive.zip",
+        "DownloadLinkTesting": "https://github.com/dajoey/lalalazy/releases/download/LazyRetainerLive-v0.1.0.10/LazyRetainerLive-testing.zip",
+        "Tags": [
+            "retainers",
+            "ventures",
+            "dashboard",
+            "http",
+            "lazy"
+        ],
+        "CategoryTags": [
+            "utility"
+        ],
+        "IconUrl": "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazyretainerlive-icon.png",
+        "ImageUrls": [
+            ""
+        ],
+        "DownloadCount": 0,
+        "LastUpdate": "0"
     },
     {
-        "Author":  "zbee, Liza Carvelli (upstream PR by dajoey)",
-        "Name":  "ARC (PR test 2 - IPC venture work)",
-        "Punchline":  "TEST BUILD ONLY - zbee/ARC PR#3 IPC surface (separate instance)",
-        "Description":  "TEMPORARY test build of zbee/ARC PR #3 (ipc-venture-work): adds ARC.AddItem / ARC.GetInProgress / ARC.GetListCount IPC used by LazyCrafter\u0027s ArcDispatch. Installs alongside your normal production ARControl (different InternalName, no config or IPC collision at rest) for in-game verification only. Pre-seeded with a copy of your existing ARControl venture setup so no re-setup is needed. Not maintained; remove after testing is done.",
-        "InternalName":  "ARControlPRTest2",
-        "AssemblyVersion":  "0.0.0.0",
-        "TestingAssemblyVersion":  "8.6.0",
-        "TestingDalamudApiLevel":  15,
-        "Changelog":  "v8.6.0 (2026-09-11)\n\nTest build of zbee/ARC PR#3 (github.com/zbee/ARC/pull/3, branch dajoey/ARC ipc-venture-work). Adds an IPC surface (ARC.AddItem, ARC.GetInProgress, ARC.GetListCount) for other plugins to hand off venture work - LazyCrafter\u0027s ArcDispatch uses it when present, falling back to reflection otherwise. Not for general use; installed alongside production ARControl to verify the PR in-game before replying to the maintainer.",
-        "RepoUrl":  "https://github.com/dajoey/ARC/tree/ipc-venture-work",
-        "ApplicableVersion":  "any",
-        "DalamudApiLevel":  15,
-        "IsHide":  false,
-        "IsTestingExclusive":  true,
-        "DownloadLinkInstall":  "https://raw.githubusercontent.com/dajoey/lalalazy/main/plugins/ARControlPRTest2/testing/testing.zip",
-        "DownloadLinkUpdate":  "https://raw.githubusercontent.com/dajoey/lalalazy/main/plugins/ARControlPRTest2/testing/testing.zip",
-        "DownloadLinkTesting":  "https://raw.githubusercontent.com/dajoey/lalalazy/main/plugins/ARControlPRTest2/testing/testing.zip",
-        "Tags":  [
-                     "arc",
-                     "autoretainer",
-                     "ventures",
-                     "ipc-test",
-                     "temporary"
-                 ],
-        "CategoryTags":  [
-                             "utility"
-                         ],
-        "IconUrl":  "https://raw.githubusercontent.com/zbee/ARC/master/ARControl.png",
-        "ImageUrls":  [
-                          ""
-                      ],
-        "DownloadCount":  0,
-        "LastUpdate":  "0"
+        "Author": "zbee, Liza Carvelli (upstream PR by dajoey)",
+        "Name": "ARC (PR test 2 - IPC venture work)",
+        "Punchline": "TEST BUILD ONLY - zbee/ARC PR#3 IPC surface (separate instance)",
+        "Description": "TEMPORARY test build of zbee/ARC PR #3 (ipc-venture-work): adds ARC.AddItem / ARC.GetInProgress / ARC.GetListCount IPC used by LazyCrafter's ArcDispatch. Installs alongside your normal production ARControl (different InternalName, no config or IPC collision at rest) for in-game verification only. Pre-seeded with a copy of your existing ARControl venture setup so no re-setup is needed. Not maintained; remove after testing is done.",
+        "InternalName": "ARControlPRTest2",
+        "AssemblyVersion": "0.0.0.0",
+        "TestingAssemblyVersion": "8.6.0",
+        "TestingDalamudApiLevel": 15,
+        "Changelog": "v8.6.0 (2026-09-11)\n\nTest build of zbee/ARC PR#3 (github.com/zbee/ARC/pull/3, branch dajoey/ARC ipc-venture-work). Adds an IPC surface (ARC.AddItem, ARC.GetInProgress, ARC.GetListCount) for other plugins to hand off venture work - LazyCrafter's ArcDispatch uses it when present, falling back to reflection otherwise. Not for general use; installed alongside production ARControl to verify the PR in-game before replying to the maintainer.",
+        "RepoUrl": "https://github.com/dajoey/ARC/tree/ipc-venture-work",
+        "ApplicableVersion": "any",
+        "DalamudApiLevel": 15,
+        "IsHide": false,
+        "IsTestingExclusive": true,
+        "DownloadLinkInstall": "https://raw.githubusercontent.com/dajoey/lalalazy/main/plugins/ARControlPRTest2/testing/testing.zip",
+        "DownloadLinkUpdate": "https://raw.githubusercontent.com/dajoey/lalalazy/main/plugins/ARControlPRTest2/testing/testing.zip",
+        "DownloadLinkTesting": "https://raw.githubusercontent.com/dajoey/lalalazy/main/plugins/ARControlPRTest2/testing/testing.zip",
+        "Tags": [
+            "arc",
+            "autoretainer",
+            "ventures",
+            "ipc-test",
+            "temporary"
+        ],
+        "CategoryTags": [
+            "utility"
+        ],
+        "IconUrl": "https://raw.githubusercontent.com/zbee/ARC/master/ARControl.png",
+        "ImageUrls": [
+            ""
+        ],
+        "DownloadCount": 0,
+        "LastUpdate": "0"
     },
     {
-        "Author":  "dajoey",
-        "Name":  "LazyCrucible",
-        "Punchline":  "Crucible of the Unbroken familiar picks, filled in for every fight",
-        "Description":  "For the Beastmaster duty Crucible of the Unbroken. Fills the ten-familiar run roster at the Bentbranch Meadows entry menu and the three Battlehorn slots before every fight with the familiars that answer that fight\u0027s mechanics: elemental weakness, interrupts, dispels, cleanses and crowd control, skipping knocked-out familiars and benching badly hurt ones. Picks are announced in chat. Every automation has its own toggle and manual edits always win. Includes the beast-pick advisor for every board and a read-only recorder that writes each Crucible screen to the Dalamud log. Use /lazycrucible to open.",
-        "InternalName":  "LazyCrucible",
-        "AssemblyVersion":  "0.1.9.26",
-        "TestingAssemblyVersion":  "0.1.9.27",
-        "TestingDalamudApiLevel":  15,
-        "Changelog":  "v0.1.9.27 (2026-12-29) [testing]\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.1.9.26 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.1.9.25 (2026-11-16) [testing]\n- The suggestion note now stays on screen at the screen edges.\n\nv0.1.9.24 (2026-11-15) [testing]\n- Time-critical notices (incoming cast, AutoDuty standby, conflict and low HP) stay pinned above the scrolling page in both windows.\n- Both windows can be made small again, with a compact header and footer at short sizes.\n- The Run roster card shows the plain count again, and help text on the Treasure and Display pages is back.\n- The What\u0027s new window and the Report a problem popup now use the same custom window style as the plugin windows.\n\nv0.1.9.23 (2026-11-15) [testing]\n- The window was polished for the real in-game font and scale: text no longer clips or sits against card borders, in both windows.\n- The current battle in the advisor battles list is shown in the accent colour with a \"current\" label instead of a raw marker, and \"Show in the loadout rail\" is a rounded accent-tinted row like the other lists.\n- The close button is a drawn cross in a rounded box with an accent hover state and a \"Close\" tooltip that sits beneath the button.\n- The Idle, Empty and Needs setup pills read clearly on the dark pill, the Home page no longer shows a one-item navigation band, and stat cards without a real ratio no longer draw an empty progress track.\n- Both windows keep a minimum height so the header, body and footer always fit.\n\nv0.1.9.22 (2026-11-15) [testing]\n- LazyCrucible now uses the approved custom shell with pink navigation and track toggles, responsive cards, aligned battle-plan and guide columns, and persistent footer actions.\n- Main and guide windows now open at 1280×840 on first use, without the native title bar and with a drawn close button.",
-        "RepoUrl":  "https://github.com/dajoey/lalalazy/tree/main/src/LazyCrucible",
-        "ApplicableVersion":  "any",
-        "DalamudApiLevel":  15,
-        "IsHide":  false,
-        "IsTestingExclusive":  false,
-        "DownloadLinkInstall":  "https://github.com/dajoey/lalalazy/releases/download/LazyCrucible-v0.1.9.26/LazyCrucible.zip",
-        "DownloadLinkUpdate":  "https://github.com/dajoey/lalalazy/releases/download/LazyCrucible-v0.1.9.26/LazyCrucible.zip",
-        "DownloadLinkTesting":  "https://github.com/dajoey/lalalazy/releases/download/LazyCrucible-v0.1.9.27/LazyCrucible-testing.zip",
-        "Tags":  [
-                     "beastmaster",
-                     "bst",
-                     "crucible",
-                     "unbroken",
-                     "familiar",
-                     "battlehorn",
-                     "automation"
-                 ],
-        "CategoryTags":  [
-                             "jobs",
-                             "utility"
-                         ],
-        "IconUrl":  "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazycrucible-icon.png",
-        "ImageUrls":  [
-                          ""
-                      ],
-        "DownloadCount":  0,
-        "LastUpdate":  "0"
+        "Author": "dajoey",
+        "Name": "LazyCrucible",
+        "Punchline": "Crucible of the Unbroken familiar picks, filled in for every fight",
+        "Description": "For the Beastmaster duty Crucible of the Unbroken. Fills the ten-familiar run roster at the Bentbranch Meadows entry menu and the three Battlehorn slots before every fight with the familiars that answer that fight's mechanics: elemental weakness, interrupts, dispels, cleanses and crowd control, skipping knocked-out familiars and benching badly hurt ones. Picks are announced in chat. Every automation has its own toggle and manual edits always win. Includes the beast-pick advisor for every board and a read-only recorder that writes each Crucible screen to the Dalamud log. Use /lazycrucible to open.",
+        "InternalName": "LazyCrucible",
+        "AssemblyVersion": "0.1.9.26",
+        "TestingAssemblyVersion": "0.1.9.27",
+        "TestingDalamudApiLevel": 15,
+        "Changelog": "v0.1.9.27 (2026-12-29) [testing]\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.1.9.26 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.1.9.25 (2026-11-16) [testing]\n- The suggestion note now stays on screen at the screen edges.\n\nv0.1.9.24 (2026-11-15) [testing]\n- Time-critical notices (incoming cast, AutoDuty standby, conflict and low HP) stay pinned above the scrolling page in both windows.\n- Both windows can be made small again, with a compact header and footer at short sizes.\n- The Run roster card shows the plain count again, and help text on the Treasure and Display pages is back.\n- The What's new window and the Report a problem popup now use the same custom window style as the plugin windows.\n\nv0.1.9.23 (2026-11-15) [testing]\n- The window was polished for the real in-game font and scale: text no longer clips or sits against card borders, in both windows.\n- The current battle in the advisor battles list is shown in the accent colour with a \"current\" label instead of a raw marker, and \"Show in the loadout rail\" is a rounded accent-tinted row like the other lists.\n- The close button is a drawn cross in a rounded box with an accent hover state and a \"Close\" tooltip that sits beneath the button.\n- The Idle, Empty and Needs setup pills read clearly on the dark pill, the Home page no longer shows a one-item navigation band, and stat cards without a real ratio no longer draw an empty progress track.\n- Both windows keep a minimum height so the header, body and footer always fit.\n\nv0.1.9.22 (2026-11-15) [testing]\n- LazyCrucible now uses the approved custom shell with pink navigation and track toggles, responsive cards, aligned battle-plan and guide columns, and persistent footer actions.\n- Main and guide windows now open at 1280×840 on first use, without the native title bar and with a drawn close button.",
+        "RepoUrl": "https://github.com/dajoey/lalalazy/tree/main/src/LazyCrucible",
+        "ApplicableVersion": "any",
+        "DalamudApiLevel": 15,
+        "IsHide": false,
+        "IsTestingExclusive": false,
+        "DownloadLinkInstall": "https://github.com/dajoey/lalalazy/releases/download/LazyCrucible-v0.1.9.26/LazyCrucible.zip",
+        "DownloadLinkUpdate": "https://github.com/dajoey/lalalazy/releases/download/LazyCrucible-v0.1.9.26/LazyCrucible.zip",
+        "DownloadLinkTesting": "https://github.com/dajoey/lalalazy/releases/download/LazyCrucible-v0.1.9.27/LazyCrucible-testing.zip",
+        "Tags": [
+            "beastmaster",
+            "bst",
+            "crucible",
+            "unbroken",
+            "familiar",
+            "battlehorn",
+            "automation"
+        ],
+        "CategoryTags": [
+            "jobs",
+            "utility"
+        ],
+        "IconUrl": "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazycrucible-icon.png",
+        "ImageUrls": [
+            ""
+        ],
+        "DownloadCount": 0,
+        "LastUpdate": "0"
     },
     {
-        "Author":  "dajoey",
-        "Name":  "Lazy Hub",
-        "Punchline":  "One window for every lalalazy plugin.",
-        "Description":  "One in-game window for the whole lalalazy suite. Turn plugins on and off, change their common settings and open their windows from one place, with Gluttony Combo\u0027s Auto-Rotation switch and drag-to-hotbar action buttons up front, plus a server info bar entry. Open it with /lazy.",
-        "InternalName":  "LazyHub",
-        "AssemblyVersion":  "0.1.1.40",
-        "TestingAssemblyVersion":  "0.1.1.41",
-        "TestingDalamudApiLevel":  15,
-        "Changelog":  "v0.1.1.41 (2026-12-29) [testing]\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.1.1.40 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.1.1.39 (2026-12-28) [testing]\n- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update that adds an option for a native window to ignore the game\u0027s hide requests (off by default; a real close request from the game still closes the window) and reads the close-request flag once at the top of the window\u0027s hide handling instead of after the hide call.\n- The hub window does not turn that option on and the close-request flag has the same value at both points, so its hide and close behavior is unchanged: Escape and the close button still close it. No other hub behavior changes.\n\nv0.1.1.38 (2026-12-26) [testing]\n- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update that moves the toolkit\u0027s full-screen overlay windows onto the game client\u0027s own overlay support (Dalamud\u0027s native overlay provider) instead of the toolkit\u0027s own overlay window code, and adds helper methods for overlay windows. The bundled toolkit is now built against Dalamud 15.0.5.0 (the previous build reference was 15.0.4.0); only the toolkit\u0027s overlay-window classes use the new 15.0.5.0 interface, and the hub window never uses those classes.\n- The hub window is a regular native window, not one of the toolkit\u0027s overlay windows; the base window class it builds on only lost an unused import and had a comment updated, so no hub behavior changes.\n\nv0.1.1.37 (2026-12-23) [testing]\n- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update that stops the toolkit\u0027s own full-screen overlay windows from being hidden when the game sends them a hide request, and stops the toolkit from counting a node twice when it is inserted before or after all of a parent\u0027s existing children.\n- The hub window is a regular native window, not one of the toolkit\u0027s full-screen overlay windows, so its hide and close behavior is unchanged: Escape and the close button still close it. Its nodes are only appended as a last child or placed right after an existing node, so the corrected child count does not touch it. No other hub behavior changes.\n\nv0.1.1.36 (2026-12-22) [testing]\n- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update that stops the game from closing the toolkit\u0027s own full-screen overlay windows when a close request reaches them.\n- The hub window is a regular native window, not one of the toolkit\u0027s full-screen overlay windows, so its close behavior is unchanged: Escape and the close button still close it. No other hub behavior changes.",
-        "RepoUrl":  "https://github.com/dajoey/lalalazy/tree/main/src/LazyHub",
-        "ApplicableVersion":  "any",
-        "DalamudApiLevel":  15,
-        "IsHide":  false,
-        "IsTestingExclusive":  false,
-        "DownloadLinkInstall":  "https://github.com/dajoey/lalalazy/releases/download/LazyHub-v0.1.1.40/LazyHub.zip",
-        "DownloadLinkUpdate":  "https://github.com/dajoey/lalalazy/releases/download/LazyHub-v0.1.1.40/LazyHub.zip",
-        "DownloadLinkTesting":  "https://github.com/dajoey/lalalazy/releases/download/LazyHub-v0.1.1.41/LazyHub-testing.zip",
-        "Tags":  [
-                     "hub",
-                     "ui",
-                     "suite",
-                     "launcher",
-                     "lazy"
-                 ],
-        "CategoryTags":  [
-                             "utility"
-                         ],
-        "IconUrl":  "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazyhub-icon.png",
-        "ImageUrls":  [
-                          ""
-                      ],
-        "DownloadCount":  0,
-        "LastUpdate":  "0"
+        "Author": "dajoey",
+        "Name": "Lazy Hub",
+        "Punchline": "One window for every lalalazy plugin.",
+        "Description": "One in-game window for the whole lalalazy suite. Turn plugins on and off, change their common settings and open their windows from one place, with Gluttony Combo's Auto-Rotation switch and drag-to-hotbar action buttons up front, plus a server info bar entry. Open it with /lazy.",
+        "InternalName": "LazyHub",
+        "AssemblyVersion": "0.1.1.40",
+        "TestingAssemblyVersion": "0.1.1.41",
+        "TestingDalamudApiLevel": 15,
+        "Changelog": "v0.1.1.41 (2026-12-29) [testing]\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.1.1.40 (2026-12-29)\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.1.1.39 (2026-12-28) [testing]\n- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update that adds an option for a native window to ignore the game's hide requests (off by default; a real close request from the game still closes the window) and reads the close-request flag once at the top of the window's hide handling instead of after the hide call.\n- The hub window does not turn that option on and the close-request flag has the same value at both points, so its hide and close behavior is unchanged: Escape and the close button still close it. No other hub behavior changes.\n\nv0.1.1.38 (2026-12-26) [testing]\n- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update that moves the toolkit's full-screen overlay windows onto the game client's own overlay support (Dalamud's native overlay provider) instead of the toolkit's own overlay window code, and adds helper methods for overlay windows. The bundled toolkit is now built against Dalamud 15.0.5.0 (the previous build reference was 15.0.4.0); only the toolkit's overlay-window classes use the new 15.0.5.0 interface, and the hub window never uses those classes.\n- The hub window is a regular native window, not one of the toolkit's overlay windows; the base window class it builds on only lost an unused import and had a comment updated, so no hub behavior changes.\n\nv0.1.1.37 (2026-12-23) [testing]\n- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update that stops the toolkit's own full-screen overlay windows from being hidden when the game sends them a hide request, and stops the toolkit from counting a node twice when it is inserted before or after all of a parent's existing children.\n- The hub window is a regular native window, not one of the toolkit's full-screen overlay windows, so its hide and close behavior is unchanged: Escape and the close button still close it. Its nodes are only appended as a last child or placed right after an existing node, so the corrected child count does not touch it. No other hub behavior changes.\n\nv0.1.1.36 (2026-12-22) [testing]\n- Refreshed the bundled native-window toolkit (KamiToolKit) to the upstream update that stops the game from closing the toolkit's own full-screen overlay windows when a close request reaches them.\n- The hub window is a regular native window, not one of the toolkit's full-screen overlay windows, so its close behavior is unchanged: Escape and the close button still close it. No other hub behavior changes.",
+        "RepoUrl": "https://github.com/dajoey/lalalazy/tree/main/src/LazyHub",
+        "ApplicableVersion": "any",
+        "DalamudApiLevel": 15,
+        "IsHide": false,
+        "IsTestingExclusive": false,
+        "DownloadLinkInstall": "https://github.com/dajoey/lalalazy/releases/download/LazyHub-v0.1.1.40/LazyHub.zip",
+        "DownloadLinkUpdate": "https://github.com/dajoey/lalalazy/releases/download/LazyHub-v0.1.1.40/LazyHub.zip",
+        "DownloadLinkTesting": "https://github.com/dajoey/lalalazy/releases/download/LazyHub-v0.1.1.41/LazyHub-testing.zip",
+        "Tags": [
+            "hub",
+            "ui",
+            "suite",
+            "launcher",
+            "lazy"
+        ],
+        "CategoryTags": [
+            "utility"
+        ],
+        "IconUrl": "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazyhub-icon.png",
+        "ImageUrls": [
+            ""
+        ],
+        "DownloadCount": 0,
+        "LastUpdate": "0"
     },
     {
-        "Author":  "dajoey",
-        "Name":  "LazyHunt",
-        "Punchline":  "Sonar finds the A ranks. LazyHunt goes and kills them.",
-        "Description":  "Reads the A-rank hunt marks Sonar knows about and goes after them one at a time: Lifestream changes world (same data center) and instance, Mapping The Realm flies there, Gluttony Combo fights. Which A ranks count is either Sonar\u0027s own report settings or a per-expansion choice in the plugin. Requires Sonar, Mapping The Realm, Lifestream and Gluttony Combo. /lazyhunt opens the window.",
-        "InternalName":  "LazyHunt",
-        "AssemblyVersion":  "0.0.0.0",
-        "TestingAssemblyVersion":  "0.1.0.4",
-        "TestingDalamudApiLevel":  15,
-        "Changelog":  "v0.1.0.4 (2026-12-29) [testing]\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.1.0.3 (2026-11-30) [testing]\n- The A-rank list now scrolls inside its card with a fixed height of up to 14 rows: the header row stays visible while the list scrolls, and the settings card keeps its natural height when Sonar lists many A ranks.\n- Table cells carry horizontal padding, and a value longer than its column ends in an ellipsis with a hover tooltip instead of touching a column rule at the default window width.\n\nv0.1.0.2 (2026-11-30) [testing]\n- The window now uses the same design as the other lalalazy plugins: drawn top bar with the plugin name, status and close button; page header; Target, To hunt and Plugins cards; the list of A ranks on Sonar\u0027s list beside the settings card; a footer with the live state and the Start hunting / Stop button. The list\u0027s columns can be resized and hidden.\n- New setting \"Go home when nothing is left\" (on by default): a minute after the last mark with nothing else to hunt, Lifestream\u0027s house teleport takes the character home to the house (via the home world). It runs once per hunting spell and only after the character left the place where the hunt started; a new mark cancels the trip home.\n- A stop reason (for example after the character died) stays visible in the footer; typed HP slider values are kept within 0-90%.\n- The plugin check line (Sonar, Mapping The Realm, Lifestream, Gluttony Combo) lives in the settings card.\n\nv0.1.0.1 (2026-11-30) [testing]\n- Fixed the hunt never starting while Sonar listed live A ranks: marks Sonar had not had an update on for 5 minutes were treated as stale, but an untouched mark at 100% gets no updates and Sonar keeps it listed for an hour. \"Follow Sonar\u0027s settings\" now uses Sonar\u0027s own list as it is; \"Choose here\" treats a mark as stale after an hour, like Sonar.\n- When no A rank qualifies, the status line says how many Sonar lists and why each was skipped.\n\nv0.1.0.0 (2026-11-30) [testing]\n- New plugin: hunts A-rank marks that Sonar reports. It reads Sonar\u0027s live hunt list (Sonar has no API, so LazyHunt reads Sonar\u0027s own tracker; if a Sonar update changes it, LazyHunt says so in one line and stays idle).\n- Which A ranks count: \"Follow Sonar\u0027s settings\" (Sonar\u0027s own A-rank report settings decide) or \"Choose here\" (one checkbox per expansion, A Realm Reborn to Dawntrail, plus this world only or the whole data center).\n- Picks the closest live mark first (same zone and instance, then same zone, then same world, then other worlds on the data center). Marks in another zone below the HP limit (default 30%) are skipped.\n- Travel: Lifestream changes world (same data center only) and instance; Mapping The Realm flies or runs to the mark\u0027s last reported spot, then closes in on foot.\n- Fight: lands and dismounts next to the mark, targets it and turns on Gluttony Combo Auto-Rotation with manual targeting; follows the mark if it moves out of reach. When the mark dies it moves on to the next one. A mark not reached within 8 minutes is skipped; a mark already being fought is never given up on.\n- Off at load. Start and stop from the window (/lazyhunt), /lazyhunt on and /lazyhunt off, the server info bar entry (stop on one click; start takes two clicks) or the lalalazy hub.\n- Pauses in duties and cutscenes and releases Gluttony Combo. Stop also stops travel (including a world visit or instance change LazyHunt started) and hands Gluttony Combo back to its own settings. Logging out or the character dying stops the hunt.\n- Not in this version: dodging, B and S ranks, data-center travel.",
-        "RepoUrl":  "https://github.com/dajoey/lalalazy/tree/main/src/LazyHunt",
-        "ApplicableVersion":  "any",
-        "DalamudApiLevel":  15,
-        "IsHide":  false,
-        "IsTestingExclusive":  true,
-        "DownloadLinkInstall":  "https://github.com/dajoey/lalalazy/releases/download/LazyHunt-v0.1.0.4/LazyHunt-testing.zip",
-        "DownloadLinkUpdate":  "https://github.com/dajoey/lalalazy/releases/download/LazyHunt-v0.1.0.4/LazyHunt-testing.zip",
-        "DownloadLinkTesting":  "https://github.com/dajoey/lalalazy/releases/download/LazyHunt-v0.1.0.4/LazyHunt-testing.zip",
-        "Tags":  [
-                     "hunt",
-                     "sonar",
-                     "a rank",
-                     "lazy",
-                     "automation"
-                 ],
-        "CategoryTags":  [
-                             "utility"
-                         ],
-        "IconUrl":  "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazyhunt-icon.png",
-        "ImageUrls":  [
-                          ""
-                      ],
-        "DownloadCount":  0,
-        "LastUpdate":  "0"
+        "Author": "dajoey",
+        "Name": "LazyHunt",
+        "Punchline": "Sonar finds the A ranks. LazyHunt goes and kills them.",
+        "Description": "Reads the A-rank hunt marks Sonar knows about and goes after them one at a time: Lifestream changes world (same data center) and instance, Mapping The Realm flies there, Gluttony Combo fights. Which A ranks count is either Sonar's own report settings or a per-expansion choice in the plugin. Requires Sonar, Mapping The Realm, Lifestream and Gluttony Combo. /lazyhunt opens the window.",
+        "InternalName": "LazyHunt",
+        "AssemblyVersion": "0.0.0.0",
+        "TestingAssemblyVersion": "0.1.0.4",
+        "TestingDalamudApiLevel": 15,
+        "Changelog": "v0.1.0.4 (2026-12-29) [testing]\n- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).\n\nv0.1.0.3 (2026-11-30) [testing]\n- The A-rank list now scrolls inside its card with a fixed height of up to 14 rows: the header row stays visible while the list scrolls, and the settings card keeps its natural height when Sonar lists many A ranks.\n- Table cells carry horizontal padding, and a value longer than its column ends in an ellipsis with a hover tooltip instead of touching a column rule at the default window width.\n\nv0.1.0.2 (2026-11-30) [testing]\n- The window now uses the same design as the other lalalazy plugins: drawn top bar with the plugin name, status and close button; page header; Target, To hunt and Plugins cards; the list of A ranks on Sonar's list beside the settings card; a footer with the live state and the Start hunting / Stop button. The list's columns can be resized and hidden.\n- New setting \"Go home when nothing is left\" (on by default): a minute after the last mark with nothing else to hunt, Lifestream's house teleport takes the character home to the house (via the home world). It runs once per hunting spell and only after the character left the place where the hunt started; a new mark cancels the trip home.\n- A stop reason (for example after the character died) stays visible in the footer; typed HP slider values are kept within 0-90%.\n- The plugin check line (Sonar, Mapping The Realm, Lifestream, Gluttony Combo) lives in the settings card.\n\nv0.1.0.1 (2026-11-30) [testing]\n- Fixed the hunt never starting while Sonar listed live A ranks: marks Sonar had not had an update on for 5 minutes were treated as stale, but an untouched mark at 100% gets no updates and Sonar keeps it listed for an hour. \"Follow Sonar's settings\" now uses Sonar's own list as it is; \"Choose here\" treats a mark as stale after an hour, like Sonar.\n- When no A rank qualifies, the status line says how many Sonar lists and why each was skipped.\n\nv0.1.0.0 (2026-11-30) [testing]\n- New plugin: hunts A-rank marks that Sonar reports. It reads Sonar's live hunt list (Sonar has no API, so LazyHunt reads Sonar's own tracker; if a Sonar update changes it, LazyHunt says so in one line and stays idle).\n- Which A ranks count: \"Follow Sonar's settings\" (Sonar's own A-rank report settings decide) or \"Choose here\" (one checkbox per expansion, A Realm Reborn to Dawntrail, plus this world only or the whole data center).\n- Picks the closest live mark first (same zone and instance, then same zone, then same world, then other worlds on the data center). Marks in another zone below the HP limit (default 30%) are skipped.\n- Travel: Lifestream changes world (same data center only) and instance; Mapping The Realm flies or runs to the mark's last reported spot, then closes in on foot.\n- Fight: lands and dismounts next to the mark, targets it and turns on Gluttony Combo Auto-Rotation with manual targeting; follows the mark if it moves out of reach. When the mark dies it moves on to the next one. A mark not reached within 8 minutes is skipped; a mark already being fought is never given up on.\n- Off at load. Start and stop from the window (/lazyhunt), /lazyhunt on and /lazyhunt off, the server info bar entry (stop on one click; start takes two clicks) or the lalalazy hub.\n- Pauses in duties and cutscenes and releases Gluttony Combo. Stop also stops travel (including a world visit or instance change LazyHunt started) and hands Gluttony Combo back to its own settings. Logging out or the character dying stops the hunt.\n- Not in this version: dodging, B and S ranks, data-center travel.",
+        "RepoUrl": "https://github.com/dajoey/lalalazy/tree/main/src/LazyHunt",
+        "ApplicableVersion": "any",
+        "DalamudApiLevel": 15,
+        "IsHide": false,
+        "IsTestingExclusive": true,
+        "DownloadLinkInstall": "https://github.com/dajoey/lalalazy/releases/download/LazyHunt-v0.1.0.4/LazyHunt-testing.zip",
+        "DownloadLinkUpdate": "https://github.com/dajoey/lalalazy/releases/download/LazyHunt-v0.1.0.4/LazyHunt-testing.zip",
+        "DownloadLinkTesting": "https://github.com/dajoey/lalalazy/releases/download/LazyHunt-v0.1.0.4/LazyHunt-testing.zip",
+        "Tags": [
+            "hunt",
+            "sonar",
+            "a rank",
+            "lazy",
+            "automation"
+        ],
+        "CategoryTags": [
+            "utility"
+        ],
+        "IconUrl": "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazyhunt-icon.png",
+        "ImageUrls": [
+            ""
+        ],
+        "DownloadCount": 0,
+        "LastUpdate": "0"
     }
 ]
