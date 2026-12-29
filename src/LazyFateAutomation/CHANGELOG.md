@@ -1,4 +1,7 @@
-﻿## v0.0.3.17 (2026-12-29) [testing]
+﻿## v0.0.3.18 (2026-12-29)
+- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).
+
+## v0.0.3.17 (2026-12-29) [testing]
 ### Fixed
 - **"Receive plugin testing versions" can now be enabled from Dalamud's Installed Plugins tab.** The plugin's manifest carries its repository URL. Dalamud uses that URL to match an installed plugin to its feed entry, and a manifest without it never matched, which left that option grayed out on the Installed Plugins tab; the testing build was reachable only through the All Plugins tab, which pairs by name alone (issue #44).
 ### Notes
