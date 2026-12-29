@@ -1,4 +1,11 @@
-﻿## v0.1.7.18 (2026-12-09) [testing]
+﻿## v0.1.7.19 (2026-12-29) [testing]
+### Fixed
+- Fetching materials from retainers works again with Artisan 5.0.5 (updated for Artisan's moved retainer class and task-queue layout). Artisan 5.0.5 or newer is now required for retainer fetching.
+- Fixed a null-reference error that could stop Dispatch from starting after viewing a recipe with sub-crafts.
+### Notes
+- Testing channel only; the production channel is unchanged.
+
+## v0.1.7.18 (2026-12-09) [testing]
 ### Fixed
 - The GatherBuddyReborn gather hand-off no longer goes through GatherBuddyReborn's crafting IPC. That IPC creates the LazyCrafter gather list switched off and marks it as GatherBuddyReborn's own, and GatherBuddyReborn only gathers from enabled lists — so the hand-off could report success and then sit in the gather wait with nothing ever gathered: every character or install with no LazyCrafter list yet, on GatherBuddyReborn 7.5.8.14 or newer. The hand-off now always builds the list directly, the way it did before the IPC existed: create the list, switch it on, start auto-gather.
 ### Notes
