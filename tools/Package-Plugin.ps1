@@ -379,6 +379,39 @@ if ($changelogText) {
     }
 }
 
+
+# RepoUrl in the SHIPPED manifest (2026-12-29, follow-up to issue #44 on LazyFateAutomation).
+# Dalamud links an installed plugin to its feed entry by InternalName AND RepoUrl: the remote
+# manifest for an Installed Plugins row is the first available manifest with
+#   rm.InternalName == plugin.Manifest.InternalName && rm.RepoUrl == plugin.Manifest.RepoUrl
+# and that row's "Receive plugin testing versions" item is disabled while none is found
+# (ImRaii.Disabled(remoteManifest == null)). Dalamud never writes RepoUrl into an installed
+# manifest (PluginManager stamps only WorkingPluginId, Testing and InstalledFromUrl), so
+# whatever THIS zip carries is what the installer compares for the life of the install.
+# Before this block every zip this repo shipped failed that comparison: most manifests carried
+# no RepoUrl at all, and the few that did carried the repo-root URL while pluginmaster.json
+# carries .../tree/main/src/<Plugin>. The All Plugins tab pairs by InternalName alone, which is
+# why the opt-in worked there and nowhere else.
+# The value is the pluginmaster entry's string - the exact text the comparison is against. A
+# brand-new plugin gets the same default the new-entry block in step 5 writes, so the two can
+# never disagree. The source template is deliberately not rewritten here (that would mean
+# inserting a key into JSON by hand); the NOTE names it so the template can be given the field
+# at its next edit. tools/tests/Test-PackageManifestRepoUrl.ps1 pins both shipped copies.
+$repoUrl = $null
+if ($entry -and $entry.PSObject.Properties['RepoUrl']) { $repoUrl = [string]$entry.RepoUrl }
+if ([string]::IsNullOrWhiteSpace($repoUrl)) {
+    $repoUrl = "https://github.com/dajoey/lalalazy/tree/main/src/$PluginName"
+}
+if ($manifest.PSObject.Properties['RepoUrl']) {
+    if ($manifest.RepoUrl -ne $repoUrl) {
+        Write-Host "NOTE: built manifest RepoUrl '$($manifest.RepoUrl)' differs from pluginmaster.json; shipping '$repoUrl'. Align the $PluginName.json (or csproj) RepoUrl so the template matches what ships." -ForegroundColor Yellow
+    }
+    $manifest.RepoUrl = $repoUrl
+} else {
+    $manifest | Add-Member -NotePropertyName RepoUrl -NotePropertyValue $repoUrl
+    Write-Host "NOTE: $PluginName.json carries no RepoUrl field; add it with the value $repoUrl so the source template matches what ships." -ForegroundColor Yellow
+}
+Write-Host "Manifest RepoUrl: $repoUrl"
 $manifestJson = $manifest | ConvertTo-Json -Depth 10
 [System.IO.File]::WriteAllText($stagedManifestPath, $manifestJson, [System.Text.UTF8Encoding]::new($false))
 

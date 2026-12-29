@@ -1,4 +1,11 @@
-﻿## v0.0.3.16 (2026-12-29) [testing]
+﻿## v0.0.3.17 (2026-12-29) [testing]
+### Fixed
+- **"Receive plugin testing versions" can now be enabled from Dalamud's Installed Plugins tab.** The plugin's manifest carries its repository URL. Dalamud uses that URL to match an installed plugin to its feed entry, and a manifest without it never matched, which left that option grayed out on the Installed Plugins tab; the testing build was reachable only through the All Plugins tab, which pairs by name alone (issue #44).
+### Notes
+- No behaviour change. The automation, the settings and the 0.0.3.16 fix are exactly as before; only the manifest differs.
+- Testing channel only; the production channel is unchanged.
+
+## v0.0.3.16 (2026-12-29) [testing]
 ### Fixed
 - **Switching from Settings back to FATEs no longer throws a NullReferenceException (issue #44).** The FATE list is now populated after top-bar navigation is processed, so returning to the live FATE list via the FATEs tab or the header brand chip renders cleanly on the same frame without triggering Dalamud's error screen.
 ### Notes
