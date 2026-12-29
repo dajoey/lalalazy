@@ -1,4 +1,7 @@
-﻿## v0.1.7.19 (2026-12-29) [testing]
+﻿## v0.1.7.20 (2026-12-29)
+- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).
+
+## v0.1.7.19 (2026-12-29) [testing]
 ### Fixed
 - Fetching materials from retainers works again with Artisan 5.0.5 (updated for Artisan's moved retainer class and task-queue layout). Artisan 5.0.5 or newer is now required for retainer fetching.
 - Fixed a null-reference error that could stop Dispatch from starting after viewing a recipe with sub-crafts.
