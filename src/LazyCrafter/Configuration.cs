@@ -206,6 +206,13 @@ public sealed class Configuration : IPluginConfiguration
     /// </summary>
     public bool HuntDropsWithWahTools { get; set; } = true;
 
+    /// <summary>
+    /// Teleport to the nearest city before a cart run starts crafting, when the materials were collected in an
+    /// open-world zone. Default OFF: it costs a teleport fee. Nothing happens in a city, a housing ward or an inn,
+    /// and when no city can be reached the run crafts where it stands.
+    /// </summary>
+    public bool CraftInNearestCity { get; set; } = false;
+
     /// <summary>The cart, so it survives a plugin reload.</summary>
     public List<CartEntry> Cart { get; set; } = new();
 

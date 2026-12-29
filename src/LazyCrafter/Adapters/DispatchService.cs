@@ -318,6 +318,7 @@ public sealed class DispatchService : IDisposable
         // 0.1.7.16: shared soft dependency on Mapping the Realm for the cross-zone legs; every refusal falls back to Lifestream.
         Mtr = new Lalalazy.MtrNav.MtrNav(Plugin.Pi, log, Plugin.ClientState, Plugin.Objects, () => _plugin.Config.UseMappingTheRealm);
         Lifestream = new LifestreamDispatch(Plugin.Pi, Plugin.GameGui, chat, log, Mtr, Plugin.Objects, Plugin.Targets, Plugin.Condition);
+        _craftTrip = new CraftTrip(Lifestream, Plugin.Aetherytes, Plugin.Data, Plugin.ClientState, Plugin.Condition, log, line => Say(line));
         PriceMatch = new PriceMatchDispatch(Plugin.Pi, chat);
         Fetch = new RetainerFetch(Guard, log);
         _framework.Update += Tick;
@@ -326,6 +327,7 @@ public sealed class DispatchService : IDisposable
     /// <summary>Shared Mapping the Realm navigation wrapper (soft dependency).</summary>
     public Lalalazy.MtrNav.MtrNav Mtr { get; }
 
+    private readonly CraftTrip _craftTrip;
     private string _lastMtrStatus = "";
 
     public void Dispose()
@@ -667,6 +669,7 @@ public sealed class DispatchService : IDisposable
     /// <summary>One wave of the loop: the Knightshopper buy leg first (0.1.7.7), then queue the plan's work and enter the retrieve-first channel (0.1.3.0 logic, unchanged).</summary>
     private void StartWave(DispatchPlan.Plan plan)
     {
+        _craftTrip.Reset();
         // 0.1.7.7: what a vendor sells is bought through Knightshopper when the setting is on and it is
         // available - BEFORE any walk, flag or market trip, because Knightshopper steers the character too
         // and two drivers must never run at once. The leg ends by queueing this wave with what is left.
@@ -1721,6 +1724,9 @@ public sealed class DispatchService : IDisposable
                     if (!Artisan.Installed) { Finish(Phase.Failed, "Artisan is not installed or not loaded"); return; }
                     if (!Poll(500)) break;
                     if (Artisan.IsBusy() == true) { SetStatus("waiting for Artisan to go idle"); if (_phaseClock.ElapsedMilliseconds > 120_000) Finish(Phase.Failed, "Artisan stayed busy for 2 minutes"); break; }
+
+                    // Cart runs only: a single Craft button is a request to craft here and now.
+                    if (_loop is not null && _plugin.Config.CraftInNearestCity && _craftTrip.Hold()) { SetStatus("travelling to a city to craft"); break; }
 
                     // Card t_ee6f7bf5 (the wait-and-resume decision): never hand Artisan a craft while a window
                     // owns the client's input. Artisan.Craft() is fire-and-forget - the game's "Unable to execute

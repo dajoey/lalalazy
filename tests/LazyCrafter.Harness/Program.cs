@@ -43,6 +43,7 @@ internal static class Program
         foreach (var t in DispatchPlanTests.Tests) yield return ("dispatch", t.Name, t.Check);
         foreach (var t in DispatchCoreTests.Tests) yield return ("dispatchcore", t.Name, t.Check);
         foreach (var t in FarmTests.Tests) yield return ("wahtools", t.Name, t.Check);
+        foreach (var t in CraftTripTests.Tests) yield return ("crafttrip", t.Name, t.Check);
         foreach (var t in RetrieveTests.Tests) yield return ("retrieve", t.Name, t.Check);
 foreach (var t in RetainerBatchQueueTests.Tests) yield return ("batchqueue", t.Name, t.Check);
         foreach (var t in LoopTests.Tests) yield return ("loop", t.Name, t.Check);

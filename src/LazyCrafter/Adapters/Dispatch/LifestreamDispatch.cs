@@ -372,6 +372,15 @@ public sealed class LifestreamDispatch
         return LegacyBell(closeBoardFirst);
     }
 
+    /// <summary>Plain teleport to an attuned aetheryte. Returns why it was refused, or <c>null</c> when the cast was started; prints nothing.</summary>
+    public string? TeleportTo(uint aetheryteId)
+    {
+        if (!Installed) return "Lifestream is not installed";
+        if (IsBusy() == true) return "Lifestream is busy";
+        try { return _teleport.InvokeFunc(aetheryteId, 0) ? null : "Lifestream.Teleport returned false - in combat or occupied"; }
+        catch (Exception ex) { return $"{ex.GetType().Name}: {ex.Message}"; }
+    }
+
     /// <summary>Today's bell trip, unchanged: Lifestream's <c>/li inn</c>. Also the MTR fallback.</summary>
     private string? LegacyBell(bool closeBoardFirst)
     {

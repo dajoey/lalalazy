@@ -174,6 +174,8 @@ public sealed class SettingsTab
             "When WahTools is loaded, fish go to its Feesh module instead of GatherBuddyReborn. A fish WahTools refuses goes back to GatherBuddyReborn.", true);
         Setting("Hunt monster-drop materials with WahTools", () => cfg.HuntDropsWithWahTools, value => cfg.HuntDropsWithWahTools = value,
             "When WahTools is loaded, a material a known monster drops is hunted by its Hunter module before the market board is suggested. It hunts in batches and recounts the bags, and gives up after two batches that drop nothing.", true);
+        Setting("Craft in the nearest city", () => cfg.CraftInNearestCity, value => cfg.CraftInNearestCity = value,
+            "When a cart run is ready to craft in an open-world zone, Lifestream first teleports to the attuned city with the lowest fee. Cities, housing wards and inns count as ready. If the teleport fails, the run crafts where it stands.", true);
         Setting("Print price-match instructions after Artisan finishes a cart", () => cfg.PriceMatchAfterCraft, value => cfg.PriceMatchAfterCraft = value,
             "Prints the crafted results and /pricematch instructions. The sell list itself is not automated.", true);
     }
