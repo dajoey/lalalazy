@@ -231,6 +231,33 @@ public sealed class AllaganInventory : IInventory, IDisposable
     }
 
     /// <summary>
+    /// <see cref="CountInBags"/> plus the collectable copies in the four bags - "how many of this did a craft make?".
+    /// The client's item count leaves collectables out, so a finished collectable craft measured with
+    /// <see cref="CountInBags"/> reads as zero made and is crafted again. The two stay separate because a
+    /// collectable cannot be used as a material. Never memoised. Framework thread.
+    /// </summary>
+    public int CountCrafted(uint itemId) => CountInBags(itemId) + CollectablesViaClient(itemId);
+
+    private static unsafe int CollectablesViaClient(uint itemId)
+    {
+        var im = InventoryManager.Instance();
+        if (im == null) return 0;
+        var count = 0;
+        foreach (var type in (ReadOnlySpan<InventoryType>)[InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4])
+        {
+            var bag = im->GetInventoryContainer(type);
+            if (bag == null || !bag->IsLoaded) continue;
+            for (var i = 0; i < bag->Size; i++)
+            {
+                var slot = bag->GetInventorySlot(i);
+                if (slot != null && slot->ItemId == itemId && (slot->Flags & InventoryItem.ItemFlags.Collectable) != 0)
+                    count += (int)slot->Quantity;
+            }
+        }
+        return count;
+    }
+
+    /// <summary>
     /// Where the units that are not in the bags are sitting, most-stocked first. One <c>ItemCountOwned</c> per
     /// enabled non-bag source; the retainer total is then split per retainer with <c>ItemCount(item, id, -1)</c>
     /// and named from <see cref="_retainerNames"/>. Only called for items a plan actually wants to consume, so the
