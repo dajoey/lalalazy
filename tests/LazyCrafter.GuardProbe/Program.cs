@@ -72,6 +72,16 @@ foreach (var pin in new[] { GbrDispatch.Pin, ArcDispatch.Pin, RetainerFetch.Pin 
         if (aliasFailure is null)
             Console.WriteLine($"  alias {RetainerFetch.BatchOverload.AsKey}: OK -> {aliasMethod!.ReturnType.Name} {aliasMethod.Name}({string.Join(", ", aliasMethod.GetParameters().Select(p => p.ParameterType.Name))})");
         else { Console.WriteLine($"  alias {RetainerFetch.BatchOverload.AsKey}: FAIL - {aliasFailure}"); failures++; }
+
+        // IsBusy/Abort are looked up on the type TM is declared with, so the pin does not name them.
+        var tmType = ((FieldInfo)members.Single(m => m.Key.EndsWith(".TM", StringComparison.Ordinal)).Value).FieldType;
+        var queue = RetainerFetch.TaskQueueMembers(tmType);
+        Console.WriteLine($"  task queue {tmType.FullName}: {(queue is { } q ? $"OK -> {Describe(q.IsBusy)}; {Describe(q.Abort)}" : "FAIL - IsBusy or Abort is missing")}");
+        if (queue is null) failures++;
+        // The manager Artisan's 5.0.6 source switches to must fit too.
+        if (RetainerFetch.TaskQueueMembers(typeof(ECommons.Automation.NeoTaskManager.TaskManager)) is null) { Console.WriteLine("  task queue NeoTaskManager: FAIL - IsBusy or Abort is missing"); failures++; }
+        // Negative control: a type without the two members must be reported, never throw.
+        if (RetainerFetch.TaskQueueMembers(typeof(string)) is not null) { Console.WriteLine("  task queue negative control: ACCEPTED (unexpected)"); failures++; }
     }
 
     // 0.1.3.1: pins prove members EXIST; this proves the one argument array LazyCrafter builds for an Invoke actually

@@ -19,7 +19,7 @@ namespace LazyCrafter.Adapters.Dispatch;
 /// name that looked promising in the string table - is a literal of the <c>RetainerItemCommand</c> enum, not a callable.
 /// So the card's fallback applies: Artisan.</para>
 ///
-/// <para><b>What Artisan gives us.</b> <c>Artisan.IPC.RetainerInfo.RestockFromRetainers(uint itemId, int howManyToGet)</c>
+/// <para><b>What Artisan gives us.</b> <c>Artisan.Retainers.RetainerInfo.RestockFromRetainers(uint itemId, int howManyToGet)</c>
 /// is <c>public static</c> and enqueues the entire loop on Artisan's own <c>TaskManager</c>: lock YesAlready, target and
 /// interact with the nearest summoning bell, then per retainer holding the item - select it, "Entrust Items", open the
 /// item's context menu, type the quantity into <c>InputNumeric</c>, close, quit - aborting the moment the bags hold
@@ -56,28 +56,29 @@ namespace LazyCrafter.Adapters.Dispatch;
 ///
 /// Pinned against Artisan 4.0.5.19 - the build installed on the client - decompiled 2026-09-03 (SHA-256 of the
 /// decompiled DLL matches test-machine's installed copy: d7760c20...), batch members added 2026-09-04.
+/// Re-pinned for Artisan 5.0.5, which moved the class from <c>Artisan.IPC</c> to <c>Artisan.Retainers</c> and replaced
+/// <c>ATools</c> with <c>Available</c>; older builds are refused with the "update it" line.
 /// </summary>
 public sealed class RetainerFetch
 {
     public const string InternalName = "Artisan";
 
-    private const string RetainerInfo = "Artisan.IPC.RetainerInfo";
-    private const string ItemInfo = "Artisan.IPC.RetainerInfo.ItemInfo";
-    private const string TaskManager = "ECommons.Automation.LegacyTaskManager.TaskManager";
+    private const string RetainerInfo = "Artisan.Retainers.RetainerInfo";
+    private const string ItemInfo = "Artisan.Retainers.RetainerInfo.ItemInfo";
     private const string ListType = "Artisan.CraftingLists.NewCraftingList";
     private const string ListItemType = "Artisan.CraftingLists.ListItem";
     private const string ListOptionsType = "Artisan.CraftingLists.ListItemOptions";
 
     public static readonly ReflectionGuard.Pin Pin = new(
         InternalName,
-        MinVersion: new Version(4, 0, 5),
-        MaxVerified: new Version(5, 0, 2),
-        VerifiedAgainst: "Artisan 4.0.5.19 (installed build, decompiled 2026-09-03; batch overload 2026-09-04); installed 5.0.1.0 member-verified via GuardProbe (2026-12-09)",
+        MinVersion: new Version(5, 0, 5),
+        MaxVerified: new Version(5, 0, 6),
+        VerifiedAgainst: "Artisan 5.0.5.0 (installed build, member-verified via GuardProbe; behaviour read from the 5.0.5.0 source, 2026-12-29)",
         Members:
         [
-            // The gate: Artisan's retainer features are a no-op without AllaganTools ("Please enable Allagan Tools
-            // for retainer features"), and ATools folds in its own DisableAllaganTools setting.
-            new(RetainerInfo, "ATools", ReflectionGuard.MemberKind.StaticProperty),
+            // The gate: Artisan's retainer features are a no-op unless a plugin that knows the retainers' stock is
+            // running (AllaganTools or MogVault) and its integration is on in Artisan; Available folds both in.
+            new(RetainerInfo, "Available", ReflectionGuard.MemberKind.StaticProperty),
             // RestockFromRetainers does nothing at all unless RetainerData already knows the item is on a retainer;
             // GetRetainerItemCount is what fills it (and returns the total).
             new(RetainerInfo, "RetainerData", ReflectionGuard.MemberKind.Field),
@@ -89,16 +90,16 @@ public sealed class RetainerFetch
             new(RetainerInfo, "GetReachableRetainerBell", ReflectionGuard.MemberKind.StaticMethod),
             new(ItemInfo, "ItemId", ReflectionGuard.MemberKind.Property),
             new(ItemInfo, "Quantity", ReflectionGuard.MemberKind.Property),
-            // Progress: Artisan queues the whole session onto this one TaskManager.
+            // Progress: Artisan queues the whole session onto this one TaskManager (its members: TaskQueueMembers).
             new(RetainerInfo, "TM", ReflectionGuard.MemberKind.Field),
-            new(TaskManager, "IsBusy", ReflectionGuard.MemberKind.Property),
-            new(TaskManager, "Abort", ReflectionGuard.MemberKind.Method),
             // 0.1.3.0 batch path: the list-shaped overload's data shapes. NewCraftingList is a plain data class
             // (Recipes, OnlyRestockNonCrafted); ListItem is (ID = recipe row, Quantity, ListItemOptions); its
             // ListMaterials() extension multiplies each recipe's ingredient amounts by the list quantity.
-            new(ListType, "", ReflectionGuard.MemberKind.TypeOnly),
-            new(ListItemType, "", ReflectionGuard.MemberKind.TypeOnly),
-            new(ListOptionsType, "", ReflectionGuard.MemberKind.TypeOnly),
+            new(ListType, "Recipes", ReflectionGuard.MemberKind.Property),
+            new(ListItemType, "ID", ReflectionGuard.MemberKind.Property),
+            new(ListItemType, "Quantity", ReflectionGuard.MemberKind.Property),
+            new(ListItemType, "ListItemOptions", ReflectionGuard.MemberKind.Property),
+            new(ListOptionsType, "Skipping", ReflectionGuard.MemberKind.Property),
         ]);
 
     /// <summary>The list-shaped overload - same name as the per-item pin member, different parameter list, so it is
@@ -106,6 +107,21 @@ public sealed class RetainerFetch
     /// lives in Artisan and cannot be referenced at compile time.</summary>
     public static readonly ReflectionGuardExtensions.AliasMember BatchOverload =
         new(RetainerInfo, "RestockFromRetainers", "batch", [ListType]);
+
+    /// <summary>
+    /// The two members read off <c>RetainerInfo.TM</c>, looked up on whatever type the field is declared with instead
+    /// of a pinned name: 5.0.5.0 declares ECommons' LegacyTaskManager and Artisan's 5.0.6 source its NeoTaskManager,
+    /// and both carry these. <c>null</c> when either is gone, which the preflight reports before anything is queued.
+    /// </summary>
+    public static (PropertyInfo IsBusy, MethodInfo Abort)? TaskQueueMembers(Type declared)
+    {
+        var busy = declared.GetProperty("IsBusy", ReflectionGuard.Any);
+        var abort = declared.GetMethod("Abort", ReflectionGuard.Any, Type.EmptyTypes);
+        return busy?.PropertyType == typeof(bool) && abort is not null ? (busy, abort) : null;
+    }
+
+    private const string StockUnknown = "Artisan cannot see what the retainers hold - install/enable AllaganTools (InventoryTools) and make sure its integration is on in Artisan's settings";
+    private const string QueueUnknown = "this Artisan version changed its retainer task queue - wait for a LazyCrafter release that supports it, or move the materials by hand";
 
     private readonly ReflectionGuard _guard;
     private readonly IPluginLog _log;
@@ -148,8 +164,8 @@ public sealed class RetainerFetch
         if (r is null) return "Artisan's retainer hand-off is unavailable (see the error above)";
         try
         {
-            if (r.Property(ReflectionGuard.Key(RetainerInfo, "ATools")).GetValue(null) is not true)
-                return "Artisan's retainer features are off - install/enable AllaganTools (InventoryTools) and make sure Artisan's \"Disable Allagan Tools\" setting is unchecked";
+            if (TaskQueueMembers(r.Field(ReflectionGuard.Key(RetainerInfo, "TM")).FieldType) is null) return QueueUnknown;
+            if (r.Property(ReflectionGuard.Key(RetainerInfo, "Available")).GetValue(null) is not true) return StockUnknown;
             if (r.Method(ReflectionGuard.Key(RetainerInfo, "GetReachableRetainerBell")).Invoke(null, null) is null)
                 return "you are not standing next to a summoning bell - walk to one (inn, your house/apartment, or any city's markets) and press Dispatch again";
             if (Busy())
@@ -220,8 +236,8 @@ public sealed class RetainerFetch
         if (r is null) return "Artisan's retainer hand-off is unavailable";
         try
         {
-            if (r.Property(ReflectionGuard.Key(RetainerInfo, "ATools")).GetValue(null) is not true)
-                return "Artisan's retainer features are off - install/enable AllaganTools (InventoryTools) and make sure Artisan's \"Disable Allagan Tools\" setting is unchecked";
+            if (TaskQueueMembers(r.Field(ReflectionGuard.Key(RetainerInfo, "TM")).FieldType) is null) return QueueUnknown;
+            if (r.Property(ReflectionGuard.Key(RetainerInfo, "Available")).GetValue(null) is not true) return StockUnknown;
             if (r.Method(ReflectionGuard.Key(RetainerInfo, "GetReachableRetainerBell")).Invoke(null, null) is null)
                 return "you are not standing next to a summoning bell - walk to one and press Dispatch again";
             if (Busy())
@@ -290,9 +306,8 @@ public sealed class RetainerFetch
         if (r is null) return false;
         try
         {
-            var tm = r.Field(ReflectionGuard.Key(RetainerInfo, "TM")).GetValue(null);
-            if (tm is null) return false;
-            return r.Property(ReflectionGuard.Key(TaskManager, "IsBusy")).GetValue(tm) is true;
+            var field = r.Field(ReflectionGuard.Key(RetainerInfo, "TM"));
+            return field.GetValue(null) is { } tm && TaskQueueMembers(field.FieldType)?.IsBusy.GetValue(tm) is true;
         }
         catch (Exception ex)
         {
@@ -308,8 +323,8 @@ public sealed class RetainerFetch
         if (r is null) return;
         try
         {
-            var tm = r.Field(ReflectionGuard.Key(RetainerInfo, "TM")).GetValue(null);
-            if (tm is not null) r.Method(ReflectionGuard.Key(TaskManager, "Abort")).Invoke(tm, null);
+            var field = r.Field(ReflectionGuard.Key(RetainerInfo, "TM"));
+            if (field.GetValue(null) is { } tm) TaskQueueMembers(field.FieldType)?.Abort.Invoke(tm, null);
         }
         catch (Exception ex) { _log.Debug("Artisan RetainerInfo.TM.Abort() failed: {Msg}", ex.Message); }
     }
