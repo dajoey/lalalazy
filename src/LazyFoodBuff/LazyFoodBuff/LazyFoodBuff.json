@@ -2,6 +2,7 @@
   "Author": "dajoey",
   "Name": "LazyFoodBuff",
   "InternalName": "LazyFoodBuff",
+  "RepoUrl": "https://github.com/dajoey/lalalazy/tree/main/src/LazyFoodBuff",
   "Description": "Auto-eats food in combat duties with per-job selection, auto-select based on best stats, and a low-food warning.",
   "Punchline": "Never forget to eat your food again.",
   "ApplicableVersion": "any",

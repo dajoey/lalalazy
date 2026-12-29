@@ -15,6 +15,7 @@
   ],
   "CategoryTags": [ "utility" ],
   "InternalName": "LazyGearCollector",
+  "RepoUrl": "https://github.com/dajoey/lalalazy/tree/main/src/LazyGearCollector",
   "DalamudApiLevel": 15,
   "IconUrl": "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazygearcollector-icon.png",
   "ImageUrls": [ "" ],

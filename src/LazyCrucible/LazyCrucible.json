@@ -15,6 +15,7 @@
   ],
   "CategoryTags": [ "jobs", "utility" ],
   "InternalName": "LazyCrucible",
+  "RepoUrl": "https://github.com/dajoey/lalalazy/tree/main/src/LazyCrucible",
   "DalamudApiLevel": 15,
   "IconUrl": "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazycrucible-icon.png",
   "ImageUrls": [ "" ]

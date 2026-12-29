@@ -132,11 +132,15 @@ entry = next(e for e in entries if e.get('InternalName') == 'PvPSolver')
 changelog = entry.get('Changelog')
 if not changelog:
     raise SystemExit('ERROR: pluginmaster PvPSolver entry has no Changelog; refusing to embed stale template text')
+repo_url = (entry.get('RepoUrl') or '').strip()
+if not repo_url:
+    raise SystemExit('ERROR: pluginmaster PvPSolver entry has no RepoUrl; refusing to ship broken manifest')
 with open(path, encoding='utf-8-sig') as f:
     data = json.load(f)
 data['AssemblyVersion'] = version
 data['Changelog'] = changelog
-with open(path, 'w') as f:
+data['RepoUrl'] = repo_url
+with open(path, 'w', encoding='utf-8') as f:
     json.dump(data, f, indent=2)
 PY
 
@@ -153,6 +157,16 @@ with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as zf:
 PY
 
 cp "$STAGE/PvPSolver.json" "$OUT_DIR/PvPSolver.json"
+
+# Hard Dalamud manifest-contract gate (fail-closed): validate the freshly packaged
+# zip + standalone manifest against pluginmaster.json before committing or pushing.
+MANIFEST_GATE="$REPO_ROOT/tools/check-dalamud-manifest.py"
+if [ ! -f "$MANIFEST_GATE" ]; then
+  echo "ERROR: Dalamud manifest gate missing: $MANIFEST_GATE" >&2
+  exit 1
+fi
+echo "==> Running Dalamud manifest-contract gate..."
+"$PYTHON" "$MANIFEST_GATE" --repo-root "$REPO_ROOT" --plugin PvPSolver --channel "$CHANNEL"
 
 # ---------------------------------------------------------------------------
 # Release commit (2026-12-26, pinned finding p_04cfb4e3 / card t_b732df2c).

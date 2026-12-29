@@ -20,6 +20,7 @@ $ErrorActionPreference = 'Stop'
 $repoTools = Split-Path $PSScriptRoot -Parent
 $realScript = Join-Path $repoTools 'Package-Plugin.ps1'
 $realLinks  = Join-Path $repoTools 'PackageLinks.ps1'
+$realGate   = Join-Path $repoTools 'check-dalamud-manifest.py'
 $fail = 0
 function Check($name, $actual, $expected) {
     if ("$actual" -ceq "$expected") { Write-Host "PASS $name" } else { Write-Host "FAIL $name`n  expected $expected`n  actual   $actual"; $script:fail++ }
@@ -47,6 +48,7 @@ function New-ScratchRepo([string]$MasterRepoUrl, [string]$BuiltRepoUrl) {
     New-Item -ItemType Directory -Force -Path (Join-Path $scratch 'tools\tests'), $root, (Join-Path $scratch 'stub') | Out-Null
     Copy-Item $realScript (Join-Path $scratch 'tools\Package-Plugin.ps1')
     Copy-Item $realLinks (Join-Path $scratch 'tools\PackageLinks.ps1')
+    Copy-Item $realGate (Join-Path $scratch 'tools\check-dalamud-manifest.py')
     # tools/, stub/ and build output are ignored: only release-owned paths may ever be dirty.
     [IO.File]::WriteAllText((Join-Path $scratch '.gitignore'), ".vs/`nbin/`nobj/`nlib/`nstub/`ntools/`n", [Text.UTF8Encoding]::new($false))
     $utf8 = [Text.UTF8Encoding]::new($false)
@@ -73,7 +75,7 @@ function New-ScratchRepo([string]$MasterRepoUrl, [string]$BuiltRepoUrl) {
 "@, $utf8)
 
     # The built manifest: no RepoUrl unless the case says so (the pre-fix shape).
-    $built = '{"AssemblyVersion":"0.0.2.0","Author":"Test Author","Name":"GuardProbe","Punchline":"probe","Description":"probe","DalamudApiLevel":10'
+    $built = '{"InternalName":"GuardProbe","AssemblyVersion":"0.0.2.0","Author":"Test Author","Name":"GuardProbe","Punchline":"probe","Description":"probe","DalamudApiLevel":10'
     if ($BuiltRepoUrl) { $built += ',"RepoUrl":"' + $BuiltRepoUrl + '"' }
     $built += '}'
     [IO.File]::WriteAllText((Join-Path $scratch 'stub\built-manifest.json'), $built, $utf8)

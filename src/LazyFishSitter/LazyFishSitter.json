@@ -8,7 +8,7 @@
   "DalamudApiLevel": 15,
   "Tags": ["fishing", "lazy", "sit", "emote", "utility"],
   "CategoryTags": ["utility"],
-  "RepoUrl": "https://github.com/dajoey/lalalazy",
+  "RepoUrl": "https://github.com/dajoey/lalalazy/tree/main/src/LazyFishSitter",
   "AcceptsFeedback": false,
   "LoadRequiredState": 0,
   "LoadSync": false,

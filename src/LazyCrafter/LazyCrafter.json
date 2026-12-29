@@ -2,6 +2,7 @@
   "Author": "dajoey",
   "Name": "LazyCrafter",
   "InternalName": "LazyCrafter",
+  "RepoUrl": "https://github.com/dajoey/lalalazy/tree/main/src/LazyCrafter",
   "Description": "Catalogs every recipe you can craft, buckets them by how much effort the missing materials take, prices them with Universalis, and hands the missing-material work to Artisan / GBR / ARC / Lifestream.",
   "Punchline": "What can I make right now, what's it worth, and what would it take to make the rest?",
   "ApplicableVersion": "any",

@@ -561,6 +561,11 @@ if (-not $entry) {
     $entry.Tags = $manifest.Tags
     $entry.CategoryTags = $manifest.CategoryTags
     $entry.IconUrl = "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/$($PluginName.ToLower())-icon.png"
+    if (-not $entry.PSObject.Properties['RepoUrl']) {
+        $entry | Add-Member -NotePropertyName RepoUrl -NotePropertyValue $repoUrl
+    } elseif ([string]::IsNullOrWhiteSpace([string]$entry.RepoUrl)) {
+        $entry.RepoUrl = $repoUrl
+    }
     # Changelog was assigned only when creating a brand-new entry, so an existing plugin
     # kept the text it was first published with forever (fix 2026-08-02). Refresh it here,
     # but never blank a good field just because the CHANGELOG failed to parse.
@@ -618,6 +623,41 @@ if ($isNew) {
 # Save pluginmaster.json back with beautiful formatting (explicit UTF-8 without BOM)
 $masterJsonOut = $masterList | ConvertTo-Json -Depth 100
 [System.IO.File]::WriteAllText($masterPath, $masterJsonOut, [System.Text.UTF8Encoding]::new($false))
+
+# 5b. Hard Dalamud manifest-contract gate (fail-closed): validate the freshly packaged
+#     zip + standalone manifest against pluginmaster.json BEFORE any git commit, push,
+#     or GitHub Release publish so a broken manifest cannot ship.
+$manifestGate = Join-Path $PSScriptRoot 'check-dalamud-manifest.py'
+if (-not (Test-Path $manifestGate)) {
+    throw "Dalamud manifest gate missing: $manifestGate. Refusing to commit or publish."
+}
+$gatePython = $null
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try {
+    foreach ($candidate in @('python', 'py -3', 'python3')) {
+        $parts = @($candidate -split ' ')
+        if (-not (Get-Command $parts[0] -ErrorAction SilentlyContinue)) { continue }
+        $probeArgs = @($parts | Select-Object -Skip 1) + @('--version')
+        $null = @(& $parts[0] @probeArgs 2>&1)
+        if ($LASTEXITCODE -eq 0) { $gatePython = $parts; break }
+    }
+} finally { $ErrorActionPreference = $prevEap }
+if (-not $gatePython) {
+    throw "Python not found for tools/check-dalamud-manifest.py. Refusing to commit or publish."
+}
+Write-Host "Running Dalamud manifest-contract gate..."
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try {
+    $gateArgs = @($gatePython | Select-Object -Skip 1) + @($manifestGate, '--repo-root', "$RepoRoot", '--plugin', $PluginName, '--channel', $Channel)
+    $gateOut = @(& $gatePython[0] @gateArgs 2>&1)
+    $gateCode = $LASTEXITCODE
+} finally { $ErrorActionPreference = $prevEap }
+if ($gateCode -ne 0) {
+    throw "Dalamud manifest-contract gate FAILED for $PluginName ($Channel) (exit $gateCode). Nothing was committed or published:`n$($gateOut -join "`n")"
+}
+if ($gateOut) { Write-Host ($gateOut -join "`n") }
 
 # 6. Release commit, push, then publish (fix 2026-10-04). Everything this run wrote is
 #    committed (release-owned paths only), pushed to origin/main, and the pushed SHA is

@@ -2,6 +2,7 @@
   "Author": "dajoey",
   "Name": "LazyRetainerLive",
   "InternalName": "LazyRetainerLive",
+  "RepoUrl": "https://github.com/dajoey/lalalazy/tree/main/src/LazyRetainerLive",
   "Description": "Serves the logged-in character's live retainer and venture state on loopback HTTP (127.0.0.1:10504) so the ffxiv dashboard relay can show real-time venture countdowns instead of AutoRetainer's occasionally-stale file cache.",
   "Punchline": "Real-time retainer venture countdowns for your dashboard.",
   "ApplicableVersion": "any",

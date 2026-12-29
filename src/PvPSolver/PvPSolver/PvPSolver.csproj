@@ -28,6 +28,7 @@ v0.1.0.12 - 2026-08-06: Upstream sync (RotationSolverReborn 35ceb6e82) - all 21 
 v0.1.0.11 - 2026-08-03: Fixed per-frame 'no rotation found' log spam outside PvP (issue #3) - UpdateCustomRotation returns early when not in PvP and the remaining no-rotation warnings are throttled.</Changelog>
     <Author>dajoey</Author>
     <IconUrl>https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/pvpsolver-icon.png</IconUrl>
+    <RepoUrl>https://github.com/dajoey/lalalazy/tree/main/src/PvPSolver</RepoUrl>
     <DalamudApiLevel>15</DalamudApiLevel>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Platforms>x64</Platforms>

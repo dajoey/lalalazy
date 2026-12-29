@@ -38,6 +38,7 @@ function New-ScratchRepo {
         '[{"Name":"Probe Plugin","InternalName":"Probe","AssemblyVersion":"0.0.0.0","TestingAssemblyVersion":"0.1.0.0"}]', $utf8)
     [IO.File]::WriteAllText((Join-Path $dir 'src/Probe/a.txt'), "a", $utf8)
     & git -C $dir init -q -b main 2>&1 | Out-Null
+    & git -C $dir config core.autocrlf false
     & git -C $dir -c user.name=t -c user.email=t@t add -A 2>&1 | Out-Null
     & git -C $dir -c user.name=t -c user.email=t@t commit -q -m init 2>&1 | Out-Null
     & git -C $dir config user.name t
@@ -95,7 +96,8 @@ try {
     & git clone -q --bare $repo $origin 2>&1 | Out-Null
     & git -C $repo remote add origin $origin
     & git -C $repo fetch -q origin 2>&1 | Out-Null
-    & git clone -q $origin $other 2>&1 | Out-Null
+    & git clone -q -c core.autocrlf=false $origin $other 2>&1 | Out-Null
+    & git -C $other config core.autocrlf false
     [IO.File]::AppendAllText((Join-Path $other 'README.md'), "`nbot line`n", $utf8)
     & git -C $other -c user.name=bot -c user.email=b@b commit -q -am "docs: README [readme-status]" 2>&1 | Out-Null
     & git -C $other push -q origin HEAD:main 2>&1 | Out-Null

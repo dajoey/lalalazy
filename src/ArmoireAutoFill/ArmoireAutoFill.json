@@ -15,6 +15,7 @@
     "utility"
   ],
   "InternalName": "ArmoireAutoFill",
+  "RepoUrl": "https://github.com/dajoey/lalalazy/tree/main/src/ArmoireAutoFill",
   "DalamudApiLevel": 15,
   "IconUrl": "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/armoire-icon.png",
   "ImageUrls": [

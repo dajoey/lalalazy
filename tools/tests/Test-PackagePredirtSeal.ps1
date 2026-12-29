@@ -14,6 +14,7 @@ $ErrorActionPreference = 'Stop'
 $repoTools = Split-Path $PSScriptRoot -Parent
 $realScript = Join-Path $repoTools 'Package-Plugin.ps1'
 $realLinks  = Join-Path $repoTools 'PackageLinks.ps1'
+$realGate   = Join-Path $repoTools 'check-dalamud-manifest.py'
 $fail = 0
 function Check($name, $actual, $expected) {
     if ("$actual" -ceq "$expected") { Write-Host "PASS $name" } else { Write-Host "FAIL $name`n  expected $expected`n  actual   $actual"; $script:fail++ }
@@ -34,6 +35,7 @@ function New-ScratchRepo {
     New-Item -ItemType Directory -Force -Path (Join-Path $scratch 'tools\tests'), (Join-Path $scratch 'src\GuardProbe'), (Join-Path $scratch 'stub') | Out-Null
     Copy-Item $realScript (Join-Path $scratch 'tools\Package-Plugin.ps1')
     Copy-Item $realLinks (Join-Path $scratch 'tools\PackageLinks.ps1')
+    Copy-Item $realGate (Join-Path $scratch 'tools\check-dalamud-manifest.py')
 
     # tools/ and stub/ are ignored: only release-owned paths may ever be dirty here.
     [IO.File]::WriteAllText((Join-Path $scratch '.gitignore'), ".vs/`nbin/`nobj/`nlib/`nstub/`ntools/`n", [Text.UTF8Encoding]::new($false))
@@ -91,7 +93,7 @@ function New-ScratchRepo {
     [IO.File]::WriteAllText($stubPs1, @"
 `$out = Join-Path '$scratch' 'src\GuardProbe\bin\Release'
 New-Item -ItemType Directory -Force -Path `$out | Out-Null
-`$m = @{ AssemblyVersion = '0.0.2.0'; Author = 'Test Author'; Name = 'GuardProbe'; Punchline = 'probe'; Description = 'probe'; DalamudApiLevel = 10 }
+`$m = @{ InternalName = 'GuardProbe'; AssemblyVersion = '0.0.2.0'; Author = 'Test Author'; Name = 'GuardProbe'; Punchline = 'probe'; Description = 'probe'; DalamudApiLevel = 10 }
 [IO.File]::WriteAllText((Join-Path `$out 'GuardProbe.json'), (`$m | ConvertTo-Json), [Text.UTF8Encoding]::new(`$false))
 Set-Content -Path (Join-Path `$out 'GuardProbe.dll') -Value 'stub dll'
 "@)

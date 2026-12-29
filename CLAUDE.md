@@ -23,6 +23,19 @@ All four version locations MUST match in every release commit for any plugin `<P
   offered in the installer, with no error on the plugin's own row. Package-Plugin.ps1 sets it
   from the built manifest since 2026-08-01; before that fix every packager-produced testing
   build was invisible (LazyFoodBuff 0.1.2.0, LazyGearCollector 0.0.1.0).
+- **Dalamud manifest-contract gate is mandatory (`tools/check-dalamud-manifest.py`).**
+  Both `tools/Package-Plugin.ps1` and `tools/package-pvpsolver.sh` run
+  `python tools/check-dalamud-manifest.py --plugin <Plugin> --channel <production|testing>`
+  as a hard, fail-closed gate right before commit/push/publish and abort on any mismatch:
+  `InternalName`, exact `RepoUrl` matching `pluginmaster.json` (Dalamud pairs installed
+  plugins to feed entries by `InternalName == && RepoUrl ==` and grays out "Receive plugin
+  testing versions" whenever they differ), `AssemblyVersion`/`TestingAssemblyVersion`,
+  `DalamudApiLevel`/`TestingDalamudApiLevel`, `IsTestingExclusive` vs `0.0.0.0`, standalone
+  vs in-zip `<Plugin>.json` parity, and download URL version/asset match.
+  **`curl -I` HTTP 200 on a zip NEVER proves a Dalamud install or channel-switch path** —
+  it only proves the bytes exist. Always validate the zip manifest itself with
+  `python tools/check-dalamud-manifest.py --plugin <Plugin> --channel <production|testing> --remote`
+  (or `--audit-all` across the suite).
 - **No two presets may share a numeric value — run `python tools/check-preset-ids.py .` before every release.** Duplicate values in the `Preset` enum are legal C# with no warning, but `PresetStorage.BuildPresets` assigns with `dict[preset] = ...`, so the two names collapse to one entry: one becomes unreachable in the UI and in `PresetsByName`, and `IsEnabled(A)` silently reads B's bit. It ships looking fine and behaving wrong. This has bitten twice, both from an upstream merge claiming a value this fork already used — 2026-08-30 (BLU 70026/70027) and 2026-09-20 (`Phantom_RedMage_OccultLibra_Refresh` vs `Phantom755_RequireWeakness` at 110140).
 - **When you must renumber to break a collision, renumber the side that has NEVER SHIPPED.** Presets persist by value in `EnabledActionsV6`, so renumbering one that has already shipped silently switches an existing user onto a different feature. A preset that upstream just added and this fork has never released is free to move; one this fork has published is not. If both sides have shipped it is a product decision — escalate, do not pick. Move the region's `//Last Value =` comment with it.
 - **Never use `git push --force` or `git commit --amend` on this repo.**
@@ -101,7 +114,7 @@ TEST BUILD (default for every change):
 3. tools/Package-Plugin.ps1 -PluginName <Plugin> -Channel testing   (it commits the release commit itself and pushes it — see step 6)
 4. ** VERIFY: git show HEAD -- pluginmaster.json — ONLY TestingAssemblyVersion + TestingDalamudApiLevel + DownloadLinkTesting moved; AssemblyVersion and the production links untouched, no regression **
 4b. ** VERIFY: DownloadLinkTesting == https://github.com/dajoey/lalalazy/releases/download/<Plugin>-v<version>/<Plugin>-testing.zip (a testing-exclusive plugin's Install/Update move with it). A raw.githubusercontent.com link means the packager printed "GitHub Release publish failed" and pushed the raw fallback: fix the cause, re-run with -Republish **
-5. ** VERIFY: extract manifest from plugins/<Plugin>/testing/testing.zip — version == TestingAssemblyVersion **
+5. ** VERIFY: `python tools/check-dalamud-manifest.py --plugin <Plugin> --channel testing` (run automatically by both packagers before commit/push; re-run with `--remote` after publish). `curl -I` HTTP 200 on a zip never proves a Dalamud install or channel-switch path **
 6. The packager already made the release commit (src/<Plugin>, plugins/<Plugin>, pluginmaster.json ONLY — it refuses the run if anything else is dirty, so commit your source changes, and every other plugin's prep for a joint release, BEFORE packaging) and pushed it; the release tag names exactly that pushed commit
 7. python tools/check-release-tags.py — MUST exit 0 (every release tag names its own release commit on origin/main)
 8. Verify in-game from the testing channel
@@ -110,7 +123,7 @@ PROMOTE TO PRODUCTION (only after in-game verification):
 1. Same csproj version — no new bump
 2. tools/Package-Plugin.ps1 -PluginName <Plugin> -Channel production
 3. ** VERIFY: git show HEAD -- pluginmaster.json — AssemblyVersion increased to the tested version, no regression; DownloadLinkInstall/Update == .../releases/download/<Plugin>-v<version>/<Plugin>.zip **
-4. ** VERIFY: extract manifest from plugins/<Plugin>/latest/latest.zip — version == AssemblyVersion **
+4. ** VERIFY: `python tools/check-dalamud-manifest.py --plugin <Plugin> --channel production` (and `--remote` after publish; `curl -I` HTTP 200 never proves a Dalamud install or channel-switch path) **
 5. The packager already committed and pushed (same paths as a testing build); the release's tag keeps naming its own release commit
 6. python tools/check-release-tags.py — MUST exit 0
 

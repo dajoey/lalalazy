@@ -5,7 +5,7 @@
     <Version>1.3.1.9</Version>
     <Description>Lazy Currency Spender - FFXIV Plugin to find the best options to spend your ingame currency. Fork of CurrencySpender by Blackcatz1911.</Description>
     <PackageProjectUrl>https://github.com/dajoey/lalalazy</PackageProjectUrl>
-    <RepoUrl>https://github.com/dajoey/lalalazy</RepoUrl>
+    <RepoUrl>https://github.com/dajoey/lalalazy/tree/main/src/LazyCurrencySpender</RepoUrl>
     <PackageLicenseExpression>AGPL-3.0-or-later</PackageLicenseExpression>
     <IsPackable>false</IsPackable>
     <Platforms>x64</Platforms>

@@ -2,6 +2,7 @@
   "Author": "daemitus, MidoriKami, dajoey",
   "Name": "Lazy WT Math",
   "InternalName": "LazyWTMath",
+  "RepoUrl": "https://github.com/dajoey/lalalazy/tree/main/src/LazyWTMath",
   "Description": "Adds row probabilities to the Wondrous Tails display along with the average probability of what would happen if you shuffled. Upgraded for modern FFXIV.",
   "Punchline": "FFXIV Wondrous Tails probability calculator.",
   "ApplicableVersion": "any",

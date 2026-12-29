@@ -13,6 +13,7 @@
   ],
   "CategoryTags": [ "utility" ],
   "InternalName": "LazySkywardTracker",
+  "RepoUrl": "https://github.com/dajoey/lalalazy/tree/main/src/LazySkywardTracker",
   "DalamudApiLevel": 15,
   "IconUrl": "https://raw.githubusercontent.com/dajoey/lalalazy/main/LalaImages/lazyskywardtracker-icon.png",
   "ImageUrls": [ "" ],
