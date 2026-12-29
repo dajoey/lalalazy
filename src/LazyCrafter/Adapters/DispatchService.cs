@@ -77,9 +77,8 @@ public sealed class DispatchService : IDisposable
     /// </summary>
     public KnightshopperDispatch Knightshopper => _ks ??= new KnightshopperDispatch(Plugin.Pi, _log);
 
-    private RecipeGraph? _graph;
-    private VentureResolver? _ventures;
-    private Tiering? _tiering;
+    private DispatchCore? _core;
+    private RecipeGraph? _graph => _core?.Graph;
     private VendorLocator? _vendors;
     private VendorContextProvider? _vendorCtx;
 
@@ -347,12 +346,7 @@ public sealed class DispatchService : IDisposable
     {
         var gd = _plugin.GameData;
         if (gd is null) { Say("game data is still loading; try again in a moment.", error: true); return false; }
-        if (_graph is null)
-        {
-            _graph = new RecipeGraph(gd);
-            _ventures = new VentureResolver(gd);
-            _tiering = new Tiering(_graph, new SourceClassifier(gd, _graph, _ventures, _plugin.Player.Retainers, _plugin.Player.GatheredItems));
-        }
+        _core ??= new DispatchCore(gd);
         return true;
     }
 
@@ -361,8 +355,8 @@ public sealed class DispatchService : IDisposable
     {
         var gd = _plugin.GameData;
         if (gd is null) return null;
-        _graph ??= new RecipeGraph(gd);
-        return _graph.RecipeFor(itemId, preferJob);
+        _core ??= new DispatchCore(gd);
+        return _core.Graph.RecipeFor(itemId, preferJob);
     }
 
     public VendorLocator Vendors => _vendors ??= new VendorLocator(Plugin.Data.GameData, line => _log.Information("{Line}", line), line => _log.Warning("{Line}", line));
@@ -440,7 +434,7 @@ public sealed class DispatchService : IDisposable
         if (!EnsureCore()) return null;
         var (cart, totals) = _plugin.Catalog.LiveCart();
         var lines = cart.Select(l => new DispatchPlan.Line(l.Assessment, l.Crafts)).ToList();
-        return DispatchPlan.Build(lines, totals.Totals, _graph!, _ventures!, _plugin.Player.Retainers, _plugin.Player.GatheredItems, _plugin.Inventory, Shops(), Farm());
+        return DispatchPlan.Build(lines, totals.Totals, _graph!, _core!.Ventures, _plugin.Player.Retainers, _plugin.Player.GatheredItems, _plugin.Inventory, Shops(), Farm());
     }
 
     // ------------------------------------------------------------- entry points
@@ -548,7 +542,7 @@ public sealed class DispatchService : IDisposable
     public void VentureOne(uint itemId, int quantity)
     {
         if (!EnsureCore()) return;
-        var match = _ventures!.ResolveBest(itemId, _plugin.Player.Retainers, _plugin.Player.GatheredItems);
+        var match = _core!.Ventures.ResolveBest(itemId, _plugin.Player.Retainers, _plugin.Player.GatheredItems);
         if (match is null) { Say($"no managed retainer qualifies for a {Name(itemId)} venture.", error: true); return; }
         Arc.Dispatch(new Dictionary<uint, int> { [itemId] = quantity }, _plugin.Player.ContentId, Name);
     }
@@ -1226,11 +1220,11 @@ public sealed class DispatchService : IDisposable
     {
         if (_snap is null || !EnsureCore()) return null;
         _plugin.Inventory.DropMemo();
-        var assessed = _tiering!.AssessCart(remaining.Select(l => (l.RecipeId, l.Crafts)), _plugin.Inventory);
+        var assessed = _core!.TieringFor(_plugin.Player.Retainers, _plugin.Player.GatheredItems).AssessCart(remaining.Select(l => (l.RecipeId, l.Crafts)), _plugin.Inventory);
         var lines = assessed.Lines
             .Select(a => new DispatchPlan.Line(a, remaining.First(r => r.RecipeId == a.RecipeId).Crafts))
             .ToList();
-        return DispatchPlan.Build(lines, assessed.Totals, _graph!, _ventures!, _plugin.Player.Retainers, _plugin.Player.GatheredItems, _plugin.Inventory, Shops(), Farm());
+        return DispatchPlan.Build(lines, assessed.Totals, _graph!, _core!.Ventures, _plugin.Player.Retainers, _plugin.Player.GatheredItems, _plugin.Inventory, Shops(), Farm());
     }
 
     /// <summary>The distinct ingredient ids the queued batch session demands - the stall guard's progress signal.</summary>
