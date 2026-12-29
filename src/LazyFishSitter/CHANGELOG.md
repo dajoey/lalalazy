@@ -1,4 +1,7 @@
-﻿## v0.1.5.9 (2026-11-16) [testing]
+﻿## v0.1.5.10 (2026-12-29)
+- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).
+
+## v0.1.5.9 (2026-11-16) [testing]
 - A sit command without a leading slash is no longer sent and no longer uses up the trip's sends; this repeats the note that was missing from the previous build.
 
 ## v0.1.5.8 (2026-11-16) [testing]
