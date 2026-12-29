@@ -1,0 +1,4 @@
+{
+  "_comment": "Plugins listed under holds are skipped by automatic 7-day testing->production promotion (~/ops/lalalazy-auto-promote.py on jobunthree). Add an entry with reason and since (YYYY-MM-DD) to pause a plugin; remove it to resume.",
+  "holds": {}
+}
