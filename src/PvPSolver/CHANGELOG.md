@@ -1,3 +1,6 @@
+## v0.1.2.48 (2026-12-29)
+- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).
+
 ## v0.1.2.47 (2026-12-26) [testing]
 - Time until the next charge of a multi-charge action: read as the recast total over the level-100 charge count minus the elapsed time. This replaces the charge-counter and modulo walk, which could misread the wait while a charge was recovering. The recast groups are looked up by the adjusted action id.
 - Cooldown delay removal: the frame time the adjustment is computed from is scaled by the game speed multiplier, so the arithmetic stays in game time (the multiplier is 1.0 in normal play, so nothing changes there).
