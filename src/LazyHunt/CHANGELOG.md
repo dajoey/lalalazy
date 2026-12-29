@@ -1,4 +1,7 @@
-﻿## v0.1.0.3 (2026-11-30) [testing]
+﻿## v0.1.0.4 (2026-12-29) [testing]
+- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).
+
+## v0.1.0.3 (2026-11-30) [testing]
 - The A-rank list now scrolls inside its card with a fixed height of up to 14 rows: the header row stays visible while the list scrolls, and the settings card keeps its natural height when Sonar lists many A ranks.
 - Table cells carry horizontal padding, and a value longer than its column ends in an ellipsis with a hover tooltip instead of touching a column rule at the default window width.
 
