@@ -1,4 +1,7 @@
-﻿## v0.1.9.25 (2026-11-16) [testing]
+﻿## v0.1.9.26 (2026-12-29)
+- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).
+
+## v0.1.9.25 (2026-11-16) [testing]
 - The suggestion note now stays on screen at the screen edges.
 
 ## v0.1.9.24 (2026-11-15) [testing]
