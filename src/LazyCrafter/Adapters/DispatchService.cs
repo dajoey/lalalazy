@@ -1641,7 +1641,8 @@ public sealed class DispatchService : IDisposable
                     if (_plan.Gathers.Count > 0)
                     {
                         SetStatus("GBR gather list");
-                        var n = Gbr.Dispatch(_plan.GatherDictionary(), Name);
+                        _plugin.Inventory.DropMemo();
+                        var n = Gbr.Dispatch(_plan.GatherTargets(_plugin.Inventory.CountInBags), Name);
                         if (n > 0)
                         {
                             _plugin.Inventory.DropMemo();

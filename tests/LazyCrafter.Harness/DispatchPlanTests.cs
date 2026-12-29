@@ -44,12 +44,19 @@ internal static class DispatchPlanTests
                 && p.Crafts[1] is { RecipeId: World.SwordRecipe, Crafts: 1, Depth: 0 }
                 && p.Deferred.Count == 0;
         }),
+        ("GBR gets the total to hold: missing + what the bags already have, per item", () =>
+        {
+            // Sword x3 needs 6 Ingot = 12 Ore; 11 in the bags -> 1 missing. GBR must be told 12, not 1.
+            var inv = new FakeInventory().Set(World.Ore, 11).Set(World.Coal, 6).Set(World.Leather, 3);
+            var p = Plan([], inv, (World.SwordRecipe, 3));
+            return p.Gathers.Sum(g => g.Quantity) == 1 && p.GatherTargets(inv.CountInBags) is { Count: 1 } t && t[World.Ore] == 12;
+        }),
         ("regular-node material -> GBR gather list; the craft that needs it is queued AfterGather", () =>
         {
             // Sword: Ingot needs Ore (regular node, MIN 10) - no Ore on hand, Coal + Leather on hand.
             var p = Plan([], new FakeInventory().Set(World.Coal, 2).Set(World.Leather, 1), (World.SwordRecipe, 1));
             return p.Gathers.Count == 1 && p.Gathers[0] is { ItemId: World.Ore, Quantity: 4, Kind: SourceKind.RegularNode }
-                && p.GatherDictionary()[World.Ore] == 4
+                && p.GatherTargets(_ => 0)[World.Ore] == 4
                 && p.Crafts.Count == 2 && p.Crafts[0].RecipeId == World.IngotBsm && p.Crafts[0].AfterGather && p.Crafts[1].AfterGather
                 && p.Ventures.Count == 0 && p.Deferred.Count == 0;
         }),

@@ -98,7 +98,7 @@ public sealed class GbrDispatch
     }
 
     /// <summary>
-    /// Create (replacing) the "LazyCrafter" auto-gather list from <paramref name="materials"/> (itemId → quantity) and start
+    /// Create (replacing) the "LazyCrafter" auto-gather list from <paramref name="materials"/> (itemId → total to hold) and start
     /// auto-gather. Must run on the framework thread (GBR mutates its list manager unguarded). Returns the number of
     /// items GBR accepted, or -1 after a refused hand-off (already reported to chat).
     /// </summary>

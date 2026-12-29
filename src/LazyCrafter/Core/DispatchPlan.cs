@@ -140,7 +140,13 @@ public static class DispatchPlan
 
         /// <summary>Work we can hand off. A retrieval is <b>not</b> work - only the player can do it.</summary>
         public bool HasWork => Ventures.Count + Gathers.Count + Crafts.Count + Catches.Count + Hunts.Count > 0;
-        public Dictionary<uint, int> GatherDictionary() => Gathers.GroupBy(g => g.ItemId).ToDictionary(g => g.Key, g => g.Sum(x => x.Quantity));
+        /// <summary>
+        /// The gather list for GBR. Its quantities are totals to hold, not units to add: it gathers while the bags hold
+        /// fewer. So each missing amount goes on top of what <paramref name="inBags"/> reports now; passing the missing
+        /// amount alone makes GBR skip an item as soon as the bags already hold that many.
+        /// </summary>
+        public Dictionary<uint, int> GatherTargets(Func<uint, int> inBags) => Gathers.GroupBy(g => g.ItemId)
+            .ToDictionary(g => g.Key, g => Math.Max(0, inBags(g.Key)) + g.Sum(x => x.Quantity));
         public Dictionary<uint, int> VentureDictionary() => Ventures.GroupBy(v => v.ItemId).ToDictionary(g => g.Key, g => g.Sum(x => x.Quantity));
     }
 
