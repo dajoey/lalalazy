@@ -71,8 +71,20 @@ public static class HuntLoop
 
     public enum Step { Done, HuntMore, GiveUp }
 
-    /// <summary>Kills to ask for when <paramref name="remaining"/> items are still missing: one per item, clamped.</summary>
-    public static int KillsFor(int remaining) => Math.Clamp(remaining, MinKills, MaxKills);
+    /// <summary>
+    /// Kills to ask for when <paramref name="remaining"/> items are still missing, clamped. The first batch asks for
+    /// one per item. Later batches use the drop rate seen so far (<paramref name="gained"/> items from
+    /// <paramref name="kills"/> kills), or double the kills so far when nothing has dropped: asking for one per item
+    /// again makes every batch smaller and a dry one likelier, which gives up on drops that are only uncommon.
+    /// A batch still ends as soon as the bags hold enough, so a high estimate costs no extra kills.
+    /// </summary>
+    public static int KillsFor(int remaining, int gained = 0, int kills = 0)
+    {
+        var want = kills <= 0 ? remaining
+            : gained <= 0 ? Math.Max(remaining, kills * 2L)
+            : ((long)remaining * kills + gained - 1) / gained;
+        return (int)Math.Clamp(want, MinKills, MaxKills);
+    }
 
     /// <summary>
     /// After a batch ends: <paramref name="need"/> items were wanted, <paramref name="gained"/> have landed since the

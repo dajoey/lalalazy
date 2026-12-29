@@ -227,6 +227,8 @@ public sealed class DispatchService : IDisposable
         public int Batches { get; set; }
         public int DryBatches { get; set; }
         public int BestGained { get; set; }
+        /// <summary>Kills asked for so far; with the items gained it gives the drop rate the next batch is sized by.</summary>
+        public int Kills { get; set; }
         public int MobIndex { get; set; }
     }
     private DateTime _nextHeartbeat = DateTime.MinValue;
@@ -2084,15 +2086,16 @@ public sealed class DispatchService : IDisposable
         if (WaitForWahToolsIdle()) { if (Current != Phase.Hunts) Enter(Phase.Hunts); return; }
         _plugin.Inventory.DropMemo();
         var gained = _plugin.Inventory.CountInBags(run.Hunt.ItemId) - run.Before;
-        var kills = HuntLoop.KillsFor(run.Hunt.Quantity - Math.Max(0, gained));
+        var kills = HuntLoop.KillsFor(run.Hunt.Quantity - Math.Max(0, gained), gained, run.Kills);
         while (run.MobIndex < run.Hunt.Mobs.Count)
         {
             var mob = run.Hunt.Mobs[run.MobIndex];
             if (WahTools.Hunt(mob, kills))
             {
                 run.Batches++;
+                run.Kills += kills;
                 _huntStall.Reset();
-                Say($"WahTools: hunting {kills} for {Name(run.Hunt.ItemId)} ({Math.Max(0, gained)} of {run.Hunt.Quantity}, batch {run.Batches}).");
+                Say($"WahTools: hunting up to {kills} for {Name(run.Hunt.ItemId)} ({Math.Max(0, gained)} of {run.Hunt.Quantity}, batch {run.Batches}).");
                 Enter(Phase.WaitHunt);
                 SetStatus("waiting for WahTools Hunter");
                 return;
