@@ -295,5 +295,27 @@ internal static class LoopTests
                 && d1.Plan.Gathers[0].ItemId == World.Ore
                 && d1.Plan.Deferred.Count >= 1;
         }),
+
+        // ---- Partly finished crafts are credited, not re-made (card t_9e2fce96, defect 2). Both service
+        // branches route the bag measurement through CreditedCrafts; these pin its arithmetic and the
+        // cart-line effect the service's credit produces.
+
+        ("CreditedCrafts: units made -> whole crafts, floored and clamped to the planned line", () =>
+            DispatchLoop.CreditedCrafts(2, 1, 3) == 2    // 2 of 3 made: credit 2, re-make only 1
+            && DispatchLoop.CreditedCrafts(0, 1, 3) == 0 // nothing landed: no credit
+            && DispatchLoop.CreditedCrafts(3, 1, 3) == 3 // full run
+            && DispatchLoop.CreditedCrafts(9, 1, 3) == 3 // over-production clamps to the line
+            && DispatchLoop.CreditedCrafts(5, 3, 2) == 1 // 5 units of a x3 recipe: 1 craft ran
+            && DispatchLoop.CreditedCrafts(2, 3, 2) == 0 // 2 units are less than one craft: no credit
+        ),
+        ("a DispatchLoop line credited 2 of 3 leaves exactly 1 on the cart", () =>
+        {
+            var rig2 = new Rig();
+            rig2.Inv.Set(World.Ore, 400).Set(World.Coal, 200);   // stock for the whole line and more
+            var loop2 = rig2.Loop((World.IngotBsm, 3));
+            if (loop2.Begin().Outcome != DispatchLoop.Outcome.Wave) return false;
+            loop2.CraftDone(World.IngotBsm, DispatchLoop.CreditedCrafts(2, 1, 3));   // made 2 of 3
+            return loop2.Remaining.Count == 1 && loop2.Remaining[0] is { RecipeId: World.IngotBsm, Crafts: 1 };
+        }),
     };
 }

@@ -69,6 +69,14 @@ public sealed class DispatchLoop
         _doneByRecipe[recipeId] = _doneByRecipe.GetValueOrDefault(recipeId) + crafts;
     }
 
+    /// <summary>
+    /// Crafts to credit a depth-0 line after Artisan went idle: <paramref name="made"/> result units of
+    /// <paramref name="resultAmount"/> per craft, over a line planned for <paramref name="planned"/> crafts.
+    /// Floors to whole crafts and clamps to the line.
+    /// </summary>
+    public static int CreditedCrafts(int made, int resultAmount, int planned) =>
+        Math.Clamp(made / Math.Max(1, resultAmount), 0, planned);
+
     /// <summary>First pass: plan from the bags as they are.</summary>
     public Decision Begin() => Advance(progressed: true);
 

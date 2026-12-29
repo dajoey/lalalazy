@@ -51,6 +51,17 @@ internal static class DispatchPlanTests
             var p = Plan([], inv, (World.SwordRecipe, 3));
             return p.Gathers.Sum(g => g.Quantity) == 1 && p.GatherTargets(inv.CountInBags) is { Count: 1 } t && t[World.Ore] == 12;
         }),
+        ("GatherTargets driven by the NQ-only counter: 0 NQ held (the stock is HQ) + 1 missing -> GBR is told 1, not 12", () =>
+        {
+            // Same plan as above; only the counting function differs. CountNqInBags reads 0 when every
+            // held copy is HQ, so the target is exactly the missing 1 - CountInBags' 11 would send GBR
+            // after 12 and over-gather by 11 (card t_9e2fce96, defect 1).
+            var inv = new FakeInventory().Set(World.Ore, 11).Set(World.Coal, 6).Set(World.Leather, 3);
+            var p = Plan([], inv, (World.SwordRecipe, 3));
+            return p.Gathers.Count == 1 && p.Gathers[0] is { ItemId: World.Ore, Quantity: 1 }
+                && p.GatherTargets(_ => 0)[World.Ore] == 1
+                && p.GatherTargets(_ => 11)[World.Ore] == 12;
+        }),
         ("regular-node material -> GBR gather list; the craft that needs it is queued AfterGather", () =>
         {
             // Sword: Ingot needs Ore (regular node, MIN 10) - no Ore on hand, Coal + Leather on hand.

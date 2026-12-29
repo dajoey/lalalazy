@@ -231,6 +231,22 @@ public sealed class AllaganInventory : IInventory, IDisposable
     }
 
     /// <summary>
+    /// NQ units physically in the four bags + the crystal pouch - the count a gather can actually add to. The
+    /// gather target is told this, never <see cref="CountInBags"/>: GatherBuddyReborn stops at an NQ-only
+    /// count, so with 5 HQ held, 0 NQ and 1 missing, the NQ + HQ total made it gather 6 instead of 1
+    /// (card t_9e2fce96). Never memoised, so what a finished gather landed is counted on the next pass.
+    /// </summary>
+    public int CountNqInBags(uint itemId) => NqViaClient(itemId);
+
+    /// <summary>Current character's bags + crystals via the client, NQ only - the same call GBR trusts.</summary>
+    private static unsafe int NqViaClient(uint itemId)
+    {
+        var im = InventoryManager.Instance();
+        if (im == null) return 0;
+        return im->GetInventoryItemCount(itemId, false, false, false, 0);
+    }
+
+    /// <summary>
     /// <see cref="CountInBags"/> plus the collectable copies in the four bags - "how many of this did a craft make?".
     /// The client's item count leaves collectables out, so a finished collectable craft measured with
     /// <see cref="CountInBags"/> reads as zero made and is crafted again. The two stay separate because a

@@ -1644,7 +1644,10 @@ public sealed class DispatchService : IDisposable
                     {
                         SetStatus("GBR gather list");
                         _plugin.Inventory.DropMemo();
-                        var n = Gbr.Dispatch(_plan.GatherTargets(_plugin.Inventory.CountInBags), Name);
+                        // The NQ-only count, never the NQ + HQ total: GBR stops at an NQ-only count, so HQ
+                        // stock must not inflate the target (card t_9e2fce96). The landed-check below keeps
+                        // CountInBags - it compares with its own hand-off value, never with the target.
+                        var n = Gbr.Dispatch(_plan.GatherTargets(_plugin.Inventory.CountNqInBags), Name);
                         if (n > 0)
                         {
                             _plugin.Inventory.DropMemo();
@@ -1886,12 +1889,18 @@ public sealed class DispatchService : IDisposable
                     _plugin.Inventory.DropMemo();
                     var after = _plugin.Inventory.CountCrafted(_current!.ResultItemId);
                     var made = Math.Max(0, after - _madeBefore);
+                    // Units per craft, from the same row _expected was built from; 1 when the row is unknown.
+                    var resultAmount = Math.Max(1, _graph?.Row(_current.RecipeId)?.ResultAmount ?? 1);
                     if (made >= _expected)
                     {
                         _craftsDone++;
                         _made.Add((_current.ResultItemId, made));
                         _waveProgress = true;
-                        if (_current.Depth == 0) _loop?.CraftDone(_current.RecipeId, _current.Crafts);
+                        if (_current.Depth == 0)
+                        {
+                            var credited = DispatchLoop.CreditedCrafts(made, resultAmount, _current.Crafts);
+                            if (credited > 0) _loop?.CraftDone(_current.RecipeId, credited);
+                        }
                         TrackStep(StepKind.Craft, _current.ResultItemId, _current.Crafts, StepState.Done, recipeId: _current.RecipeId);
                         // A first-time craft is exactly when the crafting-log flag flips (t_410dee8a): re-read
                         // THAT one flag on the framework thread and patch the cached log set in place, so the
@@ -1922,6 +1931,13 @@ public sealed class DispatchService : IDisposable
                             {
                                 _made.Add((_current.ResultItemId, made));
                                 _waveProgress = true;
+                            }
+                            // Partly finished craft (card t_9e2fce96): credit what did land so the re-plan
+                            // makes only the rest - not the whole line again.
+                            if (_current.Depth == 0)
+                            {
+                                var credited = DispatchLoop.CreditedCrafts(made, resultAmount, _current.Crafts);
+                                if (credited > 0) _loop?.CraftDone(_current.RecipeId, credited);
                             }
                             TrackStep(StepKind.Craft, _current.ResultItemId, _current.Crafts, StepState.Failed,
                                 CraftDiagnosis.StepReason(CraftDiagnosis.Cause.Shortfall, _expected, made, null), recipeId: _current.RecipeId);
