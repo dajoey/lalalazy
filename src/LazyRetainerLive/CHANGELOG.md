@@ -1,3 +1,6 @@
+## v0.1.0.10 (2026-12-29) [testing]
+- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).
+
 ## v0.1.0.9 (2026-12-29)
 - Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).
 
