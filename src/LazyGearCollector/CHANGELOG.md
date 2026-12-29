@@ -1,4 +1,7 @@
-﻿## v0.0.2.6 (2026-11-16) [testing]
+﻿## v0.0.2.7 (2026-12-29)
+- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).
+
+## v0.0.2.6 (2026-11-16) [testing]
 - The collector window no longer re-plans every frame.
 
 ## v0.0.2.5 (2026-11-15) [testing]
