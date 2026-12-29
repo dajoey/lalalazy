@@ -1,3 +1,6 @@
+## v0.2.5.11 (2026-12-29)
+- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).
+
 ## v0.2.5.10 (2026-11-27) [testing]
 ### Added
 - A summoned chocobo switches to Healer Stance when three or more hostile mobs target the player. Its previous stance is restored only after the attacker count drops below three and the player reaches full HP.
