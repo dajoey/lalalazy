@@ -1,4 +1,7 @@
-﻿## v1.3.1.9 (2026-11-30) [testing]
+﻿## v1.3.1.10 (2026-12-29)
+- Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).
+
+## v1.3.1.9 (2026-11-30) [testing]
 ### Added
 - **The TP button can travel with the Mapping the Realm plugin.** When Mapping the Realm is loaded, TP routes all the way to the shop NPC by the shortest walk, flight, ferry or teleport route it plans, instead of teleporting to the nearest aetheryte. Planning can pause for a few seconds; chat shows a routing line. A shop that can only be reached from inside its own zone keeps the aetheryte teleport.
 - A new setting, "Use MappingTheRealm for the TP button", on the settings page (on by default).
