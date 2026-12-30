@@ -1,4 +1,13 @@
-﻿## v0.1.7.25 (2026-12-29) [testing]
+﻿## v0.1.7.26 (2026-12-29) [testing]
+### Changed
+- Gathering now uses GatherBuddyReborn's automation IPC when it is available: a temporary gather list that is removed afterwards, other gather lists switched off only during the run, and per-item progress counts on the Run tab. Older GatherBuddyReborn versions continue using the previous gather hand-off, with the temporary list removed when the gather ends.
+- A dispatch is now refused with the reason when GatherBuddyReborn is already busy, instead of mixing into an active gather run.
+### Fixed
+- Stopping or failing a dispatch abnormally during gathering now stops the active GatherBuddyReborn run so other gather lists are restored.
+### Notes
+- Testing channel only; the production channel is unchanged.
+
+## v0.1.7.25 (2026-12-29) [testing]
 ### Fixed
 - Fixed Mapping The Realm 2.0+ being rejected as too old: Mapping The Realm 2.0 reset its IPC API version to 1; cross-zone travel now accepts Mapping The Realm 2.0+ alongside 1.x (API 6+).
 ### Notes
