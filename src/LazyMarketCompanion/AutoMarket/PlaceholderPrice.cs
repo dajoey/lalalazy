@@ -47,10 +47,11 @@ public static class PlaceholderPrice
     return false;
   }
 
+  /// <summary>
+  /// <see cref="IsPlaceholder"/> for an open listing whose row is unknown: true when the price is the
+  /// placeholder of any of the listings it could be, given their quantities.
+  /// </summary>
   public static bool IsPlaceholderForAny(long price, IEnumerable<int> quantities, long configuredPlaceholder)
-  {
-    var known = quantities.ToList();
-    var quantity = known.Count == 1 ? known[0] : 0;
-    return IsPlaceholder(price, Math.Max(quantity, 1), configuredPlaceholder);
-  }
+    => IsPlaceholder(price, 1, configuredPlaceholder)
+       || quantities.Any(quantity => IsPlaceholder(price, quantity, configuredPlaceholder));
 }

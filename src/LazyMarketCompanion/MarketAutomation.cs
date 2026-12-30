@@ -45,6 +45,9 @@ internal sealed class MarketAutomation : Window, IDisposable
   // by the decision tap: _newPriceFromUniversalis records where a price ORIGINATED (a cached price
   // keeps the origin it was cached with), so it cannot answer "was this a cache hit" on its own.
   private bool _newPriceFromCache;
+  // True when the candidate was taken from the player's own listing on the board; travels with
+  // _newPrice (and into CachedPrice) so the post-compare gate never pulls or vendors on it.
+  private bool _newPriceIsOwnListing;
   private bool _skipCurrentItem = false;
   private readonly TaskManager _taskManager;
   private Dictionary<string, CachedPrice> _cachedPrices = [];
@@ -64,6 +67,8 @@ internal sealed class MarketAutomation : Window, IDisposable
   private bool _inAutoMarketSession;
   private sealed record PostPinchPull(int Slot, uint ItemId, bool HQ, int Quantity, long OldPrice, int BoardPrice, bool VendorAfterPull, ItemRule? Rule, string Reason, PullTarget Target);
   private readonly List<PostPinchPull> _postPinchPulls = [];
+  // Slots whose post-compare pull the game refused: they are re-priced, never pulled again.
+  private readonly HashSet<int> _noPullSlots = [];
 
   /// <summary>
   /// 0.2.6.0: the monotonic Auto-Market run id. Every run (sweep, manual current-retainer run,
@@ -1213,6 +1218,7 @@ internal sealed class MarketAutomation : Window, IDisposable
     _postPinchPulls.Clear();
 
     var pullSteps = new List<Step>();
+    var refused = new List<PullOp>();
 
     foreach (var item in pending)
     {
@@ -1227,16 +1233,71 @@ internal sealed class MarketAutomation : Window, IDisposable
         {
           if (capturedItem.VendorAfterPull && capturedItem.Rule != null)
             AutoMarketService.AddPostPinchVendorRule(capturedItem.Rule);
-        });
+        },
+        onFailed: () => refused.Add(pullOp));
     }
 
     // Brief settle delay before the first withdrawal so RetainerSell's cancel/close packet completes
     // cleanly in FullRePass mode (NewListingsOnly already waits 1000ms before VerifyNewListingsPriced).
     pullSteps.Insert(0, new Step(() => true, "PostPinchPullSettle", DelayAfterMs: 250));
+    // A refused pull was judged with its price update already cancelled: price what is still a placeholder.
+    pullSteps.Add(new Step(() => RepriceRefusedPulls(refused), "RepriceRefusedPulls"));
     pullSteps.Add(new Step(FinalizeVendorLegNow, "FinalizeVendorLeg"));
     InsertSteps(pullSteps);
     return true;
   }
+
+  /// <summary>
+  /// Runs after the post-compare pulls. A listing whose pull the game refused and that is still at a
+  /// placeholder goes through the price chain once more, with pulling off for its slot.
+  /// </summary>
+  private bool? RepriceRefusedPulls(IReadOnlyList<PullOp> refused)
+  {
+    if (refused.Count == 0)
+      return true;
+
+    var market = AutoMarketService.SnapshotMarket();
+    var stuck = RefusedPull.StillPlaceholder(refused, market, RefusedPullPrice, Plugin.Configuration.AutoMarketPlaceholderPrice);
+    if (stuck.Count == 0)
+      return true;
+
+    var sellRows = SellListReader.Read(market);
+    _rowSlots.Clear();
+    foreach (var r in sellRows)
+      if (r.Slot != MarketRowMap.NoRow)
+        _rowSlots[r.Row] = r.Slot;
+    _expectedRowItems.Clear();
+
+    var targets = RefusedPull.Rows(stuck, sellRows, market);
+    foreach (var (row, op) in targets)
+    {
+      _expectedRowItems[row] = op.ItemId;
+      _noPullSlots.Add(op.Slot);
+    }
+
+    // Insert front-pushes: the last check goes in first so it runs after the rows, after a short wait
+    // for the written price to reach the market container.
+    _taskManager.Insert(() => WarnRefusedPullsStillPlaceholder(refused), "RefusedPullCheck");
+    _taskManager.InsertDelayNext(1000);
+    foreach (var (row, _) in targets.OrderByDescending(t => t.Row))
+      InsertSingleItem(row);
+    return true;
+  }
+
+  private bool? WarnRefusedPullsStillPlaceholder(IReadOnlyList<PullOp> refused)
+  {
+    // The rows this re-price expected must not veto the next retainer's pass.
+    _expectedRowItems.Clear();
+    _rowSlots.Clear();
+
+    var market = AutoMarketService.SnapshotMarket();
+    foreach (var op in RefusedPull.StillPlaceholder(refused, market, RefusedPullPrice, Plugin.Configuration.AutoMarketPlaceholderPrice))
+      Svc.Log.Warning($"[LMC] pull: market#{op.Slot} item {op.ItemId}{(op.HQ ? " HQ" : "")} x{op.Quantity} could not be pulled or re-priced; it is still listed at the placeholder price");
+    return true;
+  }
+
+  private static long RefusedPullPrice(int slot)
+    => (long)Math.Min(AutoMarketService.MarketPrice(slot), long.MaxValue);
 
   private bool? FinalizeVendorLegNow()
   {
@@ -1823,7 +1884,7 @@ internal sealed class MarketAutomation : Window, IDisposable
   /// step 2 polls <see cref="AutoMarketService.IsPullSlotCleared"/> across framework ticks so
   /// incoming packets can clear RetainerMarket without stalling behind Thread.Sleep.
   /// </summary>
-  private void AddPullSteps(List<Step> steps, PullOp op, string reason, Action? onAccepted = null)
+  private void AddPullSteps(List<Step> steps, PullOp op, string reason, Action? onAccepted = null, Action? onFailed = null)
   {
     var captured = op;
     var accepted = false;
@@ -1833,7 +1894,10 @@ internal sealed class MarketAutomation : Window, IDisposable
       Svc.Log.Information($"[LMC] pull: market#{captured.Slot} item {captured.ItemId}{(captured.HQ ? " HQ" : "")} x{captured.Quantity} listed at {captured.ListedPrice:N0} gil {reason}; pulling to {destinationHint}");
       accepted = AutoMarketService.BeginPull(captured, out var rc);
       if (!accepted)
+      {
         Svc.Log.Warning($"[LMC] pull: FAILED - market#{captured.Slot} item {captured.ItemId}{(captured.HQ ? " HQ" : "")} x{captured.Quantity}: rc={rc}; leaving the listing on the board");
+        onFailed?.Invoke();
+      }
       return true;
     }, $"Pull{captured.Slot}"));
 
@@ -2896,6 +2960,7 @@ internal sealed class MarketAutomation : Window, IDisposable
     _newPrice = null;
     _newPriceFromUniversalis = false;
     _newPriceFromCache = false;
+    _newPriceIsOwnListing = false;
     _historyRequestItem = null;
     _historyRequestDone = false;
     _skipCurrentItem = !lastOfRow;
@@ -3053,6 +3118,7 @@ internal sealed class MarketAutomation : Window, IDisposable
         _newPrice = cachedPrice.Value;
         _newPriceFromUniversalis = cachedPrice.FromUniversalis;
         _newPriceFromCache = true;
+        _newPriceIsOwnListing = cachedPrice.OwnListing;
         return true;
       }
 
@@ -3108,8 +3174,15 @@ internal sealed class MarketAutomation : Window, IDisposable
           ? slotInfo.Quantity
           : (resolvedItemId != 0 ? MarketTelemetryFormat.ResolveQuantity(marketSnapshot, resolvedItemId, itemHq) : 0);
         var justListedPlaceholder = mappedSlot >= 0 && _placeholderSlotsThisRetainer.Contains(mappedSlot);
+        // Row unknown (single-item pinch hotkey): the open listing may be any listing of this item and
+        // quality, and a multi-unit placeholder is only recognised from its own quantity.
         var isPlaceholder = justListedPlaceholder
-          || PlaceholderPrice.IsPlaceholder(_oldPrice.Value, Math.Max(listingQty, 1), Plugin.Configuration.AutoMarketPlaceholderPrice);
+          || (slotInfo != null
+            ? PlaceholderPrice.IsPlaceholder(_oldPrice.Value, Math.Max(listingQty, 1), Plugin.Configuration.AutoMarketPlaceholderPrice)
+            : PlaceholderPrice.IsPlaceholderForAny(
+              _oldPrice.Value,
+              marketSnapshot.Where(m => m.ItemId == resolvedItemId && m.HQ == itemHq).Select(m => m.Quantity),
+              Plugin.Configuration.AutoMarketPlaceholderPrice));
         var usedDefaultAmount = false;
 
         // Nothing on the board. Before falling through to DefaultAmount (or to giving up), try the
@@ -3166,19 +3239,19 @@ internal sealed class MarketAutomation : Window, IDisposable
           _newPrice = Plugin.Configuration.DefaultAmount;
           _newPriceFromUniversalis = false;
           _newPriceFromCache = false;
+          _newPriceIsOwnListing = false;
           usedDefaultAmount = true;
           Communicator.PrintUsingDefaultAmountWarning(itemName, _newPrice.Value);
         }
 
-        // Kept for the tap: the candidate as it arrived, before any per-item min/max clamp.
-        var rawPrice = _newPrice.Value;
-        var limitedPrice = ApplyItemPriceLimits(itemName, rawItemName, _newPrice.Value);
-        var wasLimited = limitedPrice != _newPrice.Value;
+        // The candidate as it arrived is what the board says: the gate judges it and the cache keeps it.
+        // The per-item min/max limits shape only the price that is written.
+        var boardPrice = _newPrice.Value;
+        var limitedPrice = ApplyItemPriceLimits(itemName, rawItemName, boardPrice);
+        var wasLimited = limitedPrice != boardPrice;
         if (wasLimited)
-        {
-          Svc.Log.Debug($"[LMC] {itemName}: price limit adjusted {_newPrice.Value} to {limitedPrice}");
-          _newPrice = limitedPrice;
-        }
+          Svc.Log.Debug($"[LMC] {itemName}: price limit adjusted {boardPrice} to {limitedPrice}");
+        var toWrite = PostComparePrice.ToWrite(PostCompareVerdict.Accept, boardPrice, limitedPrice, limitedPrice);
 
         // 0.2.8.34: live-board backstop (PostCompareGate). Before confirming a home-world Compare
         // Prices result, verify it against both the PriceLow vendor floor and the value-gate
@@ -3210,7 +3283,8 @@ internal sealed class MarketAutomation : Window, IDisposable
 
           // Reserve the destination now: a price update may only be cancelled for a pull that can happen.
           PullTarget? pullTarget = null;
-          if (_inAutoMarketSession && mappedSlot >= 0 && resolvedItemId != 0 && listingQty > 0)
+          if (_inAutoMarketSession && mappedSlot >= 0 && resolvedItemId != 0 && listingQty > 0
+              && !_noPullSlots.Contains(mappedSlot))
           {
             var queuedPull = _postPinchPulls.FirstOrDefault(p => p.Slot == mappedSlot);
             pullTarget = queuedPull?.Target ?? PostComparePull.ChooseTarget(
@@ -3220,39 +3294,52 @@ internal sealed class MarketAutomation : Window, IDisposable
               AutoMarketService.HasFreeBagSlot());
           }
 
-          var postGate = PostCompareGate.Evaluate(
+          var limitedFloorPrice = ApplyItemPriceLimits(itemName, rawItemName, (int)ItemVendorPrice.MarketBreakEvenUnitPrice(sheetPriceLow));
+          PostCompareDecision Judge(int unitPrice, bool referenceIsOwnListing, int limitedUnitPrice) => PostCompareGate.Evaluate(
             valueGateEnabled: Plugin.Configuration.AutoMarketValueGateEnabled,
             thresholdGil: Math.Max(Plugin.Configuration.AutoMarketValueGateThresholdGil, 0),
             isAutoMarketSession: _inAutoMarketSession,
             isPlaceholder: isPlaceholder,
             isLiveHomeWorldPrice: isLiveHomeWorld,
-            candidateUnitPrice: _newPrice.Value,
+            candidateUnitPrice: unitPrice,
             totalSellableQuantity: totalSellableQty,
             sheetPriceLow: sheetPriceLow,
             isEquippable: isEquippable,
             hasEnabledRule: matchedRule != null,
             sellFromRetainer: matchedRule?.SellFromRetainer ?? false,
             hasExplicitMinLimit: hasExplicitMin,
-            canPull: pullTarget != null);
+            canPull: pullTarget != null,
+            referenceIsOwnListing: referenceIsOwnListing,
+            limitedUnitPrice: limitedUnitPrice);
+
+          var postGate = Judge(
+            unitPrice: PostComparePrice.ToJudge(boardPrice, limitedPrice),
+            referenceIsOwnListing: _newPriceIsOwnListing,
+            limitedUnitPrice: limitedPrice);
+          toWrite = PostComparePrice.ToWrite(postGate.Verdict, boardPrice, limitedPrice, limitedFloorPrice);
+
+          // Judged on the limited price alone, ignoring whose listing it is, this would have pulled.
+          var onLimitedPrice = Judge(limitedPrice, referenceIsOwnListing: false, limitedUnitPrice: 0);
+          if (PostComparePrice.PreventedPull(onLimitedPrice.Verdict, postGate.Verdict))
+            Svc.Log.Information($"[LMC] post-compare gate: kept {itemName} (item {resolvedItemId}, slot #{mappedSlot}, x{listingQty}) - not pulled: board price {boardPrice:N0} gil{(_newPriceIsOwnListing ? " is taken from an own listing" : string.Empty)}, price after limits {limitedPrice:N0} gil");
 
           if (postGate.Verdict == PostCompareVerdict.AcceptAtVendorFloor)
           {
             // Cache the board price, not the floor: every other listing of the item is judged on the board.
-            _cachedPrices.TryAdd(itemName, new CachedPrice(_newPrice.Value, false));
-            var floorPrice = ApplyItemPriceLimits(itemName, rawItemName, (int)ItemVendorPrice.MarketBreakEvenUnitPrice(sheetPriceLow));
-            Svc.Log.Information($"[LMC] post-compare gate: {itemName} (item {resolvedItemId}, slot #{mappedSlot}, x{listingQty}) - {postGate.Reason}; placeholder is not being withdrawn, pricing it at {floorPrice:N0} gil (just above the vendor payout)");
-            _newPrice = floorPrice;
+            _cachedPrices.TryAdd(itemName, new CachedPrice(boardPrice, _newPriceFromUniversalis, _newPriceIsOwnListing));
+            Svc.Log.Information($"[LMC] post-compare gate: {itemName} (item {resolvedItemId}, slot #{mappedSlot}, x{listingQty}) - {postGate.Reason}; placeholder is not being withdrawn, pricing it at {limitedFloorPrice:N0} gil (just above the vendor payout)");
           }
-          else if (postGate.Verdict != PostCompareVerdict.Accept)
+
+          if (toWrite == null)
           {
-            _cachedPrices.TryAdd(itemName, new CachedPrice(_newPrice.Value, false));
+            _cachedPrices.TryAdd(itemName, new CachedPrice(boardPrice, _newPriceFromUniversalis, _newPriceIsOwnListing));
             if (mappedSlot >= 0)
               _newOnlyPendingSlots.Remove(mappedSlot);
 
-            var rejectedCutPct = ((float)_newPrice.Value - _oldPrice.Value) / _oldPrice.Value * 100f;
+            var rejectedCutPct = ((float)limitedPrice - _oldPrice.Value) / _oldPrice.Value * 100f;
             MarketTelemetry.RecordDecision(
               itemName, rawItemName,
-              _oldPrice.Value, rawPrice, _newPrice.Value,
+              _oldPrice.Value, boardPrice, limitedPrice,
               _newPriceFromUniversalis, _newPriceFromCache, usedDefaultAmount,
               wasLimited, isPlaceholder, aborted: true, rejectedCutPct,
               log: Plugin.Configuration.DecisionTelemetry);
@@ -3277,7 +3364,7 @@ internal sealed class MarketAutomation : Window, IDisposable
                 itemHq,
                 listingQty,
                 _oldPrice.Value,
-                _newPrice.Value,
+                boardPrice,
                 postGate.Verdict == PostCompareVerdict.CancelPullAndVendor,
                 matchedRule,
                 postGate.Reason,
@@ -3290,7 +3377,8 @@ internal sealed class MarketAutomation : Window, IDisposable
           }
         }
 
-        var cutPercentage = ((float)_newPrice.Value - _oldPrice.Value) / _oldPrice.Value * 100f;
+        var priceToWrite = toWrite!.Value; // a null already left through the cancel path
+        var cutPercentage = ((float)priceToWrite - _oldPrice.Value) / _oldPrice.Value * 100f;
         // A placeholder listing is always allowed to drop to the real price; the max-cut guard is for real listings.
         var priceAccepted = isPlaceholder || cutPercentage >= -Plugin.Configuration.MaxUndercutPercentage;
         if (priceAccepted)
@@ -3299,8 +3387,8 @@ internal sealed class MarketAutomation : Window, IDisposable
           // Never cache the configured default: read back from the cache it would pass for a live board
           // price, and the post-compare gate could pull and vendor on it.
           if (!usedDefaultAmount)
-            _cachedPrices.TryAdd(itemName, new CachedPrice(_newPrice.Value, _newPriceFromUniversalis));
-          retainerSell->AskingPrice->SetValue(_newPrice.Value);
+            _cachedPrices.TryAdd(itemName, new CachedPrice(boardPrice, _newPriceFromUniversalis, _newPriceIsOwnListing));
+          retainerSell->AskingPrice->SetValue(priceToWrite);
 
           // 0.2.5.0: one unconditional Information line per price the pass actually writes -
           // item, the price it replaced, the price it set, and where the price came from. Until
@@ -3313,12 +3401,12 @@ internal sealed class MarketAutomation : Window, IDisposable
             : _newPriceFromCache ? PinchRepriceLog.SourceCache
             : _newPriceFromUniversalis ? PinchRepriceLog.SourceUniversalis
             : PinchRepriceLog.SourceComparePrices;
-          Svc.Log.Information($"[LMC] {PinchRepriceLog.Format(repriceItemId, itemName, _oldPrice.Value, _newPrice.Value, repriceSource, isPlaceholder)}");
+          Svc.Log.Information($"[LMC] {PinchRepriceLog.Format(repriceItemId, itemName, _oldPrice.Value, priceToWrite, repriceSource, isPlaceholder)}");
 
           if (isPlaceholder)
-            Communicator.PrintNewListingPriced(itemName, _newPrice.Value, _newPriceFromUniversalis);
+            Communicator.PrintNewListingPriced(itemName, priceToWrite, _newPriceFromUniversalis);
           else
-            Communicator.PrintPriceUpdate(itemName, _oldPrice.Value, _newPrice.Value, cutPercentage, _newPriceFromUniversalis);
+            Communicator.PrintPriceUpdate(itemName, _oldPrice.Value, priceToWrite, cutPercentage, _newPriceFromUniversalis);
         }
         else
           Communicator.PrintAboveMaxCutError(itemName);
@@ -3330,7 +3418,7 @@ internal sealed class MarketAutomation : Window, IDisposable
         // traceless, which makes it the single most interesting line in the plugin.
         MarketTelemetry.RecordDecision(
           itemName, rawItemName,
-          _oldPrice.Value, rawPrice, _newPrice.Value,
+          _oldPrice.Value, boardPrice, priceToWrite,
           _newPriceFromUniversalis, _newPriceFromCache, usedDefaultAmount,
           wasLimited, isPlaceholder, aborted: !priceAccepted, cutPercentage,
           log: Plugin.Configuration.DecisionTelemetry);
@@ -3355,6 +3443,7 @@ internal sealed class MarketAutomation : Window, IDisposable
         _newPrice = null;
         _newPriceFromUniversalis = false;
         _newPriceFromCache = false;
+        _newPriceIsOwnListing = false;
         _skipCurrentItem = false;
       }
     }
@@ -3368,6 +3457,7 @@ internal sealed class MarketAutomation : Window, IDisposable
     _newPrice = e.NewPrice;
     _newPriceFromUniversalis = false;
     _newPriceFromCache = false;
+    _newPriceIsOwnListing = e.OwnListing;
   }
 
   private static unsafe string GetRetainerSellItemName(AddonRetainerSell* addon) => addon->ItemName->NodeText.GetText();
@@ -3393,6 +3483,7 @@ internal sealed class MarketAutomation : Window, IDisposable
 
     var requestId = ++_universalisPriceRequestId;
     _newPriceFromUniversalis = false;
+    _newPriceIsOwnListing = false;
     _universalisPriceRequestCts = new CancellationTokenSource();
     _ = CompleteUniversalisPriceRequest(itemName, rawItemName, requestId, _universalisPriceRequestCts.Token);
   }
@@ -3418,6 +3509,7 @@ internal sealed class MarketAutomation : Window, IDisposable
       _newPrice = price;
       _newPriceFromUniversalis = price > 0;
       _newPriceFromCache = false;
+      _newPriceIsOwnListing = false;
     });
   }
 
@@ -3432,6 +3524,7 @@ internal sealed class MarketAutomation : Window, IDisposable
 
     var requestId = ++_universalisPriceRequestId;
     _newPriceFromUniversalis = false;
+    _newPriceIsOwnListing = false;
     _universalisPriceRequestCts = new CancellationTokenSource();
     var token = _universalisPriceRequestCts.Token;
 
@@ -3453,6 +3546,7 @@ internal sealed class MarketAutomation : Window, IDisposable
         _newPrice = price;
         _newPriceFromUniversalis = price > 0;
         _newPriceFromCache = false;
+        _newPriceIsOwnListing = false;
         _historyRequestDone = true;
         _lastUniversalisRefusalReason = price > 0 ? null
           : UniversalisPriceProvider.LastHistoryRefusal ?? "Universalis returned no usable sale history";
@@ -4037,6 +4131,7 @@ internal sealed class MarketAutomation : Window, IDisposable
     _vendorPlanPlaced = false;
     _inAutoMarketSession = false;
     _postPinchPulls.Clear();
+    _noPullSlots.Clear();
     _placeholderSlotsThisRetainer.Clear();
     AutoMarketService.ResetGateHeld();
   }
@@ -4047,6 +4142,7 @@ internal sealed class MarketAutomation : Window, IDisposable
     _newPrice = null;
     _newPriceFromUniversalis = false;
     _newPriceFromCache = false;
+    _newPriceIsOwnListing = false;
     _skipCurrentItem = false;
     _listedThisRetainer.Clear();
     _expectedRowItems.Clear();
@@ -4125,6 +4221,6 @@ internal sealed class MarketAutomation : Window, IDisposable
            $"marketLoaded={AutoMarketService.IsMarketContainerLoaded()} occupied={AutoMarketService.OccupiedSlotCount()} arInstalled={AutoRetainerIPC.Installed} arSuppressed={AutoRetainerIPC.Suppressed()}";
   }
 
-  private readonly record struct CachedPrice(int Value, bool FromUniversalis);
+  private readonly record struct CachedPrice(int Value, bool FromUniversalis, bool OwnListing);
 }
 

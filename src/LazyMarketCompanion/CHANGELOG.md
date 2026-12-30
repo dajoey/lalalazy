@@ -1,4 +1,14 @@
-﻿## v0.2.8.35 (2026-12-30) [testing]
+﻿## v0.2.8.36 (2026-12-30) [testing]
+### Fixed
+- A per-item maximum price no longer sends stock to the vendor. The check after Compare Prices now judges the price on the board, and the limit only changes the price that is written. When the maximum is at or below the vendor payout and the board is above it, a new listing is priced at the maximum and an existing listing keeps its price (AutoMarket/PostCompareGate.cs, MarketAutomation.cs).
+- A listing on one of the character's own retainers is no longer treated as the market price. When the reference listing is an own listing, nothing is pulled or vendored because of it, either before listing or after Compare Prices (AutoMarket/MarketGate.cs, AutoMarket/PostCompareGate.cs, MarketBoardHandler.cs, MarketAutomation.cs).
+- When the game refuses to withdraw a rejected listing, a new listing no longer stays at the 999,999,999 gil placeholder. It is priced again without pulling, and a warning in the log names the slot if the placeholder is still there afterwards (AutoMarket/PostCompareGate.cs, MarketAutomation.cs).
+- The single-item price hotkey recognises the placeholder of a stack when the same item has more than one listing (AutoMarket/PlaceholderPrice.cs, MarketAutomation.cs).
+### Notes
+- Untried build: tested offline, not yet in the game.
+- Testing channel only; the production channel is unchanged.
+
+## v0.2.8.35 (2026-12-30) [testing]
 ### Fixed
 - New listings no longer stay at the 999,999,999 gil placeholder when the live price is too low and neither the retainer nor the inventory has room to take the stack back. The plugin now checks for room first; without room, the listing gets the market price, or a price just above the vendor payout when the market pays less than a vendor (AutoMarket/PostCompareGate.cs, MarketAutomation.cs).
 - Items set to sell only from the inventory are no longer moved into the retainer's inventory when a new listing is withdrawn. They go back to the inventory, where Auto-Market can list them again (AutoMarket/PostCompareGate.cs, MarketAutomation.cs).

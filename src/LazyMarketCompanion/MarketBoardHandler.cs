@@ -35,17 +35,6 @@ namespace LazyMarketCompanion
     // NewPriceReceived, whose handlers are automation code).
     private readonly TelemetryGuard _tickGuard = LalaTelemetry.CreateGuard("market-board.tick", "the market board price watcher");
 
-    private int NewPrice
-    {
-      get => _newPrice;
-      set
-      {
-        _newPrice = value;
-        NewPriceReceived?.Invoke(this, new NewPriceEventArgs(NewPrice));
-      }
-    }
-    private int _newPrice;
-
     public event EventHandler<NewPriceEventArgs>? NewPriceReceived;
 
     public MarketBoardHandler()
@@ -145,7 +134,7 @@ namespace LazyMarketCompanion
         Plugin.Configuration.UndercutAmount,
         Plugin.Configuration.UndercutSelf);
 
-      CompletePriceRequest(price, requestId);
+      CompletePriceRequest(price, requestId, selected.Value.Listing.OwnRetainer);
     }
 
     private void FrameworkOnUpdate(object _)
@@ -237,7 +226,7 @@ namespace LazyMarketCompanion
 
     private static int GetMarketBoardResultTimeoutMs() => Math.Max(Plugin.Configuration.MarketBoardKeepOpenMS, 1000);
 
-    private void CompletePriceRequest(int price, int requestId)
+    private void CompletePriceRequest(int price, int requestId, bool ownListing = false)
     {
       ClearPendingNoMatch();
       ClearPendingNoOfferings();
@@ -245,7 +234,7 @@ namespace LazyMarketCompanion
       if (requestId >= 0)
         _lastRequestId = requestId;
       _newRequest = false;
-      NewPrice = price;
+      NewPriceReceived?.Invoke(this, new NewPriceEventArgs(price, ownListing));
     }
 
     private void ClearBufferedOfferings()

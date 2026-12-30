@@ -506,3 +506,25 @@ judges the price. A rule with `SellFromRetainer` off only ever gets its stack ba
 placeholder that is not being withdrawn always gets a real price: the board price, or
 `ItemVendorPrice.MarketBreakEvenUnitPrice` when the board is at or below the vendor floor
 (`AcceptAtVendorFloor`). Cases: 208.
+
+**Amendment (0.2.8.36): only a market price is judged, and a refused pull is re-priced.**
+
+- **The gate judges the board price.** Per-item MinPrice and MaxPrice shape the price that is
+  written, never the price that is judged or cached (`PostComparePrice.ToJudge` / `ToWrite`). A
+  MaxPrice at or below the vendor payout on a board above it pulls nothing: a placeholder is written
+  at the MaxPrice, an existing listing keeps its price.
+- **An own listing is not the market.** The reference listing's own-retainer flag travels with the
+  price (and its cached copy) into `PostCompareGate`, which then behaves as if the listing could not
+  be pulled. `MarketGate.Decide` returns `List` for the same reference, and the gate's sight count
+  does not report such an item as checked. Because the value gate and the pull pass share `Decide`,
+  an item whose cheapest listing is an own one (a price tie with another seller included) is neither
+  vendored nor pulled.
+- **A refused pull** (`BeginPull` failed) no longer leaves a placeholder: after the pulls and before
+  the vendor leg, each such listing still at a placeholder is found on the sell list and priced again
+  with pulling off for its slot (`RefusedPull`). A slot still at the placeholder afterwards, or with
+  no identifiable row, is named in one warning.
+- **Unknown row:** the single-item hotkey checks the open price against the placeholder of every
+  listing of the item and quality (`PlaceholderPrice.IsPlaceholderForAny`).
+- **Known limitation:** a pull the game accepted but that never clears within the wait window is
+  treated as before (it may only be late). It is not re-priced.
+- Cases: 209-214.

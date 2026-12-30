@@ -28,7 +28,9 @@ public enum PostCompareVerdict
   /// Confirmed live home-world board price is at or below the NPC vendor floor (PriceLow) on an
   /// existing listing outside an Auto-Market vendor flow (standalone Auto Pinch or value gate
   /// disabled). Cancel RetainerSell without writing the loss-making price. Never returned for a
-  /// placeholder: its current price is not a real one.
+  /// placeholder: its current price is not a real one. Also returned for an existing listing whose
+  /// per-item MaxPrice is at or below the vendor payout while the board is above it: the limit is
+  /// not written and the listing keeps its price.
   /// </summary>
   CancelLeaveUnchanged,
   /// <summary>
@@ -54,6 +56,13 @@ public sealed record PostCompareDecision(PostCompareVerdict Verdict, string Reas
 /// bags, retainer inventory, and active listings (not a single partial listing's quantity), because
 /// CancelPullAndVendor feeds the whole ItemRule into VendorPlanner.Plan. An explicit per-item
 /// MinPrice override (<paramref name="hasExplicitMinLimit"/>) exempts the item from rejection.
+///
+/// <paramref name="candidateUnitPrice"/> is the board price as it was compared, never the price after
+/// the player's own limits; <paramref name="limitedUnitPrice"/> is the price after them (0 = none).
+///
+/// <paramref name="referenceIsOwnListing"/> is true when the board price was taken from the player's
+/// own listing. That is not a market price, so nothing is pulled or vendored on it: the gate behaves
+/// as if the listing could not be withdrawn.
 ///
 /// <paramref name="canPull"/> is whether the listing can actually be withdrawn (known slot, and
 /// <see cref="PostComparePull.ChooseTarget"/> found it a place). A pull verdict is only given when it is
@@ -81,13 +90,27 @@ public static class PostCompareGate
     if (!isLiveHomeWorldPrice || candidateUnitPrice <= 0 || hasExplicitMinLimit)
       return new PostCompareDecision(PostCompareVerdict.Accept, string.Empty);
 
+    if (referenceIsOwnListing)
+      canPull = false;
+
+    // The board passes. A MaxPrice at or below the vendor payout is the player's limit, not a reason
+    // to vendor, and it does not overwrite an existing listing with a price a vendor beats.
+    PostCompareDecision BoardPasses()
+      => !isPlaceholder
+         && limitedUnitPrice > 0
+         && limitedUnitPrice < candidateUnitPrice
+         && ItemVendorPrice.IsAtOrBelowVendorFloor(limitedUnitPrice, sheetPriceLow)
+        ? new PostCompareDecision(PostCompareVerdict.CancelLeaveUnchanged,
+          $"price limit {limitedUnitPrice:N0} gil is at or below vendor payout {sheetPriceLow:N0} gil while the board is at {candidateUnitPrice:N0} gil")
+        : new PostCompareDecision(PostCompareVerdict.Accept, string.Empty);
+
     var belowVendorFloor = ItemVendorPrice.IsAtOrBelowVendorFloor(candidateUnitPrice, sheetPriceLow);
     var netUnit = MarketGate.NetRevenue(candidateUnitPrice, 1);
     var netTotal = totalSellableQuantity > 0 ? MarketGate.NetRevenue(candidateUnitPrice, totalSellableQuantity) : 0L;
     var belowThreshold = valueGateEnabled && thresholdGil > 0 && totalSellableQuantity > 0 && netTotal <= thresholdGil;
 
     if (!belowVendorFloor && !belowThreshold)
-      return new PostCompareDecision(PostCompareVerdict.Accept, string.Empty);
+      return BoardPasses();
 
     var reason = belowVendorFloor
       ? $"board net {netUnit:N0} gil/unit is at or below vendor payout {sheetPriceLow:N0} gil"
@@ -115,15 +138,17 @@ public static class PostCompareGate
 
     // Existing non-vendorable listing (gear, unvendorable crystal, or outside Auto-Market) that is
     // above vendor floor: let it price normally so it can clear the slot instead of staying frozen.
-    return new PostCompareDecision(PostCompareVerdict.Accept, string.Empty);
+    return BoardPasses();
   }
 }
 
 /// <summary>Which price SetNewPrice judges, which it writes, and whether a pull was prevented.</summary>
 public static class PostComparePrice
 {
-  public static int ToJudge(int boardPrice, int limitedPrice) => limitedPrice;
+  /// <summary>The gate judges the market, never the player's price limit.</summary>
+  public static int ToJudge(int boardPrice, int limitedPrice) => boardPrice;
 
+  /// <summary>The price RetainerSell is confirmed with, or null when the price update is cancelled.</summary>
   public static int? ToWrite(PostCompareVerdict verdict, int boardPrice, int limitedPrice, int limitedFloorPrice)
     => verdict switch
     {
@@ -132,7 +157,12 @@ public static class PostComparePrice
       _ => null,
     };
 
-  public static bool PreventedPull(PostCompareVerdict before, PostCompareVerdict after) => false;
+  /// <summary>True when the verdict on the limited price would have pulled and the real one does not.</summary>
+  public static bool PreventedPull(PostCompareVerdict before, PostCompareVerdict after)
+    => IsPull(before) && !IsPull(after);
+
+  private static bool IsPull(PostCompareVerdict verdict)
+    => verdict is PostCompareVerdict.CancelPullAndVendor or PostCompareVerdict.CancelPullAndHold;
 }
 
 /// <summary>A post-compare pull the game refused: which listings are still at a placeholder, and on which row.</summary>
@@ -143,13 +173,27 @@ public static class RefusedPull
     IReadOnlyList<MarketSlot> market,
     Func<int, long> priceOf,
     long configuredPlaceholder)
-    => [];
+    => refused
+      .Where(op => market.Any(m => m.Slot == op.Slot && m.ItemId == op.ItemId && m.HQ == op.HQ && m.Quantity == op.Quantity)
+                   && PlaceholderPrice.IsPlaceholder(priceOf(op.Slot), op.Quantity, configuredPlaceholder))
+      .ToList();
 
+  /// <summary>The sell-list row of each listing, under the checks a new listing's row gets. No row, no entry.</summary>
   public static List<(int Row, PullOp Op)> Rows(
     IReadOnlyList<PullOp> stuck,
     IReadOnlyList<SellListRow> rows,
     IReadOnlyList<MarketSlot> market)
-    => [];
+  {
+    var result = new List<(int Row, PullOp Op)>();
+    foreach (var op in stuck)
+    {
+      var match = SellListRows.MatchBySlot(rows, market, [(op.Slot, op.ItemId)], out _);
+      if (match != null)
+        result.Add((match[0].Row, op));
+    }
+
+    return result;
+  }
 }
 
 /// <summary>

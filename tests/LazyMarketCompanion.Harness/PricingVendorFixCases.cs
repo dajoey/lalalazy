@@ -535,6 +535,10 @@ internal static class PricingVendorFixCases
         otherVerdict == GateVerdict.Vendor, $"{otherVerdict}");
       check("211e the reference price itself is unchanged by the flag",
         MarketGate.CheapestUnitPrice(ownQuote, false, true) == 500);
+      var ownRule = new ItemRule(4849u, false, 99, 0, 0, 0, true, true, 0, 999);
+      var sight = MarketGate.CountSight([ownRule], new Dictionary<uint, ItemQuote> { [4849u] = ownQuote }, true, Now, Fresh);
+      check("211f an item priced only off the own listing is not announced as checked against the threshold",
+        sight.Judged == 0 && sight.Unpriceable == 1, sight.ToString());
     }
 
     // 212. A refused pull must not leave a placeholder behind: it is found, re-priced on its row, and
@@ -707,7 +711,8 @@ internal static class PricingVendorFixCases
       var set = MethodBody(autoSrc, "private unsafe bool? SetNewPrice()");
       check("214a scan: SetNewPrice clamps once and judges the unclamped board price",
         set.Contains("var boardPrice = _newPrice.Value;")
-        && set.Contains("candidateUnitPrice: PostComparePrice.ToJudge(boardPrice, limitedPrice)")
+        && set.Contains("unitPrice: PostComparePrice.ToJudge(boardPrice, limitedPrice),")
+        && set.Contains("candidateUnitPrice: unitPrice,")
         && set.Contains("limitedUnitPrice: limitedPrice")
         && !set.Contains("_newPrice = limitedPrice"));
       check("214b scan: SetNewPrice passes referenceIsOwnListing to the gate",
@@ -716,7 +721,7 @@ internal static class PricingVendorFixCases
         set.Split("AskingPrice->SetValue(").Length == 2
         && set.Contains("AskingPrice->SetValue(priceToWrite)")
         && set.Contains("toWrite = PostComparePrice.ToWrite(postGate.Verdict, boardPrice, limitedPrice, limitedFloorPrice);")
-        && set.Contains("var priceToWrite = toWrite.Value;")
+        && set.Contains("var priceToWrite = toWrite!.Value;")
         && !set.Contains("_newPrice = floorPrice"));
       check("214d scan: all three cache writes store the unclamped board price",
         set.Split("_cachedPrices.TryAdd(").Length == 4
@@ -755,7 +760,9 @@ internal static class PricingVendorFixCases
         && autoSrc.Contains("_newPriceIsOwnListing = cachedPrice.OwnListing;")
         && set.Split("new CachedPrice(boardPrice, _newPriceFromUniversalis, _newPriceIsOwnListing)").Length == 4);
       check("214m scan: the flag is set or cleared everywhere the price is",
-        autoSrc.Split("_newPriceFromCache = ").Length == autoSrc.Split("_newPriceIsOwnListing = ").Length);
+        System.Text.RegularExpressions.Regex.Matches(autoSrc, @"_newPriceFromCache = [^\n]*\n\s*_newPriceIsOwnListing = ").Count
+        == autoSrc.Split("_newPriceFromCache = ").Length - 1
+        && autoSrc.Split("_newPriceFromCache = ").Length > 8);
     }
   }
 }
