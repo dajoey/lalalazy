@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace LazyMarketCompanion.AutoMarket;
 
@@ -43,5 +45,12 @@ public static class PlaceholderPrice
     if (quantity > 1)
       return price == ExpectedFor(configuredPlaceholder, quantity);
     return false;
+  }
+
+  public static bool IsPlaceholderForAny(long price, IEnumerable<int> quantities, long configuredPlaceholder)
+  {
+    var known = quantities.ToList();
+    var quantity = known.Count == 1 ? known[0] : 0;
+    return IsPlaceholder(price, Math.Max(quantity, 1), configuredPlaceholder);
   }
 }

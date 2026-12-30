@@ -464,6 +464,124 @@ internal static class PricingVendorFixCases
         $"got=[{string.Join(", ", executed)}]");
     }
 
+    // 209. The gate judges the board price, never the player's price limit; the limit only shapes what
+    // is written.
+    {
+      var judged = PostComparePrice.ToJudge(boardPrice: 50_000, limitedPrice: 900);
+      var v = PostCompareGate.Evaluate(true, 1000, true, true, true, judged, 1, 4, false, true, true).Verdict;
+      check("209a MaxPrice 900 on a 50,000 board is not a reason to pull: Accept",
+        v == PostCompareVerdict.Accept, $"judged={judged} verdict={v}");
+      check("209b ... and the price written is the limited 900",
+        PostComparePrice.ToWrite(v, 50_000, 900, 5) == 900, $"{PostComparePrice.ToWrite(v, 50_000, 900, 5)}");
+      check("209c vendor-floor verdict writes the limited floor price, never the board price",
+        PostComparePrice.ToWrite(PostCompareVerdict.AcceptAtVendorFloor, 499, 499, 527) == 527,
+        $"{PostComparePrice.ToWrite(PostCompareVerdict.AcceptAtVendorFloor, 499, 499, 527)}");
+      check("209d cancel verdicts write nothing",
+        PostComparePrice.ToWrite(PostCompareVerdict.CancelPullAndVendor, 40, 40, 5) == null
+        && PostComparePrice.ToWrite(PostCompareVerdict.CancelPullAndHold, 40, 40, 5) == null
+        && PostComparePrice.ToWrite(PostCompareVerdict.CancelLeaveUnchanged, 40, 40, 5) == null);
+      check("209e a pull the board price or the own-listing flag prevented is reported",
+        PostComparePrice.PreventedPull(PostCompareVerdict.CancelPullAndVendor, PostCompareVerdict.Accept)
+        && PostComparePrice.PreventedPull(PostCompareVerdict.CancelPullAndHold, PostCompareVerdict.AcceptAtVendorFloor)
+        && !PostComparePrice.PreventedPull(PostCompareVerdict.Accept, PostCompareVerdict.Accept)
+        && !PostComparePrice.PreventedPull(PostCompareVerdict.CancelPullAndVendor, PostCompareVerdict.CancelPullAndVendor)
+        && !PostComparePrice.PreventedPull(PostCompareVerdict.CancelLeaveUnchanged, PostCompareVerdict.CancelLeaveUnchanged));
+    }
+
+    // 210. MaxPrice below the vendor payout on a board above it: a placeholder is priced at the limit,
+    // an existing listing keeps its price, nothing is pulled.
+    {
+      PostCompareDecision Judge(bool placeholder, int board, long threshold = 1000) => PostCompareGate.Evaluate(
+        true, threshold, true, placeholder, true, PostComparePrice.ToJudge(board, 400), 1, 500, false, true, true,
+        limitedUnitPrice: 400);
+
+      var fresh = Judge(true, 50_000);
+      check("210a placeholder: no pull, written at MaxPrice 400",
+        fresh.Verdict == PostCompareVerdict.Accept
+        && PostComparePrice.ToWrite(fresh.Verdict, 50_000, 400, 400) == 400, fresh.ToString());
+      var existing = Judge(false, 50_000);
+      check("210b existing listing: keeps its price",
+        existing.Verdict == PostCompareVerdict.CancelLeaveUnchanged
+        && PostComparePrice.ToWrite(existing.Verdict, 50_000, 400, 400) == null, existing.ToString());
+      var underThreshold = Judge(false, 800, 5000);
+      check("210c a board that is itself under the threshold still vendors, whatever the limit",
+        underThreshold.Verdict == PostCompareVerdict.CancelPullAndVendor,
+        "the board itself is under the threshold: " + underThreshold);
+      var underThresholdNoPull = PostCompareGate.Evaluate(true, 5000, true, false, true, 800, 1, 500, false, true, true,
+        canPull: false, limitedUnitPrice: 400);
+      check("210d ... and with nowhere to pull it, it keeps its price instead of being written under the vendor payout",
+        underThresholdNoPull.Verdict == PostCompareVerdict.CancelLeaveUnchanged, underThresholdNoPull.ToString());
+    }
+
+    // 211. The player's own listing is not the market price: never pulled or vendored on it.
+    {
+      foreach (var placeholder in new[] { true, false })
+      {
+        var own = PostCompareGate.Evaluate(true, 1000, true, placeholder, true, 500, 1, 4, false, true, true, referenceIsOwnListing: true);
+        var other = PostCompareGate.Evaluate(true, 1000, true, placeholder, true, 500, 1, 4, false, true, true);
+        check($"211a own listing at 500 as the reference (placeholder={placeholder}): no pull verdict",
+          own.Verdict == PostCompareVerdict.Accept, own.ToString());
+        check($"211b another seller at 500 (placeholder={placeholder}): vendor verdict unchanged",
+          other.Verdict == PostCompareVerdict.CancelPullAndVendor, other.ToString());
+      }
+
+      var ownQuote = new ItemQuote(4849u, true, Now - 1000, [new QuoteListing(500, false, true), new QuoteListing(900, false, false)]);
+      var otherQuote = new ItemQuote(4849u, true, Now - 1000, [new QuoteListing(500, false, false), new QuoteListing(900, false, false)]);
+      var ownVerdict = MarketGate.Decide(1, ownQuote, false, true, gate1000, Now, sheetPriceLow: 4);
+      var otherVerdict = MarketGate.Decide(1, otherQuote, false, true, gate1000, Now, sheetPriceLow: 4);
+      check("211c value gate: own listing as the reference -> List, never Vendor",
+        ownVerdict == GateVerdict.List, $"{ownVerdict}");
+      check("211d value gate: another seller's listing -> Vendor as before",
+        otherVerdict == GateVerdict.Vendor, $"{otherVerdict}");
+      check("211e the reference price itself is unchanged by the flag",
+        MarketGate.CheapestUnitPrice(ownQuote, false, true) == 500);
+    }
+
+    // 212. A refused pull must not leave a placeholder behind: it is found, re-priced on its row, and
+    // named if it is still there.
+    {
+      const long Ph = 999_999_999L;
+      var refused = new List<PullOp>
+      {
+        new(2, 4849u, false, 1, Ph, PullTarget.RetainerInventory),
+        new(5, 8144u, false, 99, 10_101_010, PullTarget.RetainerInventory),
+        new(7, 5111u, false, 1, 4000, PullTarget.RetainerInventory),   // existing listing, real price
+        new(9, 9u, false, 3, Ph, PullTarget.RetainerInventory),        // sold / changed since
+      };
+      var market = new List<MarketSlot> { new(2, 4849u, false, 1), new(5, 8144u, false, 99), new(7, 5111u, false, 1), new(9, 9u, false, 2) };
+      var prices = new Dictionary<int, long> { [2] = Ph, [5] = 10_101_010, [7] = 4000, [9] = 333_333_333 };
+      var stuck = RefusedPull.StillPlaceholder(refused, market, s => prices[s], Ph);
+      check("212a only the unchanged listings still at a placeholder are picked up",
+        stuck.Select(o => o.Slot).SequenceEqual([2, 5]), $"[{string.Join(",", stuck.Select(o => o.Slot))}]");
+
+      var rows = new List<SellListRow> { new(0, 7, 5111u, 4000), new(1, 2, 4849u, Ph) };
+      var targets = RefusedPull.Rows(stuck, rows, market);
+      check("212b the row is read off the sell list; a slot with no row gets none",
+        targets.Count == 1 && targets[0].Row == 1 && targets[0].Op.Slot == 2,
+        $"[{string.Join(",", targets.Select(x => $"{x.Row}:{x.Op.Slot}"))}]");
+      check("212c the unknown row still reaches the warning (still a placeholder)",
+        RefusedPull.StillPlaceholder(refused, market, s => prices[s], Ph).Any(o => o.Slot == 5));
+      var secondFailure = RefusedPull.StillPlaceholder(refused, market, s => prices[s], Ph).Any(o => o.Slot == 2);
+      prices[2] = 4200;
+      check("212d a second failure reaches the warning; a re-priced slot does not",
+        secondFailure && !RefusedPull.StillPlaceholder(refused, market, s => prices[s], Ph).Any(o => o.Slot == 2));
+      check("212e two rows claiming one slot, or a row naming another item, is refused rather than guessed",
+        RefusedPull.Rows([refused[0]], [new(0, 2, 4849u, Ph), new(1, 2, 4849u, Ph)], market).Count == 0
+        && RefusedPull.Rows([refused[0]], [new(0, 2, 8144u, Ph)], market).Count == 0);
+    }
+
+    // 213. A multi-unit placeholder is recognised even when the row is unknown and the item has two listings.
+    {
+      const long Ph = 999_999_999L;
+      check("213a x99 placeholder at 10,101,010 with a second listing of the item is recognised",
+        PlaceholderPrice.IsPlaceholderForAny(10_101_010, [99, 5], Ph));
+      check("213b single listing, no listing, and real prices behave as before",
+        PlaceholderPrice.IsPlaceholderForAny(10_101_010, [99], Ph)
+        && PlaceholderPrice.IsPlaceholderForAny(Ph, [], Ph)
+        && !PlaceholderPrice.IsPlaceholderForAny(10_101_010, [], Ph)
+        && !PlaceholderPrice.IsPlaceholderForAny(50_000, [99, 5], Ph));
+    }
+
     // Source-scan pins for the game-side / cross-file fixes.
     var root = ResolveSrcRoot();
     check("204-207 scan: LazyMarketCompanion source root found", root.Length > 0, root);
@@ -582,6 +700,62 @@ internal static class PricingVendorFixCases
         && resetBody.Contains("_postPinchPulls.Clear()")
         && resetBody.Contains("_placeholderSlotsThisRetainer.Clear()"),
         "BeginRetainerSession missing per-retainer post-pinch reset");
+    }
+
+    // 214 scans: the game-side wiring of 209-213.
+    {
+      var set = MethodBody(autoSrc, "private unsafe bool? SetNewPrice()");
+      check("214a scan: SetNewPrice clamps once and judges the unclamped board price",
+        set.Contains("var boardPrice = _newPrice.Value;")
+        && set.Contains("candidateUnitPrice: PostComparePrice.ToJudge(boardPrice, limitedPrice)")
+        && set.Contains("limitedUnitPrice: limitedPrice")
+        && !set.Contains("_newPrice = limitedPrice"));
+      check("214b scan: SetNewPrice passes referenceIsOwnListing to the gate",
+        set.Contains("referenceIsOwnListing: _newPriceIsOwnListing"));
+      check("214c scan: the only price written is the one PostComparePrice.ToWrite returned",
+        set.Split("AskingPrice->SetValue(").Length == 2
+        && set.Contains("AskingPrice->SetValue(priceToWrite)")
+        && set.Contains("toWrite = PostComparePrice.ToWrite(postGate.Verdict, boardPrice, limitedPrice, limitedFloorPrice);")
+        && set.Contains("var priceToWrite = toWrite.Value;")
+        && !set.Contains("_newPrice = floorPrice"));
+      check("214d scan: all three cache writes store the unclamped board price",
+        set.Split("_cachedPrices.TryAdd(").Length == 4
+        && set.Split("new CachedPrice(boardPrice, ").Length == 4);
+      check("214e scan: an unknown row is checked against every listing of the item",
+        set.Contains("PlaceholderPrice.IsPlaceholderForAny("));
+      check("214f scan: a re-priced refused pull is never pulled again",
+        set.Contains("_noPullSlots.Contains(mappedSlot)")
+        && MethodBody(autoSrc, "private void BeginRetainerSession()").Contains("_noPullSlots.Clear()"));
+      check("214g scan: a prevented pull is logged",
+        set.Contains("PostComparePrice.PreventedPull(") && set.Contains("[LMC] post-compare gate: kept"));
+
+      var finalize = MethodBody(autoSrc, "private bool? PostPinchFinalize()");
+      var pulls = finalize.IndexOf("AddPullSteps(", StringComparison.Ordinal);
+      var reprice = finalize.IndexOf("RepriceRefusedPulls(", StringComparison.Ordinal);
+      var vendor = finalize.IndexOf("\"FinalizeVendorLeg\"", StringComparison.Ordinal);
+      check("214h scan: the re-price step runs after the pulls and before FinalizeVendorLeg",
+        pulls >= 0 && reprice > pulls && vendor > reprice && finalize.Contains("onFailed:"));
+      var step = MethodBody(autoSrc, "private bool? RepriceRefusedPulls(");
+      check("214i scan: the re-price step reads the slot, the sell list, and queues the row and the last check",
+        step.Contains("RefusedPull.StillPlaceholder(") && step.Contains("RefusedPull.Rows(")
+        && step.Contains("_rowSlots[") && step.Contains("_expectedRowItems[") && step.Contains("_noPullSlots.Add(")
+        && step.Contains("InsertSingleItem(") && step.Contains("WarnRefusedPullsStillPlaceholder"));
+      var warn = MethodBody(autoSrc, "private bool? WarnRefusedPullsStillPlaceholder(");
+      check("214j scan: the last check warns by slot and item and drops the row expectations",
+        warn.Contains("RefusedPull.StillPlaceholder(") && warn.Contains("Svc.Log.Warning(")
+        && warn.Contains("_expectedRowItems.Clear()"));
+      check("214k scan: the refused-pull callback fires where BeginPull fails",
+        MethodBody(autoSrc, "private void AddPullSteps(").Contains("onFailed?.Invoke()"));
+
+      var argsSrc = File.ReadAllText(Path.Combine(root, "NewPriceEventArgs.cs"));
+      check("214l scan: the own-listing flag travels from the selected listing to SetNewPrice and the cache",
+        mbSrc.Contains("CompletePriceRequest(price, requestId, selected.Value.Listing.OwnRetainer)")
+        && argsSrc.Contains("bool OwnListing")
+        && autoSrc.Contains("_newPriceIsOwnListing = e.OwnListing;")
+        && autoSrc.Contains("_newPriceIsOwnListing = cachedPrice.OwnListing;")
+        && set.Split("new CachedPrice(boardPrice, _newPriceFromUniversalis, _newPriceIsOwnListing)").Length == 4);
+      check("214m scan: the flag is set or cleared everywhere the price is",
+        autoSrc.Split("_newPriceFromCache = ").Length == autoSrc.Split("_newPriceIsOwnListing = ").Length);
     }
   }
 }

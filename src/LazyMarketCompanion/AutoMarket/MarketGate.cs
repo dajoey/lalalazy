@@ -248,6 +248,10 @@ public static class MarketGate
   /// distort gate decisions, or null when the quote has nothing usable.
   /// </summary>
   public static long? CheapestUnitPrice(ItemQuote? quote, bool ruleIsHq, bool preferHq)
+    => ReferenceListing(quote, ruleIsHq, preferHq)?.PricePerUnit;
+
+  /// <summary>The listing <see cref="CheapestUnitPrice"/> takes its price from.</summary>
+  public static BoardListing? ReferenceListing(ItemQuote? quote, bool ruleIsHq, bool preferHq)
   {
     if (quote == null || !quote.HasData || quote.Listings.Count == 0)
       return null;
@@ -258,7 +262,7 @@ public static class MarketGate
       board.Add(new BoardListing(listing.PricePerUnit, listing.Hq, listing.OwnRetainer));
 
     var selected = PriceMath.SelectReferenceListing(board, hqOnly, undercutSelf: false);
-    return selected?.Listing.PricePerUnit;
+    return selected?.Listing;
   }
 
   /// <summary>

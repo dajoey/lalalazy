@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace LazyMarketCompanion.AutoMarket;
 
@@ -72,7 +74,9 @@ public static class PostCompareGate
     bool hasEnabledRule,
     bool sellFromRetainer,
     bool hasExplicitMinLimit = false,
-    bool canPull = true)
+    bool canPull = true,
+    bool referenceIsOwnListing = false,
+    int limitedUnitPrice = 0)
   {
     if (!isLiveHomeWorldPrice || candidateUnitPrice <= 0 || hasExplicitMinLimit)
       return new PostCompareDecision(PostCompareVerdict.Accept, string.Empty);
@@ -113,6 +117,39 @@ public static class PostCompareGate
     // above vendor floor: let it price normally so it can clear the slot instead of staying frozen.
     return new PostCompareDecision(PostCompareVerdict.Accept, string.Empty);
   }
+}
+
+/// <summary>Which price SetNewPrice judges, which it writes, and whether a pull was prevented.</summary>
+public static class PostComparePrice
+{
+  public static int ToJudge(int boardPrice, int limitedPrice) => limitedPrice;
+
+  public static int? ToWrite(PostCompareVerdict verdict, int boardPrice, int limitedPrice, int limitedFloorPrice)
+    => verdict switch
+    {
+      PostCompareVerdict.Accept => limitedPrice,
+      PostCompareVerdict.AcceptAtVendorFloor => limitedFloorPrice,
+      _ => null,
+    };
+
+  public static bool PreventedPull(PostCompareVerdict before, PostCompareVerdict after) => false;
+}
+
+/// <summary>A post-compare pull the game refused: which listings are still at a placeholder, and on which row.</summary>
+public static class RefusedPull
+{
+  public static List<PullOp> StillPlaceholder(
+    IReadOnlyList<PullOp> refused,
+    IReadOnlyList<MarketSlot> market,
+    Func<int, long> priceOf,
+    long configuredPlaceholder)
+    => [];
+
+  public static List<(int Row, PullOp Op)> Rows(
+    IReadOnlyList<PullOp> stuck,
+    IReadOnlyList<SellListRow> rows,
+    IReadOnlyList<MarketSlot> market)
+    => [];
 }
 
 /// <summary>
