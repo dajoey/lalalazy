@@ -16,6 +16,8 @@
     <Compile Include="..\..\src\LazyMarketCompanion\AutoMarket\PinchScope.cs" />
     <Compile Include="..\..\src\LazyMarketCompanion\AutoMarket\ListingConfirmation.cs" />
     <Compile Include="..\..\src\LazyMarketCompanion\AutoMarket\PriceMath.cs" />
+    <Compile Include="..\..\src\LazyMarketCompanion\AutoMarket\PlaceholderPrice.cs" />
+    <Compile Include="..\..\src\LazyMarketCompanion\AutoMarket\PostCompareGate.cs" />
     <Compile Include="..\..\src\LazyMarketCompanion\AutoMarket\PinchKeyEdge.cs" />
     <Compile Include="..\..\src\LazyMarketCompanion\AutoMarket\MannequinGate.cs" />
     <Compile Include="..\..\src\LazyMarketCompanion\AutoMarket\PinchPreflight.cs" />
@@ -76,6 +78,7 @@
     <Compile Include="PanelStatusCases.cs" />
     <Compile Include="EntriesFilterCases.cs" />
     <Compile Include="SweepParityCases.cs" />
+    <Compile Include="PricingVendorFixCases.cs" />
     <Compile Include="OverlayPlacementCases.cs" />
     <Compile Include="PinchKeyCases.cs" />
     <Compile Include="MannequinCases.cs" />

@@ -92,16 +92,24 @@ public static class SellListRows
   public static PlaceholderScan ScanPlaceholders(
     IEnumerable<(int Slot, uint ItemId)> planned,
     IReadOnlyDictionary<int, ulong> pricesBySlot,
-    ulong placeholderPrice)
+    ulong placeholderPrice,
+    IReadOnlyDictionary<int, int>? quantitiesBySlot = null)
   {
     var targets = new List<(int Slot, uint ItemId)>();
     var alreadyPriced = new List<int>();
     var plannedSlots = new HashSet<int>();
+    var placeholder = (long)Math.Min(placeholderPrice, long.MaxValue);
+
+    bool IsSlotPlaceholder(int slot, ulong price)
+    {
+      var qty = quantitiesBySlot != null && quantitiesBySlot.TryGetValue(slot, out var q) ? q : 1;
+      return PlaceholderPrice.IsPlaceholder((long)Math.Min(price, long.MaxValue), qty, placeholder);
+    }
 
     foreach (var (slot, itemId) in planned)
     {
       plannedSlots.Add(slot);
-      if (pricesBySlot.TryGetValue(slot, out var price) && price == placeholderPrice)
+      if (pricesBySlot.TryGetValue(slot, out var price) && IsSlotPlaceholder(slot, price))
         targets.Add((slot, itemId));
       else
         alreadyPriced.Add(slot);
@@ -111,7 +119,7 @@ public static class SellListRows
     // a previous run that was interrupted, or a price the user typed themselves. They are deliberately NOT
     // priced: "it was at the placeholder" is not on its own permission to touch a listing.
     var foreign = pricesBySlot
-      .Where(kv => kv.Value == placeholderPrice && !plannedSlots.Contains(kv.Key))
+      .Where(kv => IsSlotPlaceholder(kv.Key, kv.Value) && !plannedSlots.Contains(kv.Key))
       .Select(kv => kv.Key)
       .OrderBy(s => s)
       .ToList();
@@ -195,7 +203,8 @@ public static class SellListRows
     IReadOnlyList<SellListRow> rows,
     IEnumerable<(int Slot, uint ItemId)> listed,
     long placeholderPrice,
-    out string? failure)
+    out string? failure,
+    IReadOnlyDictionary<int, int>? quantitiesBySlot = null)
   {
     failure = null;
     var matches = new List<RowMatch>();
@@ -215,7 +224,8 @@ public static class SellListRows
         // Only a placeholder-priced row can be one this run created. This discriminator does not exist in
         // UniversalisFirst mode (the listing is born at a real price), which is why an unresolved duplicate
         // falls through to the caller's fallback policy rather than being guessed at.
-        var atPlaceholder = candidates.Where(r => r.AskingPrice == placeholderPrice).ToList();
+        var qty = quantitiesBySlot != null && quantitiesBySlot.TryGetValue(slot, out var q) ? q : 1;
+        var atPlaceholder = candidates.Where(r => PlaceholderPrice.IsPlaceholder(r.AskingPrice, qty, placeholderPrice)).ToList();
         if (atPlaceholder.Count != 1)
         {
           failure = $"item {itemId} (slot #{slot}) is on {candidates.Count} rows and {atPlaceholder.Count} of them still hold the placeholder price, so the new one cannot be told apart";

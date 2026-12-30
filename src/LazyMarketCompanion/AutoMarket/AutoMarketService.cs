@@ -80,6 +80,45 @@ internal static unsafe class AutoMarketService
   }
 
   /// <summary>
+  /// Adds a rule discovered by the post-Compare-Prices gate to this retainer's vendor set,
+  /// deduplicated by (ItemId, HQ) so VendorPlanner never plans duplicate ops for the same stack.
+  /// </summary>
+  internal static void AddPostPinchVendorRule(ItemRule rule)
+  {
+    if (HeldBackRules.Any(r => r.ItemId == rule.ItemId && r.HQ == rule.HQ))
+      return;
+    GateHeldThisRun++;
+    HeldBackRules.Add(rule);
+  }
+
+  /// <summary>Finds the enabled ItemRule for (itemId, hq), or null when none is enabled.</summary>
+  internal static ItemRule? FindEnabledRule(uint itemId, bool hq)
+  {
+    if (itemId == 0)
+      return null;
+    var entry = Plugin.Configuration.GetAutoMarketItem(itemId, hq);
+    if (entry == null || !entry.Enabled)
+      return null;
+    var items = Svc.Data.GetExcelSheet<Item>();
+    if (!items.TryGetRow(entry.ItemId, out var row))
+      return null;
+    var maxStack = (int)Math.Max(row.StackSize, 1u);
+    var stackSize = entry.StackSize > 0 ? Math.Min(entry.StackSize, maxStack) : maxStack;
+    var source = entry.SourceOverride ?? Plugin.Configuration.AutoMarketSource;
+    return new ItemRule(
+      entry.ItemId,
+      entry.HQ,
+      stackSize,
+      entry.KeepInBags,
+      entry.KeepInRetainer,
+      entry.MaxListingsPerRetainer,
+      source is StockSource.BagsOnly or StockSource.BagsAndRetainer,
+      source is StockSource.RetainerOnly or StockSource.BagsAndRetainer,
+      entry.FixedPrice,
+      maxStack);
+  }
+
+  /// <summary>
   /// Every enabled Auto-Market item id - what the gate's one Universalis request asks about. Cheaper
   /// than building the full rule list (no Item-sheet lookups) and enough for the fetch.
   /// </summary>
@@ -270,34 +309,36 @@ internal static unsafe class AutoMarketService
 
       foreach (var rule in rules)
       {
+        if (rule.FixedPrice > 0 || HasExplicitMinPrice(rule.ItemId))
+        {
+          kept.Add(rule);
+          continue;
+        }
+
         ItemQuote? quote = null;
         quotes?.TryGetValue(rule.ItemId, out quote);
         var sellable = MarketGate.PotentialSellable(rule, stock, config.AutoMarketListPartialStacks);
-        var verdict = MarketGate.Decide(sellable, quote, rule.HQ, config.HQ, gateOptions, now);
+        var priceLow = VendorPrices(rule.ItemId).PriceLow;
+        var verdict = MarketGate.Decide(sellable, quote, rule.HQ, config.HQ, gateOptions, now, priceLow);
         if (verdict == GateVerdict.List)
         {
           kept.Add(rule);
           continue;
         }
 
-        // 0.1.12.0: the request SUCCEEDED and priced this item at or under the threshold, so the
-        // below-threshold vendor leg takes it - "Have Retainer Sell Items", no market slot, no fee.
-        // 0.2.0.0 (design §4): only through the BOUNDED JUNK PATH - HQ and equippable stock never
-        // takes it, whatever any price source claims. Items failing a junk-path guard are HELD
-        // (left in place), never listed (they are below threshold) and never vendored.
+        // 0.2.8.34: confirmed home-world quote is either at/under the value-gate threshold or
+        // at/under the item's NPC vendor payout (PriceLow only, never PriceMid). HQ non-gear items
+        // are now eligible; equippable gear stays strictly protected and held in place.
         if (verdict == GateVerdict.Vendor)
         {
           var unit = MarketGate.UsableQuote(quote, rule.HQ, config.HQ, now, freshnessMs);
-          var net = unit != null ? MarketGate.NetRevenue(unit.Value, sellable) : 0L;
-          if (VendorPolicy.JunkPathEligible(
-                // 0.2.8.0 defense in depth: a data-center quote is never "confirmed" for the
-                // vendor path, even if a future Decide change let one reach this branch.
+          if (VendorPolicy.CanAutoVendor(
                 marketConfirmed: unit != null && quote?.DataCenterScope != true,
-                marketNet: net,
+                unitPrice: unit ?? 0L,
+                sellableQuantity: sellable,
                 thresholdGil: gateOptions.ThresholdGil,
-                isHq: rule.HQ,
                 isProtectedFromVendor: IsEquippable(rule.ItemId),
-                sheetPriceLow: VendorPrices(rule.ItemId).PriceLow))
+                sheetPriceLow: priceLow))
           {
             belowThreshold.Add(rule);
           }
@@ -343,9 +384,12 @@ internal static unsafe class AutoMarketService
         GateHeldThisRun += vendored.Count;
         HeldBackRules.AddRange(vendored);
         var names = string.Join(", ", vendored.Select(r => r.ItemId.ToString() + (r.HQ ? " HQ" : "")));
-        Svc.Log.Information($"[LMC] gate: vendoring {vendored.Count} item(s) at the retainer (at or under {gateOptions.ThresholdGil:N0} gil net): {names}");
+        var basis = gateOptions.ThresholdGil > 0
+          ? $"at or under {gateOptions.ThresholdGil:N0} gil net or vendor floor"
+          : "at or under vendor floor";
+        Svc.Log.Information($"[LMC] gate: vendoring {vendored.Count} item(s) at the retainer ({basis}): {names}");
         if (Plugin.Configuration.ShowAutoMarketMessages)
-          Communicator.PrintInfo($"value gate: vendoring {vendored.Count} item(s) at the retainer (at or under {gateOptions.ThresholdGil:N0} gil net): {names}");
+          Communicator.PrintInfo($"value gate: vendoring {vendored.Count} item(s) at the retainer ({basis}): {names}");
       }
       if (unvendorable.Count > 0)
       {
@@ -376,7 +420,7 @@ internal static unsafe class AutoMarketService
       if (heldJunkIneligible.Count > 0)
       {
         var names = string.Join(", ", heldJunkIneligible.Select(r => r.ItemId.ToString() + (r.HQ ? " HQ" : "")));
-        Svc.Log.Information($"[LMC] gate: {heldJunkIneligible.Count} below-threshold item(s) are HQ or equippable and never take the vendor leg; held in place, not listed: {names}");
+        Svc.Log.Information($"[LMC] gate: {heldJunkIneligible.Count} below-threshold/below-vendor-floor item(s) are equippable gear or unvendorable and never take the vendor leg; held in place, not listed: {names}");
       }
 
       // The clean / no-data sight announce describes a sweep the gate held NOTHING back on, so it
@@ -608,6 +652,10 @@ internal static unsafe class AutoMarketService
   /// HQ gear to the vendor leg. An unknown row reads as not equippable; the junk path stays
   /// bounded by the confirmed-below-threshold market side either way.
   /// </summary>
+  /// <summary>True when the user configured an explicit per-item minimum unit price floor.</summary>
+  public static bool HasExplicitMinPrice(uint itemId)
+    => itemId != 0 && (Plugin.Configuration.GetItemPriceLimit(itemId)?.MinPrice ?? 0) > 0;
+
   public static bool IsEquippable(uint itemId)
   {
     var items = Svc.Data.GetExcelSheet<Item>();
@@ -710,7 +758,7 @@ internal static unsafe class AutoMarketService
     var gateOptions = new GateOptions(true, Math.Max(config.AutoMarketValueGateThresholdGil, 0), freshnessMs);
 
     return MarketPull.Plan(market, prices, rules, gateQuotes, gateOptions, config.HQ, now,
-      RetainerPageFreeSlot, HasFreeBagSlot);
+      RetainerPageFreeSlot, HasFreeBagSlot, id => VendorPrices(id).PriceLow, IsEquippable, HasExplicitMinPrice);
   }
 
   /// <summary>How many empty slots exist across the retainer's 7 inventory pages right now.</summary>
@@ -805,20 +853,13 @@ internal static unsafe class AutoMarketService
   }
 
   /// <summary>
-  /// Executes one pull: withdraws a below-threshold listing back into the retainer's own inventory
-  /// (or, one-shot, the player's bags) via the client's own withdrawal call - verified offline
-  /// against FFXIVClientStructs (RetainerInventory: E8 ?? ?? ?? ?? 45 85 F6 75 22; PlayerBags:
-  /// E8 ?? ?? ?? ?? EB 49 84 C0). RE-READS the market slot immediately before firing (the plan was
-  /// built from a snapshot; the caller's own PlanPulls judged this from that same snapshot). The
-  /// call's int return code is the primary proof of success; the market slot is re-read again
-  /// AFTER the call to confirm it actually emptied - a zero rc with the item still sitting there
-  /// would be a worse silent failure than an honest one. FindStack's result only decides which
-  /// name goes in the log line.
+  /// Issues one market withdrawal without blocking the framework thread (0.2.8.34). Callers poll
+  /// <see cref="IsPullSlotCleared"/> in a TaskManager retry step so incoming server packets can
+  /// update RetainerMarket instead of stalling behind Thread.Sleep.
   /// </summary>
-  public static bool ExecutePull(PullOp op, out int rc, out string destination)
+  public static bool BeginPull(PullOp op, out int rc)
   {
     rc = -1;
-    destination = op.Target == PullTarget.PlayerBags ? "player inventory" : "retainer inventory";
     var manager = InventoryManager.Instance();
     if (manager == null) return false;
 
@@ -832,44 +873,35 @@ internal static unsafe class AutoMarketService
     rc = op.Target == PullTarget.PlayerBags
       ? manager->MoveFromRetainerMarketToPlayerInventory(InventoryType.RetainerMarket, (ushort)op.Slot, (uint)op.Quantity)
       : manager->MoveFromRetainerMarketToRetainerInventory(InventoryType.RetainerMarket, (ushort)op.Slot, (uint)op.Quantity);
-    if (rc != 0)
-      return false;
+    return rc == 0;
+  }
 
-    // 0.2.0.0 (design §5): the market container can lag the move. A single immediate read-back
-    // reported rc=0 successes as failures on 2026-09-27 (every delist step logged FAILED while
-    // the items HAD moved), and the plans built afterwards ran against that stale slot state -
-    // real slots were left empty. Bounded retry before deciding.
-    // 0.2.6.0: rc=0 is the server's ACCEPTANCE (PullOutcome, case 154). On 2026-09-28 a pull
-    // reported "FAILED ... rc=0; leaving the listing on the board" for a withdrawal that had
-    // landed - the same pass vendored that stack out of retainer inventory seconds later - so a
-    // read-back that still lags after the full window is ACCEPTED-WITH-LAG, never FAILED: the
-    // next pass re-reads the board and corrects any stale slot state.
-    var slotCleared = false;
-    for (var attempt = 0; attempt < 6; attempt++)
-    {
-      var after = market->GetInventorySlot(op.Slot);
-      if (after == null || after->ItemId != op.ItemId)
-      {
-        slotCleared = true;
-        break;
-      }
-      Thread.Sleep(250);
-    }
-    if (!slotCleared)
-    {
-      // Accepted-with-lag is an expected, handled condition (rc=0, treated as pulled, the
-      // next pass heals stale slot state) - expected conditions log at Debug, not Warning.
-      Svc.Log.Debug($"[LMC] {PullOutcome.LagLine(op.ItemId, op.HQ, op.Quantity, 6 * 250)}");
-      return true;
-    }
+  /// <summary>
+  /// True once the withdrawn market slot no longer holds the pulled item. When cleared, resolves
+  /// the human-readable landing slot for the log line.
+  /// </summary>
+  public static bool IsPullSlotCleared(PullOp op, out string destination)
+  {
+    destination = op.Target == PullTarget.PlayerBags ? "player inventory" : "retainer inventory";
+    var manager = InventoryManager.Instance();
+    if (manager == null) return false;
+
+    var market = manager->GetInventoryContainer(InventoryType.RetainerMarket);
+    if (market == null || !market->IsLoaded) return false;
+    var after = market->GetInventorySlot(op.Slot);
+    if (after != null && after->ItemId == op.ItemId)
+      return false;
 
     var landedTypes = op.Target == PullTarget.PlayerBags ? PlayerBagTypes : RetainerPageTypes;
     var found = FindStack(landedTypes, op.ItemId, op.HQ, op.Quantity);
     if (found != null)
       destination = $"{NameOfContainer(found.Value.Container)}:{found.Value.Slot}";
-
     return true;
   }
+
+  /// <summary>Logs an accepted-with-lag pull at Debug (case 154 / case 183).</summary>
+  public static void LogPullAcceptedWithLag(PullOp op, int retryWindowMs)
+    => Svc.Log.Debug($"[LMC] {PullOutcome.LagLine(op.ItemId, op.HQ, op.Quantity, retryWindowMs)}");
 
   // =====================================================================================
   // Routing mover (0.1.40.0, the "build-mover" decision in the related support thread): the movement half of
@@ -944,7 +976,8 @@ internal static unsafe class AutoMarketService
       var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
       var freshnessMs = (long)Math.Clamp(config.AutoMarketGateFreshnessHours, 1, 168) * 3_600_000L;
       eligibleRules = MarketDestined.ListVerdictRules(eligibleRules, stockList, gateQuotes,
-        config.HQ, config.AutoMarketListPartialStacks, config.AutoMarketValueGateThresholdGil, now, freshnessMs);
+        config.HQ, config.AutoMarketListPartialStacks, config.AutoMarketValueGateThresholdGil, now, freshnessMs,
+        id => VendorPrices(id).PriceLow, HasExplicitMinPrice);
     }
     eligibleRules = MarketGate.SortRules(eligibleRules,
       MarketGate.RuleQuotes(eligibleRules, gateQuotes, config.HQ, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
@@ -956,7 +989,7 @@ internal static unsafe class AutoMarketService
 
   public static RoutingMovePlan PlanRoutingMoves(IReadOnlyCollection<string>? movedThisRun = null, IReadOnlyCollection<string>? reconciledSkip = null, IReadOnlyCollection<uint>? marketDestined = null, Dictionary<uint, ItemQuote>? gateQuotes = null)
   {
-    if (!TryBuildRoutingLookups(out var l))
+    if (!Plugin.Configuration.AutoMarketRoutingMoveEnabled || !TryBuildRoutingLookups(out var l))
       return new RoutingMovePlan(new List<RoutingMoveOp>(), new List<string>(), false, false);
 
     var session = CurrentRetainerName();
@@ -969,7 +1002,7 @@ internal static unsafe class AutoMarketService
   /// <summary>Identical to PlanRoutingMoves but calls RoutingMove.PlanDepositsOnly.</summary>
   public static RoutingMovePlan PlanRoutingDepositsOnly(IReadOnlyCollection<string>? reconciledSkip = null, IReadOnlyCollection<uint>? marketDestined = null, Dictionary<uint, ItemQuote>? gateQuotes = null)
   {
-    if (!TryBuildRoutingLookups(out var l))
+    if (!Plugin.Configuration.AutoMarketRoutingMoveEnabled || !TryBuildRoutingLookups(out var l))
       return new RoutingMovePlan(new List<RoutingMoveOp>(), new List<string>(), false, false);
 
     var session = CurrentRetainerName();
@@ -981,7 +1014,7 @@ internal static unsafe class AutoMarketService
 
   public static bool HasPendingRoutingDeposits(IReadOnlyCollection<uint>? marketDestined = null, Dictionary<uint, ItemQuote>? gateQuotes = null)
   {
-    if (!TryBuildRoutingLookups(out var l))
+    if (!Plugin.Configuration.AutoMarketRoutingMoveEnabled || !TryBuildRoutingLookups(out var l))
       return false;
 
     var destined = marketDestined ?? ComputeMarketDestined(l.Stock, l.Rules, gateQuotes);
@@ -991,7 +1024,7 @@ internal static unsafe class AutoMarketService
 
   public static bool HasPendingRoutingDepositsForAny(IReadOnlyList<string> retainerNames, IReadOnlyCollection<uint>? marketDestined = null, Dictionary<uint, ItemQuote>? gateQuotes = null)
   {
-    if (retainerNames.Count == 0 || !TryBuildRoutingLookups(out var l))
+    if (!Plugin.Configuration.AutoMarketRoutingMoveEnabled || retainerNames.Count == 0 || !TryBuildRoutingLookups(out var l))
       return false;
 
     var destined = marketDestined ?? ComputeMarketDestined(l.Stock, l.Rules, gateQuotes);

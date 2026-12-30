@@ -52,11 +52,14 @@ public static class MarketPull
     bool preferHq,
     long nowUnixMs,
     Func<int> freeRetainerPageSlots,
-    Func<bool> hasFreeBagSlot)
+    Func<bool> hasFreeBagSlot,
+    Func<uint, uint>? priceLowOf = null,
+    Func<uint, bool>? isProtectedFromVendor = null,
+    Func<uint, bool>? hasExplicitMinPrice = null)
   {
     var ops = new List<PullOp>();
     var notes = new List<string>();
-    if (!options.Enabled || options.ThresholdGil <= 0)
+    if (!options.Enabled || (options.ThresholdGil <= 0 && priceLowOf == null))
       return new PullPlan(ops, notes, false);
 
     var freeSlots = freeRetainerPageSlots();
@@ -74,14 +77,29 @@ public static class MarketPull
       if (rule == null)
         continue;
 
+      // Fixed-price rules and explicit per-item MinPrice limits carry intentional user floors;
+      // never auto-pull them.
+      if (rule.FixedPrice > 0 || (hasExplicitMinPrice != null && hasExplicitMinPrice(slot.ItemId)))
+        continue;
+
       // A bags-only rule could never vendor a stack that landed in retainer inventory - pulling
       // it would just strand it there. Leave the listing exactly as it is.
       if (!rule.SellFromRetainer)
         continue;
 
+      // 0.2.8.34: MarketPull enforces the SAME vendor-eligibility guards as VendorPlanner so it
+      // never pulls equippable gear or unvendorable items (e.g. crystals) into a pull -> hold ->
+      // stale-quote -> re-list loop.
+      if (isProtectedFromVendor != null && isProtectedFromVendor(slot.ItemId))
+        continue;
+
+      var priceLow = priceLowOf?.Invoke(slot.ItemId) ?? 0u;
+      if (priceLowOf != null && !ItemVendorPrice.Vendorable(priceLow))
+        continue;
+
       ItemQuote? quote = null;
       quotes?.TryGetValue(slot.ItemId, out quote);
-      var verdict = MarketGate.Decide(slot.Quantity, quote, rule.HQ, preferHq, options, nowUnixMs);
+      var verdict = MarketGate.Decide(slot.Quantity, quote, rule.HQ, preferHq, options, nowUnixMs, priceLow);
       if (verdict != GateVerdict.Vendor)
         continue;
 

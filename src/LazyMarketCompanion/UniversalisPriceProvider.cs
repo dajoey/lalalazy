@@ -121,19 +121,24 @@ internal sealed class UniversalisPriceProvider : IDisposable
     var marketData = await _client.GetMarketData(
       itemId, dataCenterName, hqOnly, UniversalisClient.ListingCount, wantHistory ? EntryCount : 0, cancellationToken).ConfigureAwait(false);
 
-    var listing = marketData.HasData
-      ? marketData.Listings
-          .Where(listing => listing.PricePerUnit > 0 && (!hqOnly || listing.Hq))
-          .OrderBy(listing => listing.PricePerUnit)
-          .FirstOrDefault()
-      : null;
-
-    if (listing != null)
+    if (marketData.HasData && marketData.Listings.Count > 0)
     {
-      var ownRetainer = ulong.TryParse(listing.RetainerId, out var retainerId)
-                        && Plugin.Configuration.SeenRetainers.Contains(retainerId);
-      Svc.Log.Debug($"[LMC] Universalis lowest data center price for {itemId}: {listing.PricePerUnit} on {listing.WorldName ?? dataCenterName}");
-      return CalculateNewPrice(listing.PricePerUnit, ownRetainer);
+      var board = new List<BoardListing>(marketData.Listings.Count);
+      foreach (var item in marketData.Listings)
+      {
+        var own = ulong.TryParse(item.RetainerId, out var retainerId)
+                  && Plugin.Configuration.SeenRetainers.Contains(retainerId);
+        board.Add(new BoardListing(item.PricePerUnit, item.Hq, own));
+      }
+
+      var selected = PriceMath.SelectReferenceListing(board, hqOnly, Plugin.Configuration.UndercutSelf);
+      if (selected.HasValue)
+      {
+        if (selected.Value.SkippedOutlier)
+          Svc.Log.Information($"[LMC] price guard: skipped single Universalis outlier at {selected.Value.SkippedOutlierPrice:N0} gil for item {itemId} on {dataCenterName}; matching next listing at {selected.Value.Listing.PricePerUnit:N0} gil");
+        Svc.Log.Debug($"[LMC] Universalis reference data center price for {itemId}: {selected.Value.Listing.PricePerUnit} on {dataCenterName}");
+        return CalculateNewPrice(selected.Value.Listing.PricePerUnit, selected.Value.Listing.OwnRetainer);
+      }
     }
 
     // Nothing live to match. Either refuse exactly as before, or fall back to recent sales.
@@ -240,7 +245,7 @@ internal sealed class UniversalisPriceProvider : IDisposable
       GateChunkSize,
       async (chunk, ct) =>
       {
-        var json = await _client.GetMarketDataJson(chunk, scopeName, ct, listings: UniversalisClient.ListingCount, entries: 20).ConfigureAwait(false);
+        var json = await _client.GetMarketDataJson(chunk, scopeName, ct, listings: UniversalisClient.GateListingCount, entries: 20).ConfigureAwait(false);
         var parsed = UniversalisQuotes.Parse(json, Plugin.Configuration.SeenRetainers);
         // 0.2.8.0: when the gate reads the whole data center, every quote is a data-center
         // minimum, not this world's price - stamped at the source so it can list but never vendor.
@@ -284,7 +289,7 @@ internal sealed class UniversalisPriceProvider : IDisposable
             DcGateChunkSize,
             async (chunk, ct) =>
             {
-              var json = await _client.GetMarketDataJson(chunk, dcName!, ct, listings: UniversalisClient.ListingCount, entries: 0).ConfigureAwait(false);
+              var json = await _client.GetMarketDataJson(chunk, dcName!, ct, listings: 20, entries: 0).ConfigureAwait(false);
               // 0.2.8.0: stamped at the source (see GateDcFallback.StampDataCenterScope) so the
               // scope survives the shared GatePriceCache; a data-center quote never vendors.
               return GateDcFallback.StampDataCenterScope(UniversalisQuotes.Parse(json, Plugin.Configuration.SeenRetainers));

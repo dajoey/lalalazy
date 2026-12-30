@@ -1,35 +1,25 @@
 namespace LazyMarketCompanion.AutoMarket;
 
-// Dalamud-free. Exercised by tests/LazyMarketCompanion.Harness (cases 130, 133, 136).
+// Dalamud-free. Exercised by tests/LazyMarketCompanion.Harness (cases 130, 133, 136, 198-200).
 //
-// 0.2.0.0 (docs/AutoMarket-Design.md §4): the ONLY automated vendoring path in the plugin is
-// the BOUNDED JUNK PATH, decided here. An item reaches the vendor leg only when:
+// 0.2.8.34 (amending docs/AutoMarket-Design.md §4): automated vendoring enters through two
+// strictly bounded rules, both requiring a CONFIRMED home-world (or live Compare Prices) quote,
+// non-equippable item (!isProtectedFromVendor), and Item sheet PriceLow > 0:
 //
-//   1. its market side is CONFIRMED (fresh quote, wanted quality, positive price) AND its
-//      total market net is at or under the threshold (default 100 gil) - stock the market
-//      has priced as not worth a slot;
-//   2. it is NQ - HQ stock is NEVER auto-vendored (every large loss on 2026-09-27 was HQ);
-//   3. it is not equippable - gear is NEVER auto-vendored, whatever any price source claims;
-//   4. the Item sheet gives it a nonzero PriceLow - an ENABLEMENT check only.
+//   1. Bounded junk path (JunkPathEligible): confirmed market net (5% fee) <= thresholdGil.
+//      HQ non-gear items are now eligible because ItemVendorPrice.UnitFor no longer reads
+//      sentinel PriceMid (the 99,999 value that caused the 2026-09-27 losses).
+//   2. Vendor floor (BelowVendorFloorEligible): confirmed market unit net (5% fee) <= PriceLow
+//      (capped at ItemVendorPrice.MaxVendorFloorUnit = 10,000 gil, NEVER PriceMid), so items
+//      like Clear Demimateria III (PriceLow 5,000) or Battlecraft Demimateria III (PriceLow 500)
+//      are vendored instead of sold at a guaranteed loss on the board.
 //
-// The Item sheet price is NEVER compared against the market value. On 2026-09-27 that
-// comparison (0.1.70.0) treated sentinel sheet prices (99,999 gil/unit on items no vendor
-// buys at that rate) as a guaranteed payout and vendored market-valuable stock en masse:
-// "market net 15,086 gil is under vendor value 399,996 gil" was a real logged decision.
-// A vendor payout the game has not confirmed is not a number this plugin may act on; the
-// unbounded "vendor pays more than market" comparison therefore does not exist (§1).
+// Equippable gear is NEVER auto-vendored, and unconfirmed / data-center quotes NEVER vendor.
 public static class VendorPolicy
 {
   /// <summary>
-  /// Whether one item's stock may take the automated vendor leg this pass. Every parameter is
-  /// already resolved by the caller (market side judged by MarketGate, sheet by VendorPrices).
+  /// Whether one item's stock qualifies for the bounded below-threshold junk path.
   /// </summary>
-  /// <param name="marketConfirmed">The gate holds a fresh, positive, wanted-quality quote.</param>
-  /// <param name="marketNet">Net market value (5% fee) of the item's total sellable stock.</param>
-  /// <param name="thresholdGil">The value-gate threshold in gil; &lt;= 0 disables the junk path.</param>
-  /// <param name="isHq">The rule (and its stock) is high quality.</param>
-  /// <param name="isProtectedFromVendor">Caller's protected-class predicate (equippable gear).</param>
-  /// <param name="sheetPriceLow">Item sheet PriceLow; enablement only, never a comparison input.</param>
   public static bool JunkPathEligible(
     bool marketConfirmed,
     long marketNet,
@@ -40,7 +30,39 @@ public static class VendorPolicy
     => marketConfirmed
        && thresholdGil > 0
        && marketNet <= thresholdGil
-       && !isHq
        && !isProtectedFromVendor
        && ItemVendorPrice.Vendorable(sheetPriceLow);
+
+  /// <summary>
+  /// Whether one item's confirmed home-world unit net is at or below its actual NPC vendor payout
+  /// (<c>PriceLow</c>, bounded by <see cref="ItemVendorPrice.MaxVendorFloorUnit"/>).
+  /// </summary>
+  public static bool BelowVendorFloorEligible(
+    bool marketConfirmed,
+    long unitPrice,
+    bool isProtectedFromVendor,
+    uint sheetPriceLow)
+    => marketConfirmed
+       && !isProtectedFromVendor
+       && ItemVendorPrice.IsAtOrBelowVendorFloor(unitPrice, sheetPriceLow);
+
+  /// <summary>
+  /// Combined vendor-eligibility gate used by the value gate and pull pass: true when either the
+  /// bounded junk threshold or the PriceLow vendor floor justifies vendoring this non-gear item.
+  /// </summary>
+  public static bool CanAutoVendor(
+    bool marketConfirmed,
+    long unitPrice,
+    long sellableQuantity,
+    long thresholdGil,
+    bool isProtectedFromVendor,
+    uint sheetPriceLow)
+    => BelowVendorFloorEligible(marketConfirmed, unitPrice, isProtectedFromVendor, sheetPriceLow)
+       || JunkPathEligible(
+            marketConfirmed,
+            MarketGate.NetRevenue(unitPrice, sellableQuantity),
+            thresholdGil,
+            isHq: false,
+            isProtectedFromVendor,
+            sheetPriceLow);
 }

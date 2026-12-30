@@ -1,41 +1,122 @@
 using System;
+using System.Collections.Generic;
 
 namespace LazyMarketCompanion;
 
 // Dalamud-free. Everything in this file is exercised by tests/LazyMarketCompanion.Harness.
 //
-// NOTE on the namespace: this file sits under AutoMarket/ with the rest of the Dalamud-free logic, but it
-// declares the PARENT namespace LazyMarketCompanion on purpose. UndercutMode below is referenced from
-// Configuration.cs, MarketBoardHandler.cs, UniversalisPriceProvider.cs and ConfigWindow.cs; keeping it in
-// the parent namespace means moving the declaration needed no new using directive anywhere, and the
-// AutoMarket namespace still sees both types because C# searches enclosing namespaces.
+// NOTE on the namespace (PriceMath precedent): MarketSortMode is a Configuration property type, so it
+// declares the PARENT namespace while this file's collaborators (ItemRule, StockStack, ItemQuote,
+// MarketListingCap) live in LazyMarketCompanion.AutoMarket. The file-level using above bridges them
+// without adding a using directive to any other file.
 
-/// <summary>
-/// How a matched price is derived from the lowest listing on the board.
-///
-/// This enum lived in Configuration.cs until 0.1.9.0. It moved here so the Dalamud-free price formula
-/// (<see cref="PriceMath"/>) and the harness can both see it without dragging Dalamud in. The member
-/// ORDER and NAMES are unchanged - an existing config serializes this as the integer 0/1, so moving the
-/// declaration must not reorder it.
-/// </summary>
+/// <summary>How a matched price is derived from the lowest listing on the board.</summary>
 public enum UndercutMode
 {
   FixedAmount,
   Percentage
 }
 
+/// <summary>One board listing projection used by the outlier-guarded reference-price selector.</summary>
+public readonly record struct BoardListing(long PricePerUnit, bool IsHq, bool OwnRetainer);
+
+/// <summary>Result of selecting a reference listing from a board snapshot.</summary>
+public readonly record struct ReferenceListingResult(BoardListing Listing, bool SkippedOutlier, long SkippedOutlierPrice);
+
 /// <summary>
-/// The one price formula: given the lowest listing on the board, what would this plugin ask?
+/// The one price formula: given the board listings of the wanted quality, what would this plugin ask?
 ///
 /// It exists as its own Dalamud-free class because 0.1.9.0 added a SECOND caller. The Auto Pinch
 /// pre-flight (<see cref="AutoMarket.PinchPreflight"/>) predicts what the pricing pass would write so it
-/// can skip rows where the answer is the price the listing already has. If the prediction and the pass
-/// ever computed the number differently, the pre-flight would skip rows that the pass would in fact have
-/// changed - a silent wrong skip, which costs a sale. So both go through here, and the harness pins this
-/// against the pre-0.1.9.0 inline formula over a table of inputs.
+/// can skip rows where the answer is the price the listing already has. 0.2.8.34 adds
+/// <see cref="SelectReferenceListing"/> to guard against single-listing crash/bait outliers.
 /// </summary>
 public static class PriceMath
 {
+  /// <summary>
+  /// Minimum gil gap between listing #0 and listing #1 before listing #0 can be treated as a
+  /// single-listing bait/crash outlier. Prevents tiny junk spreads (e.g. 1 gil vs 3 gil) from
+  /// skipping the real low.
+  /// </summary>
+  public const long OutlierMinGapGil = 100;
+
+  /// <summary>
+  /// Picks the reference listing from a board snapshot, skipping an isolated single-listing
+  /// crash/bait outlier: when at least two listings of the wanted quality exist, the cheapest is
+  /// NOT the player's own matched retainer, is strictly less than half of the second-cheapest
+  /// listing (<c>first * 2 &lt; second</c>), and sits at least <see cref="OutlierMinGapGil"/> gil
+  /// below it, the second-cheapest listing is selected instead. When two or more listings confirm
+  /// the low price, or only one listing exists, the cheapest listing stands.
+  /// </summary>
+  public static ReferenceListingResult? SelectReferenceListing(
+    IReadOnlyList<BoardListing> listings,
+    bool hqOnly,
+    bool undercutSelf)
+  {
+    if (listings == null || listings.Count == 0)
+      return null;
+
+    var eligible = new List<BoardListing>(listings.Count);
+    for (var i = 0; i < listings.Count; i++)
+    {
+      var l = listings[i];
+      if (l.PricePerUnit <= 0 || (hqOnly && !l.IsHq))
+        continue;
+      eligible.Add(l);
+    }
+
+    if (eligible.Count == 0)
+      return null;
+
+    eligible.Sort((a, b) =>
+    {
+      var cmp = a.PricePerUnit.CompareTo(b.PricePerUnit);
+      if (cmp != 0)
+        return cmp;
+      if (!undercutSelf && a.OwnRetainer != b.OwnRetainer)
+        return a.OwnRetainer ? -1 : 1;
+      return a.IsHq.CompareTo(b.IsHq);
+    });
+
+    var first = eligible[0];
+    if (eligible.Count == 1)
+      return new ReferenceListingResult(first, false, 0);
+
+    var second = eligible[1];
+    var isMatchedOwn = !undercutSelf && first.OwnRetainer;
+    if (!isMatchedOwn)
+    {
+      // Compare against the next listing AND the next same-quality listing (overflow-free):
+      // avoids treating the sole NQ listing as an outlier against a pricier HQ listing ([NQ 200, HQ 500]),
+      // while still catching NQ bait sitting below both an HQ listing and the real NQ market
+      // ([NQ 600, HQ 4400, NQ 4500] -> skips 600 and matches 4400).
+      BoardListing? nextSameQuality = null;
+      for (var i = 1; i < eligible.Count; i++)
+      {
+        if (eligible[i].IsHq == first.IsHq)
+        {
+          nextSameQuality = eligible[i];
+          break;
+        }
+      }
+
+      if (nextSameQuality.HasValue)
+      {
+        var secondGap = second.PricePerUnit - first.PricePerUnit;
+        var sameQualGap = nextSameQuality.Value.PricePerUnit - first.PricePerUnit;
+        if (secondGap > first.PricePerUnit
+            && secondGap >= OutlierMinGapGil
+            && sameQualGap > first.PricePerUnit
+            && sameQualGap >= OutlierMinGapGil)
+        {
+          return new ReferenceListingResult(second, SkippedOutlier: true, SkippedOutlierPrice: first.PricePerUnit);
+        }
+      }
+    }
+
+    return new ReferenceListingResult(first, false, 0);
+  }
+
   /// <param name="lowestPricePerUnit">Unit price of the cheapest listing of the wanted quality on the board.</param>
   /// <param name="lowestIsOwnRetainer">True when that cheapest listing is one of the user's own retainers.</param>
   /// <param name="mode">Fixed gil below, or a percentage of, the lowest listing.</param>

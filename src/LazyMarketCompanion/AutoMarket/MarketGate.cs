@@ -242,26 +242,23 @@ public static class MarketGate
   }
 
   /// <summary>
-  /// Cheapest listing on the board of the quality the pricing pass would use (HQ only when the listing
-  /// is HQ AND the user's "Use HQ price" setting is on - the same selection UniversalisPriceProvider
-  /// makes), or null when the quote has nothing usable.
+  /// Reference unit price on the board of the quality the pricing pass would use (HQ only when the
+  /// listing is HQ AND the user's "Use HQ price" setting is on), routed through
+  /// <see cref="PriceMath.SelectReferenceListing"/> so a single >50%-off bait/crash listing does not
+  /// distort gate decisions, or null when the quote has nothing usable.
   /// </summary>
   public static long? CheapestUnitPrice(ItemQuote? quote, bool ruleIsHq, bool preferHq)
   {
-    if (quote == null || !quote.HasData)
+    if (quote == null || !quote.HasData || quote.Listings.Count == 0)
       return null;
 
     var hqOnly = preferHq && ruleIsHq;
-    QuoteListing? cheapest = null;
+    var board = new List<BoardListing>(quote.Listings.Count);
     foreach (var listing in quote.Listings)
-    {
-      if (listing.PricePerUnit <= 0 || (hqOnly && !listing.Hq))
-        continue;
-      if (cheapest == null || listing.PricePerUnit < cheapest.PricePerUnit)
-        cheapest = listing;
-    }
+      board.Add(new BoardListing(listing.PricePerUnit, listing.Hq, listing.OwnRetainer));
 
-    return cheapest?.PricePerUnit;
+    var selected = PriceMath.SelectReferenceListing(board, hqOnly, undercutSelf: false);
+    return selected?.Listing.PricePerUnit;
   }
 
   /// <summary>
@@ -281,9 +278,9 @@ public static class MarketGate
   /// vendors. Caller contract: a request that fails, times out or returns no data never calls
   /// this function - such rules take <see cref="DecideUncertain"/>, which also lists.
   /// </summary>
-  public static GateVerdict Decide(long sellableQuantity, ItemQuote? quote, bool ruleIsHq, bool preferHq, GateOptions options, long nowUnixMs)
+  public static GateVerdict Decide(long sellableQuantity, ItemQuote? quote, bool ruleIsHq, bool preferHq, GateOptions options, long nowUnixMs, uint sheetPriceLow = 0)
   {
-    if (!options.Enabled || options.ThresholdGil <= 0)
+    if (!options.Enabled || (options.ThresholdGil <= 0 && sheetPriceLow == 0))
       return GateVerdict.List;
     if (sellableQuantity <= 0)
       return GateVerdict.List;
@@ -296,10 +293,12 @@ public static class MarketGate
     if (unit == null || unit <= 0)
       return GateVerdict.List;
 
-    if (NetRevenue(unit.Value, sellableQuantity) > options.ThresholdGil)
+    var belowVendorFloor = ItemVendorPrice.IsAtOrBelowVendorFloor(unit.Value, sheetPriceLow);
+    var belowThreshold = options.ThresholdGil > 0 && NetRevenue(unit.Value, sellableQuantity) <= options.ThresholdGil;
+    if (!belowVendorFloor && !belowThreshold)
       return GateVerdict.List;
 
-    // At or under the threshold: a vendor candidate ONLY on the home world's own fresh quote.
+    // At or under the threshold or vendor floor: a vendor candidate ONLY on the home world's own fresh quote.
     return quote.DataCenterScope ? GateVerdict.List : GateVerdict.Vendor;
   }
 

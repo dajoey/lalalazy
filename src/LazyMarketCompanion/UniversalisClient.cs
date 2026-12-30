@@ -11,6 +11,12 @@ namespace LazyMarketCompanion;
 internal sealed class UniversalisClient : IDisposable
 {
   public const int ListingCount = 10;
+  /// <summary>
+  /// Listings per item on the home-world Auto-Market gate request (0.2.8.34). Mixed NQ+HQ queries
+  /// at listings=10 hid HQ items whenever 10+ cheaper NQ listings sat above them; 50-deep world
+  /// chunks surface HQ prices while answering in under 1 s per 50-item batch.
+  /// </summary>
+  public const int GateListingCount = 50;
   /// <summary>Listings per item on the multi-item pre-flight request - deep enough that the cheapest of the wanted quality is in there.</summary>
   private const int PreflightListingCount = 20;
   private static readonly JsonSerializerOptions JsonOptions = new()

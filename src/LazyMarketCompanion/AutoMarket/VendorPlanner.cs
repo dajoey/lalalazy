@@ -55,24 +55,52 @@ public sealed record VendorOp(int Container, int Slot, uint ItemId, bool HQ, int
 }
 
 /// <summary>
-/// What vendoring could earn for one item, so the chat line can name a number. The vendor price is
-/// the client's own autofill source for a new market listing - Item sheet PriceMid (row item/priceMid),
-/// read by the caller. NQ price for NQ stock; with "prefer HQ pricing" on, an HQ stack is priced at
-/// PriceMid and an NQ stack at PriceLow, mirroring MarketGate quality rules.
+/// Per-unit NPC vendor payout off the Item sheet. Always uses <c>PriceLow</c> (the actual NPC
+/// sell-to-vendor payout per unit) and NEVER <c>PriceMid</c> (the NPC retail price / 99,999
+/// crafted-item sentinel that caused the 2026-09-27 over-vendoring incident).
 /// </summary>
 public static class ItemVendorPrice
 {
-  /// <summary>Unit vendor price for one stock stack of an item. No sheet row means 0 and callers turn that into HoldBack.</summary>
+  /// <summary>
+  /// Sanity ceiling for automated vendor-floor comparisons (0.2.8.34). Covers every Allagan piece
+  /// (up to 10,000 gil Platinum Piece), every Demimateria (up to 5,000 gil Clear Demimateria III),
+  /// and all mats/food/furnishings, while excluding million-gil housing permits (19,800-60,000) and
+  /// any hypothetical 99,999 sentinel.
+  /// </summary>
+  public const uint MaxVendorFloorUnit = 10_000u;
+
+  /// <summary>
+  /// Unit vendor payout for one stock stack of an item (0.2.8.34: always <paramref name="priceLow"/>,
+  /// never <paramref name="priceMid"/>). Zero when unvendorable or quality-mismatched.
+  /// </summary>
   public static long UnitFor(bool itemHq, bool stockHq, uint priceMid, uint priceLow, bool preferHq)
   {
     if (priceLow == 0)
       return 0;
-    if (stockHq)
-      return preferHq && priceMid > 0 ? priceMid : priceLow;
-    if (itemHq)
+    if (itemHq && !stockHq)
       return 0; // the stock this rule lists from does not match the rule's own quality
     return priceLow;
   }
+
+  /// <summary>
+  /// Minimum market-board unit price whose exact 5%-taxed net payout strictly exceeds
+  /// <paramref name="priceLow"/> per unit (0 when <paramref name="priceLow"/> is 0).
+  /// </summary>
+  public static long MarketBreakEvenUnitPrice(uint priceLow)
+    => priceLow == 0 ? 0L : ((long)priceLow * 100L) / 95L + 1L;
+
+  /// <summary>
+  /// True when a confirmed market-board unit price nets at most <paramref name="priceLow"/> per
+  /// unit after the 5% sale fee (<c>unitPrice * 95 &lt;= priceLow * 100</c>, within
+  /// <see cref="MaxVendorFloorUnit"/>), avoiding single-unit integer floor distortion on tiny
+  /// prices (e.g. 2 gil/unit with PriceLow 1 nets 188 gil on a 99-stack vs 99 gil at a vendor).
+  /// </summary>
+  public static bool IsAtOrBelowVendorFloor(long unitPrice, uint priceLow)
+    => priceLow > 0
+       && priceLow <= MaxVendorFloorUnit
+       && unitPrice > 0
+       && unitPrice <= long.MaxValue / 95L
+       && unitPrice * 95L <= (long)priceLow * 100L;
 
   /// <summary>
   /// Whether the retainer vendor leg can sell this item AT ALL: the Item sheet must give it a
@@ -165,16 +193,9 @@ public static class VendorPlanner
         continue;
       }
 
-      // 0.2.0.0 (design §4): HQ stock is NEVER auto-vendored. Every large loss on 2026-09-27 was
-      // an HQ stack the fantasy-price comparison routed to the vendor leg.
-      if (rule.HQ)
-      {
-        notes.Add($"vendor: item {rule.ItemId} HQ - HQ stock is never auto-vendored; leaving it in place");
-        continue;
-      }
-
-      // 0.2.0.0 (design §4): the caller's protected-class predicate (equippable gear) - gear is
-      // never auto-vendored, whatever any price source claims.
+      // 0.2.8.34: HQ non-gear items confirmed below threshold or below PriceLow may now take the
+      // vendor leg (ItemVendorPrice.UnitFor no longer reads sentinel PriceMid). Equippable gear
+      // stays strictly protected below.
       if (isProtectedFromVendor != null && isProtectedFromVendor(rule))
       {
         notes.Add($"vendor: item {rule.ItemId} is equippable - gear is never auto-vendored; leaving it in place");

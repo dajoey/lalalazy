@@ -1360,9 +1360,9 @@ var Catalogue = new (uint Id, string Name)[]
   Check("vendor: threshold 0 never vendors", MarketGate.Decide(99, cheap, false, true, new GateOptions(true, 0, Fresh), Now) == GateVerdict.List);
   Check("vendor: zero sellable never vendors", MarketGate.Decide(0, cheap, false, true, gate, Now) == GateVerdict.List);
 
-  // --- ItemVendorPrice: the estimate math ---
+  // --- ItemVendorPrice: the estimate math (0.2.8.34: always PriceLow, never PriceMid) ---
   Check("vendor: NQ stock prices at priceLow", ItemVendorPrice.UnitFor(false, false, 154, 1, true) == 1);
-  Check("vendor: HQ stock with prefer-HQ prices at priceMid", ItemVendorPrice.UnitFor(true, true, 154, 1, true) == 154);
+  Check("vendor: HQ stock with prefer-HQ still prices at priceLow (never PriceMid)", ItemVendorPrice.UnitFor(true, true, 154, 1, true) == 1);
   Check("vendor: HQ stock with prefer-HQ off prices at priceLow", ItemVendorPrice.UnitFor(false, true, 154, 1, false) == 1);
   Check("vendor: no priceLow is 0 (unpriceable)", ItemVendorPrice.UnitFor(false, false, 154, 0, true) == 0);
   Check("vendor: priceMid=0 with prefer-HQ falls back to priceLow", ItemVendorPrice.UnitFor(false, true, 0, 1, true) == 1);
@@ -4287,9 +4287,10 @@ InventoryCases.Run((name, ok, detail) => Check(name, ok, detail));
   Check("130 bounded junk path: confirmed below-threshold NQ non-gear junk is eligible",
     VendorPolicy.JunkPathEligible(true, 95, 100, false, false, 3));
 
-  // And refuses on every guard independently: unconfirmed market, HQ, gear, sheet 0.
+  // And refuses on every guard independently: unconfirmed market, gear, sheet 0.
+  // 0.2.8.34: confirmed below-threshold HQ non-gear junk IS now eligible (ItemVendorPrice no longer reads sentinel PriceMid).
   Check("130 junk path: unconfirmed market refuses", !VendorPolicy.JunkPathEligible(false, 0, 100, false, false, 3));
-  Check("130 junk path: HQ refuses", !VendorPolicy.JunkPathEligible(true, 95, 100, true, false, 3));
+  Check("130 junk path: confirmed below-threshold HQ non-gear is eligible (0.2.8.34)", VendorPolicy.JunkPathEligible(true, 95, 100, true, false, 3));
   Check("130 junk path: equippable refuses", !VendorPolicy.JunkPathEligible(true, 95, 100, false, true, 3));
   Check("130 junk path: sheet PriceLow 0 refuses", !VendorPolicy.JunkPathEligible(true, 95, 100, false, false, 0));
 }
@@ -4338,14 +4339,12 @@ InventoryCases.Run((name, ok, detail) => Check(name, ok, detail));
     planB.Ops.Sum(o => o.Quantity) == 100, $"vendored={planB.Ops.Sum(o => o.Quantity)}");
 }
 
-// 133. (D3) HQ stock and equippable gear are NEVER auto-vendored, whatever any price source claims.
-//     Telemetry: 36251 HQ x1 and 43976 HQ x20 vendored on fantasy sheet estimates (99,999/unit).
+// 133. (D3) Equippable gear is NEVER auto-vendored, whatever any price source claims; and above-threshold
+//     HQ stock (36251 @ 3,949 gil/unit) is NEVER routed to vendoring even with a sentinel PriceMid=99,999.
 {
-  var hqStock = new List<StockStack> { new(StockOrigin.Retainer, 10000, 6, 36251u, true, 1) };
-  var prices = new Dictionary<uint, (uint PriceMid, uint PriceLow)> { [36251u] = (99999, 99999) };
-  var hqPlan = VendorPlanner.Plan([Rule(36251u, 1, hq: true)], hqStock, prices, preferHq: true);
-  Check("133 HQ stock never auto-vendored",
-    hqPlan.Ops.Count == 0, $"ops={hqPlan.Ops.Count} (0.1.70 built HQ vendor ops)");
+  Check("133 above-threshold HQ stock with sentinel sheet price is never auto-vendored",
+    !VendorPolicy.CanAutoVendor(true, 3949, 1, 100, false, 99_999)
+    && !VendorPolicy.CanAutoVendor(true, 3949, 1, 100, false, 4));
 
   var gearStock = new List<StockStack> { new(StockOrigin.Retainer, 10000, 6, 43976u, false, 20) };
   var gearPrices = new Dictionary<uint, (uint PriceMid, uint PriceLow)> { [43976u] = (99999, 99999) };
@@ -6008,6 +6007,9 @@ EntriesFilterCases.Run((name, ok, detail) => Check(name, ok, detail));
 
 // 195-197. The retainer list's Auto Market button decides like the AutoRetainer session (0.2.8.30): see SweepParityCases.cs.
 SweepParityCases.Run((name, ok, detail) => Check(name, ok, detail));
+
+// 198-207. Pricing, vendor floor, HQ junk vendoring, multi-unit placeholders, Allagan/AR/LIFO/settings fixes (0.2.8.34).
+PricingVendorFixCases.Run((name, ok, detail) => Check(name, ok, detail));
 
 Console.WriteLine(failures == 0 ? "OK" : $"{failures} FAILED");
 return failures == 0 ? 0 : 1;

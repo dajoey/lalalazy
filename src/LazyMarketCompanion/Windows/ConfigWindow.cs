@@ -347,10 +347,10 @@ public sealed class ConfigWindow : Window
       var thresholdChanged = MarketChrome.Field("Value threshold", width => MarketChrome.IntInput("##gatethreshold", ref threshold, width, 0), "gil, net of fees");
       if (thresholdChanged) { c.AutoMarketValueGateThresholdGil = Math.Max(threshold, 0); c.Save(); }
       Tip("Before listing, Auto-Market checks every enabled item against current Universalis prices. Items whose total sellable value "
-          + "(current board price x everything it could sell of that item, after the market's 5% fee) is at or under this number take the vendor leg instead of a market slot - only NQ non-gear items the Item sheet prices as vendorable; the retainer sells them to a vendor in the same session.\r\n"
-          + "The value they will fetch is the vendor price (the same number the sell window autofills), which is usually far below the market board price - if in doubt, set the threshold lower.\r\n"
-          + "Anything Universalis is unsure about is still LISTED (0.2.8.0): no data, data older than the freshness window below, or no listing of the right quality. The listing is priced by the normal pricing pass (the live board through Auto Pinch by default), and it is never vendored or pulled on an unconfirmed price - only a fresh price from your own world can do that, never a data-center price. With \"Use Universalis data center prices\" on, every price is a data-center price, so nothing is vendored or pulled at all. Vendoring an item on a guess cannot be undone; listing it can.\r\n"
-          + "0 = the switch does nothing.");
+          + "(current board price x everything it could sell of that item, after the market's 5% fee) is at or under this number - or whose per-unit market net is at or below the item's actual NPC vendor payout (PriceLow) - take the vendor leg instead of a market slot. Both NQ and HQ non-gear vendorable items are eligible; equippable gear is never auto-vendored.\r\n"
+          + "Items listed without a fresh home-world Universalis quote are checked again against the live Compare Prices board before confirming: if the live board price fails the threshold or vendor floor, the listing is cancelled, withdrawn, and vendored (or held if equippable/unvendorable) in the same session.\r\n"
+          + "Only a confirmed home-world quote or live Compare Prices reading may vendor or pull - never a data-center quote or stale data.\r\n"
+          + "0 = the threshold check is off (only the PriceLow vendor floor remains active while the gate is enabled).");
 
       if (c.AutoMarketValueGateEnabled)
       {
@@ -937,6 +937,14 @@ public sealed class ConfigWindow : Window
       c.Save();
     }
     Tip("When a sweep finds marked Auto-Market stock in the bags whose market-board category has no rule above, it assigns that category to the sweep-enabled retainer carrying the fewest routed categories and moves the stock there in the same pass. The added row is an ordinary row - reassign or clear it above.");
+
+    var moveRouted = c.AutoMarketRoutingMoveEnabled;
+    if (MarketChrome.Toggle("Move routed stock between retainers", ref moveRouted))
+    {
+      c.AutoMarketRoutingMoveEnabled = moveRouted;
+      c.Save();
+    }
+    Tip("When on, Auto-Market physically pulls misplaced routed stacks to your bags and deposits assigned stacks into the matching retainer before listing. Off = category rules filter which retainer lists each item without moving stacks between inventories.");
 
     var categoryIds = c.AutoMarketItems
       .Select(e => ItemNameResolver.SearchCategoryId(e.ItemId))

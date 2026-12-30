@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 
 namespace LazyMarketCompanion.AutoMarket;
 
@@ -151,6 +152,23 @@ public static class AllaganMarketFlags
 {
   public const string CacheFileName = "MarketPriceCache.csv";
   public const string SettingsFileName = "AllaganMarket.json";
+
+  /// <summary>
+  /// Resolves AllaganMarket's settings file under Dalamud's <c>pluginConfigs</c> root (0.2.8.34).
+  /// Dalamud stores the primary plugin config at <c>&lt;pluginConfigs&gt;/AllaganMarket.json</c>
+  /// while the CSV cache lives inside <c>&lt;pluginConfigs&gt;/AllaganMarket/</c>. Checks the
+  /// top-level file first and falls back to the subfolder for compatibility.
+  /// </summary>
+  public static string? ResolveSettingsPath(string pluginConfigsRoot)
+  {
+    if (string.IsNullOrWhiteSpace(pluginConfigsRoot))
+      return null;
+    var topLevel = Path.Combine(pluginConfigsRoot, SettingsFileName);
+    if (File.Exists(topLevel))
+      return topLevel;
+    var nested = Path.Combine(pluginConfigsRoot, "AllaganMarket", SettingsFileName);
+    return File.Exists(nested) ? nested : null;
+  }
   private static readonly string[] DateFormats =
   [
     "MM/dd/yyyy HH:mm:ss", "M/dd/yyyy HH:mm:ss", "MM/dd/yyyy H:mm:ss", "M/dd/yyyy H:mm:ss",

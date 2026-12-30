@@ -24,6 +24,12 @@ namespace LazyMarketCompanion
     private int _pendingNoMatchRequestId = UnknownRequestId;
     private long _pendingNoMatchTimeoutAt;
     private long _pendingNoOfferingsTimeoutAt;
+    // 0.2.8.34: batch-of-10 accumulator so a lone HQ outlier at index 9 of batch 1 waits for
+    // batch 2 (or falls back to the buffered listing on timeout) before PriceMath chooses.
+    private readonly System.Collections.Generic.List<BoardListing> _bufferedOfferings = [];
+    private int _bufferedRequestId = UnknownRequestId;
+    private uint _bufferedItemId;
+    private bool _bufferedSkipNq;
 
     // Error reporting (2026-09-21): circuit breaker for the per-frame timeout check (it raises
     // NewPriceReceived, whose handlers are automation code).
@@ -77,42 +83,69 @@ namespace LazyMarketCompanion
         return;
       }
 
-      var skipNq = _useHq && _items.Single(j => j.RowId == currentOfferings.ItemListings[0].ItemId).CanBeHq;
-      var i = 0;
-      while (i < currentOfferings.ItemListings.Count)
+      var itemId = currentOfferings.ItemListings[0].ItemId;
+      var skipNq = _useHq && _items.TryGetRow(itemId, out var itemRow) && itemRow.CanBeHq;
+      if (currentOfferings.RequestId != _bufferedRequestId)
       {
-        if (skipNq && !currentOfferings.ItemListings[i].IsHq)
-          i++;
-        else
-          break;
+        _bufferedOfferings.Clear();
+        _bufferedRequestId = currentOfferings.RequestId;
+        _bufferedItemId = itemId;
+        _bufferedSkipNq = skipNq;
       }
 
-      // offerings arrive in batches of 10; if no match in this batch, wait for the next
-      if (i >= currentOfferings.ItemListings.Count)
+      for (var i = 0; i < currentOfferings.ItemListings.Count; i++)
       {
-        if (currentOfferings.ItemListings.Count < ListingsPerBatch)
-        {
-          CompletePriceRequest(-1, currentOfferings.RequestId);
-          return;
-        }
+        var listing = currentOfferings.ItemListings[i];
+        _bufferedOfferings.Add(new BoardListing(listing.PricePerUnit, listing.IsHq, IsOwnRetainer(listing.RetainerId)));
+      }
 
+      var matchingCount = 0;
+      var firstIsMatchedOwn = false;
+      foreach (var l in _bufferedOfferings)
+      {
+        if (l.PricePerUnit <= 0 || (skipNq && !l.IsHq))
+          continue;
+        if (matchingCount == 0 && !Plugin.Configuration.UndercutSelf && l.OwnRetainer)
+          firstIsMatchedOwn = true;
+        matchingCount++;
+      }
+
+      // Offerings arrive in batches of 10. If a full batch arrived with 0 matches — or with only 1
+      // non-own match (which could be a lone HQ outlier at index 9 before batch 2 starts) — wait for
+      // the next batch; CheckPriceRequestTimeouts falls back to the buffered listing if no batch 2 arrives.
+      if (currentOfferings.ItemListings.Count >= ListingsPerBatch
+          && (matchingCount == 0 || (matchingCount == 1 && !firstIsMatchedOwn)))
+      {
         _pendingNoMatchRequestId = currentOfferings.RequestId;
         _pendingNoMatchTimeoutAt = Environment.TickCount64 + GetMarketBoardResultTimeoutMs();
         return;
       }
 
+      ResolveBufferedOfferings(currentOfferings.RequestId);
+    }
+
+    private void ResolveBufferedOfferings(int requestId)
+    {
+      var selected = PriceMath.SelectReferenceListing(_bufferedOfferings, _bufferedSkipNq, Plugin.Configuration.UndercutSelf);
+      if (!selected.HasValue)
+      {
+        CompletePriceRequest(-1, requestId);
+        return;
+      }
+
       ClearPendingNoMatch();
 
-      int price;
+      if (selected.Value.SkippedOutlier)
+        Svc.Log.Information($"[LMC] price guard: skipped single board outlier listing at {selected.Value.SkippedOutlierPrice:N0} gil for item {_bufferedItemId}; matching next listing at {selected.Value.Listing.PricePerUnit:N0} gil");
 
-      if (!Plugin.Configuration.UndercutSelf && IsOwnRetainer(currentOfferings.ItemListings[i].RetainerId))
-        price = (int)currentOfferings.ItemListings[i].PricePerUnit;
-      else if (Plugin.Configuration.UndercutMode == UndercutMode.FixedAmount)
-        price = Math.Max((int)currentOfferings.ItemListings[i].PricePerUnit - Plugin.Configuration.UndercutAmount, 1);
-      else
-        price = Math.Max((100 - Plugin.Configuration.UndercutAmount) * (int)currentOfferings.ItemListings[i].PricePerUnit / 100, 1);
+      var price = PriceMath.Candidate(
+        selected.Value.Listing.PricePerUnit,
+        selected.Value.Listing.OwnRetainer,
+        Plugin.Configuration.UndercutMode,
+        Plugin.Configuration.UndercutAmount,
+        Plugin.Configuration.UndercutSelf);
 
-      CompletePriceRequest(price, currentOfferings.RequestId);
+      CompletePriceRequest(price, requestId);
     }
 
     private void FrameworkOnUpdate(object _)
@@ -135,6 +168,12 @@ namespace LazyMarketCompanion
       var now = Environment.TickCount64;
       if (_pendingNoMatchRequestId >= 0 && now >= _pendingNoMatchTimeoutAt)
       {
+        if (_bufferedOfferings.Count > 0 && _bufferedRequestId == _pendingNoMatchRequestId)
+        {
+          Svc.Log.Debug("No further market board batch received before timeout; resolving from buffered batch");
+          ResolveBufferedOfferings(_pendingNoMatchRequestId);
+          return;
+        }
         Svc.Log.Debug("No matching market board listing received before timeout");
         CompletePriceRequest(-1, _pendingNoMatchRequestId);
         return;
@@ -157,6 +196,7 @@ namespace LazyMarketCompanion
       _newRequest = false;
       ClearPendingNoMatch();
       ClearPendingNoOfferings();
+      ClearBufferedOfferings();
     }
 
     private void ItemSearchResultPostSetup(AddonEvent type, AddonArgs args)
@@ -164,6 +204,7 @@ namespace LazyMarketCompanion
       _newRequest = true;
       _useHq = Plugin.Configuration.HQ && _itemHq;
       ClearPendingNoMatch();
+      ClearBufferedOfferings();
       _pendingNoOfferingsTimeoutAt = Environment.TickCount64 + GetMarketBoardResultTimeoutMs();
     }
 
@@ -200,10 +241,19 @@ namespace LazyMarketCompanion
     {
       ClearPendingNoMatch();
       ClearPendingNoOfferings();
+      ClearBufferedOfferings();
       if (requestId >= 0)
         _lastRequestId = requestId;
       _newRequest = false;
       NewPrice = price;
+    }
+
+    private void ClearBufferedOfferings()
+    {
+      _bufferedOfferings.Clear();
+      _bufferedRequestId = UnknownRequestId;
+      _bufferedItemId = 0;
+      _bufferedSkipNq = false;
     }
 
     private void ClearPendingNoMatch()
