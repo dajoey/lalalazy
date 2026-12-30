@@ -1,6 +1,7 @@
 using System.Numerics;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.Types;
+using Dalamud.Plugin.Ipc;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using LazyHunt.Core;
 using LazyHunt.Game;
@@ -49,6 +50,8 @@ internal sealed class HuntService : IDisposable
     private readonly LifestreamIpc _lifestream;
     private readonly GluttonyIpc _gluttony;
     private readonly MappingTheRealmIpc _mtr;
+    private readonly ICallGateSubscriber<bool> _mtrIsReady;
+    private readonly ICallGateSubscriber<Task> _mtrStopAsync;
 
     private readonly Dictionary<string, long> _skipUntil = new(StringComparer.Ordinal);
     private long _nextSlowRefresh;
@@ -91,6 +94,8 @@ internal sealed class HuntService : IDisposable
         _lifestream = new LifestreamIpc(Plugin.Pi);
         _gluttony = new GluttonyIpc(Plugin.Pi, Plugin.Log);
         _mtr = new MappingTheRealmIpc(Plugin.Pi);
+        _mtrIsReady = Plugin.Pi.GetIpcSubscriber<bool>("MappingTheRealm.IsReady");
+        _mtrStopAsync = Plugin.Pi.GetIpcSubscriber<Task>("MappingTheRealm.StopAsync");
     }
 
     public bool Running { get; private set; }
@@ -515,7 +520,7 @@ internal sealed class HuntService : IDisposable
         var radius = reach + npc.HitboxRadius + local.HitboxRadius - 0.5f;
         Route(ActionKind.LandRoute, mark, target, now, $"Landing to fight {where}.",
             token => _mtr.PathToAreaAsync(mark.TerritoryId, target, radius, false, token,
-                new MovementOptions { UseMount = false, UseFlight = false }));
+                new MovementOptions { UseMount = false, UseFlight = false, LandAndDismount = true }));
     }
 
     private static unsafe void UseDismount()
@@ -750,10 +755,10 @@ internal sealed class HuntService : IDisposable
         string? mtrProblem = null;
         try
         {
-            if (!_mtr.IsAvailable)
-                mtrProblem = "Mapping The Realm is not installed or not loaded.";
-            else if (_mtr.ApiVersion < 6)
-                mtrProblem = "Mapping The Realm is too old (needs IPC version 6 or later).";
+            var available = _mtr.IsAvailable;
+            var apiVersion = available ? _mtr.ApiVersion : 0;
+            var hasV2 = available && (_mtrIsReady.HasFunction || _mtrStopAsync.HasFunction);
+            mtrProblem = MtrCompatibility.Problem(available, apiVersion, hasV2);
         }
         catch (Exception ex)
         {

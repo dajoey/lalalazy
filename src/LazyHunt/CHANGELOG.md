@@ -1,4 +1,7 @@
-﻿## v0.1.0.4 (2026-12-29) [testing]
+﻿## v0.1.0.5 (2026-12-29) [testing]
+- Fixed Mapping The Realm 2.0+ being rejected as too old: Mapping The Realm 2.0 reset its IPC API version to 1; LazyHunt now accepts Mapping The Realm 2.0+ alongside 1.x (API 6+).
+
+## v0.1.0.4 (2026-12-29) [testing]
 - Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).
 
 ## v0.1.0.3 (2026-11-30) [testing]

@@ -54,6 +54,7 @@ internal static class Program
         Planner();
         HomeTrips();
         Dtr();
+        Mtr();
         Contract(args);
 
         Console.WriteLine(new string('-', 72));
@@ -220,6 +221,71 @@ internal static class Program
         e.Click(false, 100);
         Check("40 server bar: a second click after the window re-arms instead of starting", e.Click(false, 105) == DtrAction.Arm);
         Check("41 server bar: one click while running stops", new DtrClick().Click(true, 100) == DtrAction.Stop);
+    }
+
+    private static void Mtr()
+    {
+        Check("56 MTR absent: reports not installed",
+            MtrCompatibility.Problem(available: false, apiVersion: 0, hasV2Endpoint: false) is { } absent
+            && absent.Contains("not installed", StringComparison.OrdinalIgnoreCase),
+            MtrCompatibility.Problem(false, 0, false) ?? "(null)");
+        Check("57 MTR 2.0 (ApiVersion 1 with v2 endpoint): accepted",
+            MtrCompatibility.Problem(available: true, apiVersion: 1, hasV2Endpoint: true) == null,
+            MtrCompatibility.Problem(true, 1, true) ?? "");
+        Check("58 MTR 2.x (ApiVersion 2 with v2 endpoint): accepted",
+            MtrCompatibility.Problem(available: true, apiVersion: 2, hasV2Endpoint: true) == null,
+            MtrCompatibility.Problem(true, 2, true) ?? "");
+        Check("59 MTR 1.x (ApiVersion 6 without v2 endpoint): accepted",
+            MtrCompatibility.Problem(available: true, apiVersion: 6, hasV2Endpoint: false) == null,
+            MtrCompatibility.Problem(true, 6, false) ?? "");
+        Check("60 MTR 1.x pre-API-6 (ApiVersion 5 without v2 endpoint): rejected as too old",
+            MtrCompatibility.Problem(available: true, apiVersion: 5, hasV2Endpoint: false) is { } oldV1
+            && oldV1.Contains("too old", StringComparison.OrdinalIgnoreCase),
+            MtrCompatibility.Problem(true, 5, false) ?? "(null)");
+        Check("60b MTR 1.x API 1 (ApiVersion 1 without v2 endpoint): rejected as too old",
+            MtrCompatibility.Problem(available: true, apiVersion: 1, hasV2Endpoint: false) is { } oldApi1
+            && oldApi1.Contains("too old", StringComparison.OrdinalIgnoreCase),
+            MtrCompatibility.Problem(true, 1, false) ?? "(null)");
+        Check("61 MTR invalid ApiVersion 0 even with v2 endpoint: rejected as too old",
+            MtrCompatibility.Problem(available: true, apiVersion: 0, hasV2Endpoint: true) is { } zero
+            && zero.Contains("too old", StringComparison.OrdinalIgnoreCase),
+            MtrCompatibility.Problem(true, 0, true) ?? "(null)");
+
+        // Bundled IPC client contract: MTR 2.0 reset ApiVersion to 1, so RequireVersion(6) would throw on every route call.
+        var ipcPath = FindRepoFile("src", "LazyHunt", "Ipc", "MappingTheRealmIpc.cs");
+        var ipcText = ipcPath != null ? File.ReadAllText(ipcPath) : "";
+        Check("62 bundled MappingTheRealmIpc.cs accepts API version 1 (no RequireVersion(6) gate)",
+            ipcPath != null && !ipcText.Contains("RequireVersion(6)", StringComparison.Ordinal)
+            && ipcText.Contains("ApiVersion < 1", StringComparison.Ordinal),
+            ipcPath == null ? "MappingTheRealmIpc.cs not found" : "still enforces RequireVersion(6) or missing ApiVersion < 1");
+
+        // HuntService wiring contract: delegates version gating to MtrCompatibility and probes MTR 2.0 endpoints.
+        var svcPath = FindRepoFile("src", "LazyHunt", "HuntService.cs");
+        var svcText = svcPath != null ? File.ReadAllText(svcPath) : "";
+        Check("63 HuntService.cs delegates to MtrCompatibility and probes v2 endpoints (no hardcoded < 6 gate)",
+            svcPath != null
+            && svcText.Contains("MtrCompatibility.Problem(", StringComparison.Ordinal)
+            && svcText.Contains("\"MappingTheRealm.IsReady\"", StringComparison.Ordinal)
+            && svcText.Contains("\"MappingTheRealm.StopAsync\"", StringComparison.Ordinal)
+            && !svcText.Contains("_mtr.ApiVersion < 6", StringComparison.Ordinal),
+            svcPath == null ? "HuntService.cs not found" : "HuntService wiring mismatch");
+    }
+
+    private static string? FindRepoFile(params string[] segments)
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
+        {
+            var candidate = Path.Combine(new[] { dir.FullName }.Concat(segments).ToArray());
+            if (File.Exists(candidate))
+                return candidate;
+        }
+        for (var dir = new DirectoryInfo(Environment.CurrentDirectory); dir != null; dir = dir.Parent)
+        {
+            var candidate = Path.Combine(new[] { dir.FullName }.Concat(segments).ToArray());
+            if (File.Exists(candidate))
+                return candidate;
+        }
+        return null;
     }
 
     private static void Contract(string[] args)
