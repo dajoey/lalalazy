@@ -2,6 +2,7 @@
 ### Fixed
 - A per-item maximum price no longer sends stock to the vendor. The check after Compare Prices now judges the price on the board, and the limit only changes the price that is written. When the maximum is at or below the vendor payout and the board is above it, a new listing is priced at the maximum and an existing listing keeps its price (AutoMarket/PostCompareGate.cs, MarketAutomation.cs).
 - A listing on one of the character's own retainers is no longer treated as the market price. When the reference listing is an own listing, nothing is pulled or vendored because of it, either before listing or after Compare Prices (AutoMarket/MarketGate.cs, AutoMarket/PostCompareGate.cs, MarketBoardHandler.cs, MarketAutomation.cs).
+- The list of the character's own retainers is now recorded on the full sweep and AutoRetainer runs too, so a new retainer's listings are recognised as own listings there (MarketAutomation.cs).
 - When the game refuses to withdraw a rejected listing, a new listing no longer stays at the 999,999,999 gil placeholder. It is priced again without pulling, and a warning in the log names the slot if the placeholder is still there afterwards (AutoMarket/PostCompareGate.cs, MarketAutomation.cs).
 - The single-item price hotkey recognises the placeholder of a stack when the same item has more than one listing (AutoMarket/PlaceholderPrice.cs, MarketAutomation.cs).
 ### Notes

@@ -4123,6 +4123,9 @@ internal sealed class MarketAutomation : Window, IDisposable
   /// </summary>
   private void BeginRetainerSession()
   {
+    // Own listings are recognised by retainer id. The sweep and AutoRetainer paths never filled the
+    // list, so a retainer not seen by a single-retainer run read as another seller.
+    _mbHandler.PopulateRetainerCache();
     _cachedPrices = [];
     _cachedPricesUseUniversalisDataCenterPrices = Plugin.Configuration.UseUniversalisDataCenterPrices;
     _gateRetryDone = false;

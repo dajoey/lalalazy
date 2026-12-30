@@ -759,6 +759,9 @@ internal static class PricingVendorFixCases
         && autoSrc.Contains("_newPriceIsOwnListing = e.OwnListing;")
         && autoSrc.Contains("_newPriceIsOwnListing = cachedPrice.OwnListing;")
         && set.Split("new CachedPrice(boardPrice, _newPriceFromUniversalis, _newPriceIsOwnListing)").Length == 4);
+      // Own listings are only recognised for retainers in SeenRetainers: every run path must fill it.
+      check("214n scan: every retainer session records the character's retainers before judging own listings",
+        MethodBody(autoSrc, "private void BeginRetainerSession()").Contains("_mbHandler.PopulateRetainerCache();"));
       check("214m scan: the flag is set or cleared everywhere the price is",
         System.Text.RegularExpressions.Regex.Matches(autoSrc, @"_newPriceFromCache = [^\n]*\n\s*_newPriceIsOwnListing = ").Count
         == autoSrc.Split("_newPriceFromCache = ").Length - 1
