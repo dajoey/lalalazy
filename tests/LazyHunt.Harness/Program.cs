@@ -135,7 +135,8 @@ internal static class Program
     }
 
     private static TravelInputs In(HuntMark m, PlayerPlace? p = null, bool ready = true, bool busy = false,
-        int instances = 3, bool canChange = true, bool visible = false, float gap = 100, float range = 2.5f) => new()
+        int instances = 3, bool canChange = true, bool visible = false, float gap = 100, float range = 2.5f,
+        bool mounted = false, bool inFlight = false, bool markRouteActive = false, bool markRouteFinished = false) => new()
     {
         Player = p ?? Here(),
         Mark = m,
@@ -146,6 +147,10 @@ internal static class Program
         MarkVisible = visible,
         Gap = gap,
         EngageRange = range,
+        Mounted = mounted,
+        InFlight = inFlight,
+        MarkRouteActive = markRouteActive,
+        MarkRouteFinished = markRouteFinished,
     };
 
     private static void Planner()
@@ -191,6 +196,36 @@ internal static class Program
             HuntTimers.ShouldGiveUp(HuntTimers.MarkTimeoutMs + 1, engaged: true, inCombat: false));
         Check("37 Sonar coordinates: Sonar Y is the game's Z and Sonar Z is height",
             SonarContract.ToGame(1, 2, 3) == new Vector3(1, 3, 2));
+
+        // Flight-to-ground handoff (0.1.0.7): keep MarkRoute while airborne/mounted, land via MTR when airborne in Fight,
+        // and switch retries while mounted/airborne to a landing route instead of repeating ground-only calls.
+        Check("64 mark visible, gap 25, airborne: RouteToMark kept (no mid-air cancel to ground-only Approach)",
+            TravelPlanner.Next(In(m, visible: true, gap: 25, range: 2.5f, mounted: true, inFlight: true)) == HuntStep.RouteToMark
+            && TravelPlanner.Next(In(m, visible: true, gap: 25, range: 20f, mounted: true, inFlight: true)) == HuntStep.RouteToMark);
+        Check("65 mark visible, gap 25, mounted on ground: RouteToMark kept until MarkRoute lands and dismounts",
+            TravelPlanner.Next(In(m, visible: true, gap: 25, range: 2.5f, mounted: true, inFlight: false)) == HuntStep.RouteToMark);
+        Check("66 mark visible within ranged reach while flying on active MarkRoute: RouteToMark kept; without active MarkRoute: Fight",
+            TravelPlanner.Next(In(m, visible: true, gap: 15, range: 20f, mounted: true, inFlight: true, markRouteActive: true)) == HuntStep.RouteToMark
+            && TravelPlanner.Next(In(m, visible: true, gap: 15, range: 20f, mounted: true, inFlight: true, markRouteActive: false)) == HuntStep.Fight);
+        Check("67 mark visible, gap 25, grounded: Approach; beyond FlyWithin (35) grounded: RouteToMark",
+            TravelPlanner.Next(In(m, visible: true, gap: 25, range: 2.5f, mounted: false, inFlight: false)) == HuntStep.Approach
+            && TravelPlanner.Next(In(m, visible: true, gap: 25, range: 20f, mounted: false, inFlight: false)) == HuntStep.Approach
+            && TravelPlanner.Next(In(m, visible: true, gap: 35, range: 2.5f, mounted: false, inFlight: false)) == HuntStep.RouteToMark);
+        Check("68 mark visible, gap 8, grounded-but-mounted after MarkRoute finished: Approach (no loop on older MTR)",
+            TravelPlanner.Next(In(m, visible: true, gap: 8, range: 2.5f, mounted: true, inFlight: false, markRouteFinished: true)) == HuntStep.Approach);
+        Check("69 Fight while airborne: lands with MTR immediately instead of pressing Dismount in flight",
+            TravelPlanner.FightMount(mounted: true, inFlight: true, dismountElapsedMs: 0, dismountFallbackMs: 8_000) == FightMountAction.LandWithMtr);
+        Check("70 Fight while grounded-but-mounted: presses Dismount first, falls back to MTR after timeout; unmounted engages",
+            TravelPlanner.FightMount(mounted: true, inFlight: false, dismountElapsedMs: 0, dismountFallbackMs: 8_000) == FightMountAction.PressDismount
+            && TravelPlanner.FightMount(mounted: true, inFlight: false, dismountElapsedMs: 8_000, dismountFallbackMs: 8_000) == FightMountAction.LandWithMtr
+            && TravelPlanner.FightMount(mounted: false, inFlight: false, dismountElapsedMs: 0, dismountFallbackMs: 8_000) == FightMountAction.Engage);
+        Check("71 faulted route while airborne/mounted: retries with landing route (not same ground-only call), grounded retries same, 3rd fault skips",
+            TravelPlanner.OnRouteFault(failedAttempts: 1, mounted: true, inFlight: true) == RouteRetryAction.LandingRoute
+            && TravelPlanner.OnRouteFault(failedAttempts: 2, mounted: true, inFlight: false) == RouteRetryAction.LandingRoute
+            && TravelPlanner.OnRouteFault(failedAttempts: 1, mounted: false, inFlight: false) == RouteRetryAction.RetrySame
+            && TravelPlanner.OnRouteFault(failedAttempts: 2, mounted: false, inFlight: false) == RouteRetryAction.RetrySame
+            && TravelPlanner.OnRouteFault(failedAttempts: 3, mounted: true, inFlight: true) == RouteRetryAction.Skip
+            && TravelPlanner.OnRouteFault(failedAttempts: 3, mounted: false, inFlight: false) == RouteRetryAction.Skip);
     }
 
     private static void HomeTrips()
@@ -269,6 +304,21 @@ internal static class Program
             && svcText.Contains("\"MappingTheRealm.StopAsync\"", StringComparison.Ordinal)
             && !svcText.Contains("_mtr.ApiVersion < 6", StringComparison.Ordinal),
             svcPath == null ? "HuntService.cs not found" : "HuntService wiring mismatch");
+
+        // Flight-to-ground handoff wiring contract: MarkRoute lands and dismounts, Approach sets LandAndDismount,
+        // Fight lands with MTR while flying (no UseFlight = false on LandRoute), and Route retries while mounted via landing route.
+        var landMethodIdx = svcText.IndexOf("private void LandAndDismount(", StringComparison.Ordinal);
+        var landMethodBody = landMethodIdx >= 0 ? svcText.Substring(landMethodIdx, Math.Min(1800, svcText.Length - landMethodIdx)) : "";
+        Check("72 HuntService.cs wires flight-ground handoff (MarkRoute/Approach/LandRoute LandAndDismount, FightMount, OnRouteFault, no UseFlight=false on LandRoute)",
+            svcPath != null
+            && svcText.Contains("TravelPlanner.FightMount(", StringComparison.Ordinal)
+            && svcText.Contains("TravelPlanner.OnRouteFault(", StringComparison.Ordinal)
+            && svcText.Contains("MarkRouteActive =", StringComparison.Ordinal)
+            && svcText.Contains("landStart:", StringComparison.Ordinal)
+            && svcText.Contains("new MovementOptions { UseMount = false, UseFlight = false, LandAndDismount = true }", StringComparison.Ordinal)
+            && svcText.Contains("new MovementOptions { LandAndDismount = true }", StringComparison.Ordinal)
+            && landMethodIdx >= 0 && !landMethodBody.Contains("UseFlight = false", StringComparison.Ordinal),
+            svcPath == null ? "HuntService.cs not found" : "HuntService missing flight-ground handoff wiring");
     }
 
     private static string? FindRepoFile(params string[] segments)

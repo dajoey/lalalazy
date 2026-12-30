@@ -1,4 +1,9 @@
-﻿## v0.1.0.6 (2026-12-29) [testing]
+﻿## v0.1.0.7 (2026-12-29) [testing]
+- Fixed A-rank marks reached by flight being skipped: the initial flight route now runs to completion and lands before handing off to the on-foot approach, instead of cancelling mid-air into a ground-only route.
+- Fixed combat engagement while still airborne: when the character enters engage range while flying, LazyHunt asks Mapping The Realm to land and dismount instead of pressing Dismount in mid-air; Dismount is now used only when grounded on a mount.
+- Route retries while mounted or airborne now request a landing route rather than repeating the same ground-only call from the air.
+
+## v0.1.0.6 (2026-12-29) [testing]
 - Consolidated the Mapping The Realm 2.0+ IPC client with the shared suite helper (no behavior change).
 
 ## v0.1.0.5 (2026-12-29) [testing]
