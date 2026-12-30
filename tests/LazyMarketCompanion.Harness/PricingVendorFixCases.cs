@@ -287,6 +287,50 @@ internal static class PricingVendorFixCases
         tieA is { Listing.OwnRetainer: true } && tieB is { Listing.OwnRetainer: true });
     }
 
+    // 208. A placeholder never ends a pricing pass still at the placeholder price, and a withdrawn
+    // stack never lands where its rule cannot sell it.
+    {
+      var standalone = PostCompareGate.Evaluate(true, 1000, false, true, true, 499, 1, 500, false, true, true);
+      check("208a standalone Auto Pinch: placeholder below the vendor floor is priced, never left at the placeholder",
+        standalone.Verdict is not (PostCompareVerdict.CancelLeaveUnchanged or PostCompareVerdict.CancelPullAndHold or PostCompareVerdict.CancelPullAndVendor),
+        standalone.ToString());
+
+      check("208a the price it gets nets more than a vendor pays",
+        standalone.Verdict == PostCompareVerdict.AcceptAtVendorFloor
+        && !ItemVendorPrice.IsAtOrBelowVendorFloor(ItemVendorPrice.MarketBreakEvenUnitPrice(500), 500));
+
+      // Nowhere to withdraw to: every verdict must end with a real price on a placeholder.
+      var stuck = true;
+      foreach (var gateOn in new[] { true, false })
+      foreach (var session in new[] { true, false })
+      foreach (var gear in new[] { true, false })
+      foreach (var fromRetainer in new[] { true, false })
+      foreach (var (price, low) in new[] { (499, 500u), (40, 1u), (40, 0u) })
+        stuck &= PostCompareGate.Evaluate(gateOn, 1000, session, true, true, price, 1, low, gear, true, fromRetainer, canPull: false).Verdict
+          is PostCompareVerdict.Accept or PostCompareVerdict.AcceptAtVendorFloor;
+      check("208e placeholder with nowhere to be withdrawn to always gets a real price", stuck);
+      var existing = PostCompareGate.Evaluate(true, 1000, true, false, true, 499, 1, 500, false, true, true, canPull: false);
+      check("208f existing listing below the vendor floor with nowhere to go keeps its price",
+        existing.Verdict == PostCompareVerdict.CancelLeaveUnchanged, existing.ToString());
+
+      var bagsOnly = new ItemRule(4849u, false, 99, 0, 0, 0, true, false, 0, 999);
+      var retainerOnly = new ItemRule(4849u, false, 99, 0, 0, 0, false, true, 0, 999);
+      var both = new ItemRule(4849u, false, 99, 0, 0, 0, true, true, 0, 999);
+      check("208b bags-only rule: withdrawn to the bags even with free retainer slots",
+        PostComparePull.ChooseTarget(bagsOnly, 5, false, true) == PullTarget.PlayerBags,
+        $"{PostComparePull.ChooseTarget(bagsOnly, 5, false, true)}");
+      check("208c bags-only rule: no bag slot -> nowhere, never the retainer inventory",
+        PostComparePull.ChooseTarget(bagsOnly, 5, false, false) == null
+        && PostComparePull.ChooseTarget(bagsOnly, 5, true, true) == null);
+      check("208d other rules: retainer first, one bag fallback only when the rule sells from the bags",
+        PostComparePull.ChooseTarget(both, 1, false, true) == PullTarget.RetainerInventory
+        && PostComparePull.ChooseTarget(both, 0, false, true) == PullTarget.PlayerBags
+        && PostComparePull.ChooseTarget(both, 0, true, true) == null
+        && PostComparePull.ChooseTarget(retainerOnly, 0, false, true) == null
+        && PostComparePull.ChooseTarget(null, 1, false, true) == PullTarget.RetainerInventory
+        && PostComparePull.ChooseTarget(null, 0, false, true) == PullTarget.PlayerBags);
+    }
+
     // 203. Multi-unit placeholder recognition (incl. lowered custom placeholders and quantity == 0).
     {
       const long Ph = 999_999_999L;
@@ -432,6 +476,19 @@ internal static class PricingVendorFixCases
     var arSrc = File.ReadAllText(Path.Combine(root, "AutoRetainerIPC.cs")).Replace("\r\n", "\n");
     var uniClientSrc = File.ReadAllText(Path.Combine(root, "UniversalisClient.cs")).Replace("\r\n", "\n");
     var uniProvSrc = File.ReadAllText(Path.Combine(root, "UniversalisPriceProvider.cs")).Replace("\r\n", "\n");
+
+    // 208 scan.
+    {
+      var body = MethodBody(autoSrc, "private unsafe bool? SetNewPrice()");
+      var choose = body.IndexOf("PostComparePull.ChooseTarget(", StringComparison.Ordinal);
+      var evaluate = body.IndexOf("PostCompareGate.Evaluate(", StringComparison.Ordinal);
+      check("208g scan: SetNewPrice reserves the pull destination before judging the price",
+        choose >= 0 && choose < evaluate && body.Contains("canPull: pullTarget != null")
+        && body.Contains("PostCompareVerdict.AcceptAtVendorFloor"));
+      var finalize = MethodBody(autoSrc, "private bool? PostPinchFinalize()");
+      check("208h scan: PostPinchFinalize uses the reserved destination and never drops a queued pull",
+        finalize.Contains("item.Target") && !finalize.Contains("continue;"));
+    }
 
     // 201 scan.
     {

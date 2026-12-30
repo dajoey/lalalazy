@@ -62,7 +62,7 @@ internal sealed class MarketAutomation : Window, IDisposable
   private readonly HashSet<int> _placeholderSlotsThisRetainer = [];
   private int _listedTotal;
   private bool _inAutoMarketSession;
-  private sealed record PostPinchPull(int Slot, uint ItemId, bool HQ, int Quantity, long OldPrice, int BoardPrice, bool VendorAfterPull, ItemRule? Rule, string Reason);
+  private sealed record PostPinchPull(int Slot, uint ItemId, bool HQ, int Quantity, long OldPrice, int BoardPrice, bool VendorAfterPull, ItemRule? Rule, string Reason, PullTarget Target);
   private readonly List<PostPinchPull> _postPinchPulls = [];
 
   /// <summary>
@@ -1212,30 +1212,12 @@ internal sealed class MarketAutomation : Window, IDisposable
     var pending = _postPinchPulls.ToList();
     _postPinchPulls.Clear();
 
-    var freeRetainer = AutoMarketService.RetainerPageFreeSlot();
-    var bagsUsed = false;
     var pullSteps = new List<Step>();
 
     foreach (var item in pending)
     {
-      PullTarget target;
-      if (freeRetainer > 0)
-      {
-        target = PullTarget.RetainerInventory;
-        freeRetainer--;
-      }
-      else if (!bagsUsed && (item.Rule?.SellFromBags ?? true) && AutoMarketService.HasFreeBagSlot())
-      {
-        target = PullTarget.PlayerBags;
-        bagsUsed = true;
-      }
-      else
-      {
-        Svc.Log.Warning($"[LMC] post-compare pull: no free retainer or bag slot for market#{item.Slot} item {item.ItemId}{(item.HQ ? " HQ" : "")} x{item.Quantity}; leaving listing in place");
-        continue;
-      }
-
-      var pullOp = new PullOp(item.Slot, item.ItemId, item.HQ, item.Quantity, item.OldPrice, target);
+      // The destination was reserved in SetNewPrice, before the price update was cancelled.
+      var pullOp = new PullOp(item.Slot, item.ItemId, item.HQ, item.Quantity, item.OldPrice, item.Target);
       var capturedItem = item;
       AddPullSteps(
         pullSteps,
@@ -1247,9 +1229,6 @@ internal sealed class MarketAutomation : Window, IDisposable
             AutoMarketService.AddPostPinchVendorRule(capturedItem.Rule);
         });
     }
-
-    if (pullSteps.Count == 0)
-      return FinalizeVendorLegNow();
 
     // Brief settle delay before the first withdrawal so RetainerSell's cancel/close packet completes
     // cleanly in FullRePass mode (NewListingsOnly already waits 1000ms before VerifyNewListingsPriced).
@@ -3229,6 +3208,18 @@ internal sealed class MarketAutomation : Window, IDisposable
             totalSellableQty = Math.Max(listingQty, listedTotalForItem) + unlistedSellable;
           }
 
+          // Reserve the destination now: a price update may only be cancelled for a pull that can happen.
+          PullTarget? pullTarget = null;
+          if (_inAutoMarketSession && mappedSlot >= 0 && resolvedItemId != 0 && listingQty > 0)
+          {
+            var queuedPull = _postPinchPulls.FirstOrDefault(p => p.Slot == mappedSlot);
+            pullTarget = queuedPull?.Target ?? PostComparePull.ChooseTarget(
+              matchedRule,
+              AutoMarketService.RetainerPageFreeSlot() - _postPinchPulls.Count(p => p.Target == PullTarget.RetainerInventory),
+              _postPinchPulls.Any(p => p.Target == PullTarget.PlayerBags),
+              AutoMarketService.HasFreeBagSlot());
+          }
+
           var postGate = PostCompareGate.Evaluate(
             valueGateEnabled: Plugin.Configuration.AutoMarketValueGateEnabled,
             thresholdGil: Math.Max(Plugin.Configuration.AutoMarketValueGateThresholdGil, 0),
@@ -3241,9 +3232,18 @@ internal sealed class MarketAutomation : Window, IDisposable
             isEquippable: isEquippable,
             hasEnabledRule: matchedRule != null,
             sellFromRetainer: matchedRule?.SellFromRetainer ?? false,
-            hasExplicitMinLimit: hasExplicitMin);
+            hasExplicitMinLimit: hasExplicitMin,
+            canPull: pullTarget != null);
 
-          if (postGate.Verdict != PostCompareVerdict.Accept)
+          if (postGate.Verdict == PostCompareVerdict.AcceptAtVendorFloor)
+          {
+            // Cache the board price, not the floor: every other listing of the item is judged on the board.
+            _cachedPrices.TryAdd(itemName, new CachedPrice(_newPrice.Value, false));
+            var floorPrice = ApplyItemPriceLimits(itemName, rawItemName, (int)ItemVendorPrice.MarketBreakEvenUnitPrice(sheetPriceLow));
+            Svc.Log.Information($"[LMC] post-compare gate: {itemName} (item {resolvedItemId}, slot #{mappedSlot}, x{listingQty}) - {postGate.Reason}; placeholder is not being withdrawn, pricing it at {floorPrice:N0} gil (just above the vendor payout)");
+            _newPrice = floorPrice;
+          }
+          else if (postGate.Verdict != PostCompareVerdict.Accept)
           {
             _cachedPrices.TryAdd(itemName, new CachedPrice(_newPrice.Value, false));
             if (mappedSlot >= 0)
@@ -3268,7 +3268,7 @@ internal sealed class MarketAutomation : Window, IDisposable
               Communicator.PrintInfo($"post-compare gate: {itemName} ({postGate.Reason}) - {actionText}");
 
             if ((postGate.Verdict is PostCompareVerdict.CancelPullAndVendor or PostCompareVerdict.CancelPullAndHold)
-                && mappedSlot >= 0 && resolvedItemId != 0 && listingQty > 0
+                && pullTarget is { } reservedTarget
                 && !_postPinchPulls.Any(p => p.Slot == mappedSlot))
             {
               _postPinchPulls.Add(new PostPinchPull(
@@ -3280,7 +3280,8 @@ internal sealed class MarketAutomation : Window, IDisposable
                 _newPrice.Value,
                 postGate.Verdict == PostCompareVerdict.CancelPullAndVendor,
                 matchedRule,
-                postGate.Reason));
+                postGate.Reason,
+                reservedTarget));
             }
 
             ECommons.Automation.Callback.Fire(&retainerSell->AtkUnitBase, true, 1); // cancel

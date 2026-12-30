@@ -270,9 +270,13 @@ internal static class Program
         Check("58 MTR 2.x (ApiVersion 2 with v2 endpoint): accepted",
             MtrCompatibility.Problem(available: true, apiVersion: 2, hasV2Endpoint: true) == null,
             MtrCompatibility.Problem(true, 2, true) ?? "");
-        Check("59 MTR 1.x (ApiVersion 6 without v2 endpoint): accepted",
-            MtrCompatibility.Problem(available: true, apiVersion: 6, hasV2Endpoint: false) == null,
-            MtrCompatibility.Problem(true, 6, false) ?? "");
+        Check("59 MTR 1.x (ApiVersion 6 without v2 endpoint): rejected, its IPC has no LandAndDismount",
+            MtrCompatibility.Problem(available: true, apiVersion: 6, hasV2Endpoint: false) is { } v1
+            && v1.Contains("2.0", StringComparison.Ordinal),
+            MtrCompatibility.Problem(true, 6, false) ?? "(null)");
+        Check("59b MTR 2.x with a later ApiVersion (6 with v2 endpoint): accepted",
+            MtrCompatibility.Problem(available: true, apiVersion: 6, hasV2Endpoint: true) == null,
+            MtrCompatibility.Problem(true, 6, true) ?? "");
         Check("60 MTR 1.x pre-API-6 (ApiVersion 5 without v2 endpoint): rejected as too old",
             MtrCompatibility.Problem(available: true, apiVersion: 5, hasV2Endpoint: false) is { } oldV1
             && oldV1.Contains("too old", StringComparison.OrdinalIgnoreCase),

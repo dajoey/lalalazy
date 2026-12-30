@@ -499,3 +499,10 @@ Demimateria III = 5,000, Battlecraft Demimateria III = 500, crafted materials = 
    non-own listing that sits strictly under half of the next same-quality listing by at least
    100 gil.
 6. **Cases:** 198–207 in `tests/LazyMarketCompanion.Harness/PricingVendorFixCases.cs`.
+
+**Amendment (0.2.8.35):** a price update may only be cancelled for a pull that can happen.
+`SetNewPrice` reserves the destination (`PostComparePull.ChooseTarget`) before `PostCompareGate`
+judges the price. A rule with `SellFromRetainer` off only ever gets its stack back in the bags. A
+placeholder that is not being withdrawn always gets a real price: the board price, or
+`ItemVendorPrice.MarketBreakEvenUnitPrice` when the board is at or below the vendor floor
+(`AcceptAtVendorFloor`). Cases: 208.

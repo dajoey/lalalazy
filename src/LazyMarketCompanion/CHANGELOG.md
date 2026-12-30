@@ -1,4 +1,13 @@
-﻿## v0.2.8.34 (2026-12-29) [testing]
+﻿## v0.2.8.35 (2026-12-30) [testing]
+### Fixed
+- New listings no longer stay at the 999,999,999 gil placeholder when the live price is too low and neither the retainer nor the inventory has room to take the stack back. The plugin now checks for room first; without room, the listing gets the market price, or a price just above the vendor payout when the market pays less than a vendor (AutoMarket/PostCompareGate.cs, MarketAutomation.cs).
+- Items set to sell only from the inventory are no longer moved into the retainer's inventory when a new listing is withdrawn. They go back to the inventory, where Auto-Market can list them again (AutoMarket/PostCompareGate.cs, MarketAutomation.cs).
+- Auto Pinch on its own now prices a leftover placeholder listing even when the market pays less than a vendor, at a price just above the vendor payout. Before, it left the placeholder in place (AutoMarket/PostCompareGate.cs).
+### Notes
+- Untried build: tested offline, not yet in the game.
+- Testing channel only; the production channel is unchanged.
+
+## v0.2.8.34 (2026-12-29) [testing]
 ### Fixed
 - Vendor payouts and the vendor floor now use the Item sheet's actual NPC sell value (`PriceLow`) exclusively rather than `PriceMid`. Confirmed home-world non-gear items whose 5%-taxed market board net per unit is at or below `PriceLow` (capped at 10,000 gil/unit, covering Allagan pieces, Demimateria, materials, food, and furnishings while excluding housing permits) are routed to the retainer vendor leg instead of selling at a guaranteed loss (AutoMarket/VendorPlanner.cs, AutoMarket/VendorPolicy.cs, AutoMarket/MarketGate.cs).
 - Added a live-board value-gate and vendor-floor backstop after Compare Prices before confirming a price. When a live home-world board check reveals that a listing falls at or below the value-gate threshold (evaluated across total sellable stock) or the `PriceLow` vendor floor, the price dialog is cancelled instead of confirming the bad price; inside an Auto-Market session the slot is withdrawn after the pinch pass and vendored (or held back in inventory for newly listed equippable or unvendorable placeholders) in the same session. Items with explicit per-item minimum price limits or fixed prices stay protected from automated vendoring and pulling (AutoMarket/PostCompareGate.cs, AutoMarket/MarketPull.cs, AutoMarket/AutoMarketService.cs, MarketAutomation.cs).

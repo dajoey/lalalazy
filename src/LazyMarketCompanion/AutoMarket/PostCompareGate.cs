@@ -25,9 +25,17 @@ public enum PostCompareVerdict
   /// <summary>
   /// Confirmed live home-world board price is at or below the NPC vendor floor (PriceLow) on an
   /// existing listing outside an Auto-Market vendor flow (standalone Auto Pinch or value gate
-  /// disabled). Cancel RetainerSell without writing the loss-making price.
+  /// disabled). Cancel RetainerSell without writing the loss-making price. Never returned for a
+  /// placeholder: its current price is not a real one.
   /// </summary>
   CancelLeaveUnchanged,
+  /// <summary>
+  /// The board price is at or below the vendor floor on a placeholder that is not being withdrawn
+  /// (standalone Auto Pinch, or nowhere for the stack to go). Write
+  /// <see cref="ItemVendorPrice.MarketBreakEvenUnitPrice"/>: a real price that never sells for less
+  /// than a vendor pays.
+  /// </summary>
+  AcceptAtVendorFloor,
 }
 
 public sealed record PostCompareDecision(PostCompareVerdict Verdict, string Reason);
@@ -44,6 +52,10 @@ public sealed record PostCompareDecision(PostCompareVerdict Verdict, string Reas
 /// bags, retainer inventory, and active listings (not a single partial listing's quantity), because
 /// CancelPullAndVendor feeds the whole ItemRule into VendorPlanner.Plan. An explicit per-item
 /// MinPrice override (<paramref name="hasExplicitMinLimit"/>) exempts the item from rejection.
+///
+/// <paramref name="canPull"/> is whether the listing can actually be withdrawn (known slot, and
+/// <see cref="PostComparePull.ChooseTarget"/> found it a place). A pull verdict is only given when it is
+/// true, because cancelling the price for a pull that never happens strands a placeholder.
 /// </summary>
 public static class PostCompareGate
 {
@@ -59,7 +71,8 @@ public static class PostCompareGate
     bool isEquippable,
     bool hasEnabledRule,
     bool sellFromRetainer,
-    bool hasExplicitMinLimit = false)
+    bool hasExplicitMinLimit = false,
+    bool canPull = true)
   {
     if (!isLiveHomeWorldPrice || candidateUnitPrice <= 0 || hasExplicitMinLimit)
       return new PostCompareDecision(PostCompareVerdict.Accept, string.Empty);
@@ -77,6 +90,7 @@ public static class PostCompareGate
       : $"board net {netTotal:N0} gil (x{totalSellableQuantity} total @ {candidateUnitPrice:N0}) is at or below the {thresholdGil:N0} gil threshold";
 
     var canPullAndVendor = isAutoMarketSession
+      && canPull
       && valueGateEnabled
       && hasEnabledRule
       && sellFromRetainer
@@ -86,8 +100,11 @@ public static class PostCompareGate
     if (canPullAndVendor)
       return new PostCompareDecision(PostCompareVerdict.CancelPullAndVendor, reason);
 
-    if (isAutoMarketSession && isPlaceholder && (valueGateEnabled || belowVendorFloor))
+    if (isAutoMarketSession && canPull && isPlaceholder && (valueGateEnabled || belowVendorFloor))
       return new PostCompareDecision(PostCompareVerdict.CancelPullAndHold, reason);
+
+    if (belowVendorFloor && isPlaceholder)
+      return new PostCompareDecision(PostCompareVerdict.AcceptAtVendorFloor, reason);
 
     if (belowVendorFloor)
       return new PostCompareDecision(PostCompareVerdict.CancelLeaveUnchanged, reason);
@@ -95,5 +112,26 @@ public static class PostCompareGate
     // Existing non-vendorable listing (gear, unvendorable crystal, or outside Auto-Market) that is
     // above vendor floor: let it price normally so it can clear the slot instead of staying frozen.
     return new PostCompareDecision(PostCompareVerdict.Accept, string.Empty);
+  }
+}
+
+/// <summary>
+/// Where a listing rejected by <see cref="PostCompareGate"/> goes when it is withdrawn, or null when
+/// it has nowhere to go. Decided while RetainerSell is still open, so a listing that cannot be
+/// withdrawn gets a real price instead of having its price update cancelled.
+///
+/// A rule that does not sell from the retainer only ever gets its stack back in the bags: in the
+/// retainer inventory nothing would list or vendor it again (same guard as <see cref="MarketPull"/>).
+/// The bags take at most one stack per retainer visit.
+/// </summary>
+public static class PostComparePull
+{
+  public static PullTarget? ChooseTarget(ItemRule? rule, int freeRetainerSlots, bool bagPullUsed, bool hasFreeBagSlot)
+  {
+    if (freeRetainerSlots > 0 && (rule?.SellFromRetainer ?? true))
+      return PullTarget.RetainerInventory;
+    if (!bagPullUsed && (rule?.SellFromBags ?? true) && hasFreeBagSlot)
+      return PullTarget.PlayerBags;
+    return null;
   }
 }
