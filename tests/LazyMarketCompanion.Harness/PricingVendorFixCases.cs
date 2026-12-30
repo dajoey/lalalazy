@@ -485,6 +485,11 @@ internal static class PricingVendorFixCases
       check("208g scan: SetNewPrice reserves the pull destination before judging the price",
         choose >= 0 && choose < evaluate && body.Contains("canPull: pullTarget != null")
         && body.Contains("PostCompareVerdict.AcceptAtVendorFloor"));
+      // A cached price loses its "default amount" origin, and the next listing would be judged on it as a live board price.
+      var accept = body.IndexOf("if (priceAccepted)", StringComparison.Ordinal);
+      var cacheAt = accept < 0 ? -1 : body.IndexOf("_cachedPrices.TryAdd(", accept, StringComparison.Ordinal);
+      check("208i scan: the configured default price is never cached as a board price",
+        cacheAt >= 0 && body[accept..cacheAt].Contains("if (!usedDefaultAmount)"));
       var finalize = MethodBody(autoSrc, "private bool? PostPinchFinalize()");
       check("208h scan: PostPinchFinalize uses the reserved destination and never drops a queued pull",
         finalize.Contains("item.Target") && !finalize.Contains("continue;"));

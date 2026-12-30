@@ -3,6 +3,7 @@
 - New listings no longer stay at the 999,999,999 gil placeholder when the live price is too low and neither the retainer nor the inventory has room to take the stack back. The plugin now checks for room first; without room, the listing gets the market price, or a price just above the vendor payout when the market pays less than a vendor (AutoMarket/PostCompareGate.cs, MarketAutomation.cs).
 - Items set to sell only from the inventory are no longer moved into the retainer's inventory when a new listing is withdrawn. They go back to the inventory, where Auto-Market can list them again (AutoMarket/PostCompareGate.cs, MarketAutomation.cs).
 - Auto Pinch on its own now prices a leftover placeholder listing even when the market pays less than a vendor, at a price just above the vendor payout. Before, it left the placeholder in place (AutoMarket/PostCompareGate.cs).
+- The configured default price is no longer remembered as a market price. Before, a second listing of the same item on the same retainer could be judged on it and sent to the vendor without a real market price (MarketAutomation.cs).
 ### Notes
 - Untried build: tested offline, not yet in the game.
 - Testing channel only; the production channel is unchanged.

@@ -3296,7 +3296,10 @@ internal sealed class MarketAutomation : Window, IDisposable
         if (priceAccepted)
         {
           Svc.Log.Debug("[LMC] setting new price");
-          _cachedPrices.TryAdd(itemName, new CachedPrice(_newPrice.Value, _newPriceFromUniversalis));
+          // Never cache the configured default: read back from the cache it would pass for a live board
+          // price, and the post-compare gate could pull and vendor on it.
+          if (!usedDefaultAmount)
+            _cachedPrices.TryAdd(itemName, new CachedPrice(_newPrice.Value, _newPriceFromUniversalis));
           retainerSell->AskingPrice->SetValue(_newPrice.Value);
 
           // 0.2.5.0: one unconditional Information line per price the pass actually writes -
