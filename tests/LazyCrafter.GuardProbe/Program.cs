@@ -103,17 +103,29 @@ foreach (var pin in new[] { GbrDispatch.Pin, ArcDispatch.Pin, RetainerFetch.Pin 
     }
 
     // The automation-IPC gather run is reached by channel name, so a renamed or re-typed channel would only fail in-game.
+    // Older GBR builds without Automation.ApiVersion take the reflection hand-off above, so skip the IPC gate checks there.
     if (pin == GbrDispatch.Pin)
     {
-        foreach (var gate in GbrGatherIpc.Gates)
+        var ipcMethods = SafeTypes(pluginType.Assembly)
+            .SelectMany(t => t.GetMethods(ReflectionGuard.Any | BindingFlags.DeclaredOnly))
+            .ToArray();
+        MethodInfo? FindGate(string name) => ipcMethods.FirstOrDefault(m =>
+            m.CustomAttributes.Any(a => a.AttributeType.Name.StartsWith("EzIPC") && a.ConstructorArguments.Any(c => c.Value is string n && n == name)));
+        if (FindGate(GbrGatherIpc.ApiVersion.Name) is null)
         {
-            var provider = SafeTypes(pluginType.Assembly).SelectMany(t => t.GetMethods(ReflectionGuard.Any | BindingFlags.DeclaredOnly))
-                .FirstOrDefault(m => m.CustomAttributes.Any(a => a.AttributeType.Name.StartsWith("EzIPC") && a.ConstructorArguments.Any(c => c.Value is string n && n == gate.Name)));
-            var ps = provider?.GetParameters().Select(p => p.ParameterType.FullName).ToArray() ?? [];
-            string?[] wanted = gate.Argument is null ? [] : [gate.Argument.FullName];
-            var ok = provider is not null && provider.ReturnType.FullName == gate.Result.FullName && ps.SequenceEqual(wanted);
-            Console.WriteLine($"  IPC {gate.Name}({string.Join(", ", wanted)}) : {gate.Result.Name} -> {(ok ? "OK" : provider is null ? "MISSING" : $"FAIL - is {Describe(provider)}")}");
-            if (!ok) failures++;
+            Console.WriteLine($"  IPC {GbrGatherIpc.ApiVersion.Name}: absent on {pin.InternalName} {asmVersion} (older GBR uses reflection hand-off; automation-IPC gate checks skipped)");
+        }
+        else
+        {
+            foreach (var gate in GbrGatherIpc.Gates)
+            {
+                var provider = FindGate(gate.Name);
+                var ps = provider?.GetParameters().Select(p => p.ParameterType.FullName).ToArray() ?? [];
+                string?[] wanted = gate.Argument is null ? [] : [gate.Argument.FullName];
+                var ok = provider is not null && provider.ReturnType.FullName == gate.Result.FullName && ps.SequenceEqual(wanted);
+                Console.WriteLine($"  IPC {gate.Name}({string.Join(", ", wanted)}) : {gate.Result.Name} -> {(ok ? "OK" : provider is null ? "MISSING" : $"FAIL - is {Describe(provider)}")}");
+                if (!ok) failures++;
+            }
         }
     }
 

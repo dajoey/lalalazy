@@ -75,6 +75,7 @@ public sealed class GbrDispatch
     /// <summary>The automation-IPC run in progress; <c>null</c> when none, or when the reflection hand-off was used.</summary>
     private string? _runId;
     private bool _reflectionRun;
+    private bool _legacyListsCleaned;
 
     /// <summary>What a gather looks like right now. <paramref name="Items"/> is empty when GBR has no per-item report.</summary>
     public sealed record Progress(bool Running, bool Waiting, string StatusText, IReadOnlyList<GbrGatherRun.Item> Items);
@@ -142,7 +143,11 @@ public sealed class GbrDispatch
         if (start.RunId is null) return Refuse(start.Error ?? "no reason given");
         _runId = start.RunId;
         Rejected = start.Rejected;
-        RemoveOwnLists();   // the list an earlier reflection hand-off left behind
+        if (!_legacyListsCleaned)
+        {
+            _legacyListsCleaned = true;
+            RemoveOwnLists();   // the list an earlier reflection hand-off left behind
+        }
         var count = materials.Count - Rejected.Count;
         var skipped = Rejected.Count == 0 ? "" : $" Not gatherable, skipped: {string.Join(", ", Rejected.Select(r => itemName(r.ItemId)))}.";
         _chat.Print($"[LazyCrafter] GBR: gathering {count} item{(count == 1 ? "" : "s")}.{skipped}");

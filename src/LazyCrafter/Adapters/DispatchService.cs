@@ -2337,6 +2337,8 @@ public sealed class DispatchService : IDisposable
     /// <summary>Stop-and-report (card t_efde145c option A): the run is Blocked, the plan is held for <see cref="Resume"/>, and the red block is printed here, once, at the END of the run.</summary>
     private void FinishBlocked(string why, DispatchPlan.Plan? blockedPlan = null)
     {
+        // Stop any GBR run LazyCrafter started so an abnormal block restores the player's own gather lists.
+        Gbr.Stop();
         // Held fish stay held: a blocked run can be resumed, and the cart still needs them.
         _stoppedReason = Readable(why);
         // Defect A (card t_35be7be5): the merge lives in Core now and BOTH endings call it - this path used to
@@ -2365,6 +2367,8 @@ public sealed class DispatchService : IDisposable
         _retrievals.Clear();
         _batchCrafts = Array.Empty<uint>();
         _gatherList.Clear();
+        _gatherItems = [];
+        _gatherCurrent = null;
         _runClock.Stop();
         _endedUtc = DateTime.UtcNow;
         _plugin.Inventory.DropMemo();
@@ -2408,9 +2412,10 @@ public sealed class DispatchService : IDisposable
     /// <summary>The wave loop said the cart is finished (or a single-channel run ended on its own).</summary>
     private void Finish(Phase end, string? why)
     {
-        // Every ending of a run passes here (Stop, a failure, a tick exception): leave WahTools idle and unheld.
+        // Every ending of a run passes here (Stop, a failure, a tick exception): leave WahTools idle/unheld and stop any active GBR run.
         StopWahToolsIfRunning();
         ReleaseWahTools();
+        Gbr.Stop();
         var plan = _plan;
         _stoppedReason = why;
         Current = end;
@@ -2464,6 +2469,8 @@ public sealed class DispatchService : IDisposable
         _retrievals.Clear();
         _batchCrafts = Array.Empty<uint>();
         _gatherList.Clear();
+        _gatherItems = [];
+        _gatherCurrent = null;
         _runClock.Stop();
         _endedUtc = DateTime.UtcNow;
         _plugin.Inventory.DropMemo();

@@ -18,6 +18,7 @@ internal static class GbrRoutingCheck
         public bool AutoGather, StatusBroken;
         public string? RefuseWith;
         public readonly List<string> Calls = [], Chat = [];
+        public int InstalledPluginsChecks;
         private int _runs;
 
         public object? Call(string channel, object?[] args)
@@ -72,10 +73,16 @@ internal static class GbrRoutingCheck
     {
         var pi = (IDalamudPluginInterface)Make(typeof(IDalamudPluginInterface), (m, a) =>
             m.Name == "GetIpcSubscriber" ? Make(m.ReturnType, (_, args) => w.Call((string)a[0]!, args))
-            : m.Name == "get_InstalledPlugins" ? Array.Empty<IExposedPlugin>() : null);
+            : m.Name == "get_InstalledPlugins" ? CountInstalledPlugins(w) : null);
         var chat = (IChatGui)Make(typeof(IChatGui), (m, a) => { if (m.Name.StartsWith("Print")) w.Chat.Add(a[0]?.ToString() ?? ""); return null; });
         var log = (IPluginLog)Make(typeof(IPluginLog), (_, _) => null);
         return new GbrDispatch(pi, new ReflectionGuard(pi, chat, log), chat, log);
+    }
+
+    private static IReadOnlyList<IExposedPlugin> CountInstalledPlugins(World w)
+    {
+        w.InstalledPluginsChecks++;
+        return Array.Empty<IExposedPlugin>();
     }
 
     private static int Go(GbrDispatch g) => g.Dispatch(new Dictionary<uint, int> { [5] = 12, [9] = 1 }, id => $"item {id}");
@@ -139,6 +146,19 @@ internal static class GbrRoutingCheck
             var w = new World { ApiVersion = v }; var g = Build(w);
             return Go(g) == -1 && !w.Calls.Contains("AutoGather.StartList") && w.Chat is [var line] && line.Contains("is not installed");
         })),
+        ("legacy list cleanup runs once across repeated IPC dispatches", () =>
+        {
+            var w = new World(); var g = Build(w);
+            return Go(g) == 1 && w.InstalledPluginsChecks == 1
+                && Go(g) == 1 && w.InstalledPluginsChecks == 1;
+        }),
+        ("stop after a finished run is a no-op", () =>
+        {
+            var w = new World(); var g = Build(w);
+            Go(g); w.FinishRun(); g.End(); w.Calls.Clear();
+            g.Stop();
+            return w.Calls.Count == 0;
+        }),
     ];
 
     public static int Run()
