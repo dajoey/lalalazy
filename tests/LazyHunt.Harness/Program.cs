@@ -252,7 +252,7 @@ internal static class Program
             MtrCompatibility.Problem(true, 0, true) ?? "(null)");
 
         // Bundled IPC client contract: MTR 2.0 reset ApiVersion to 1, so RequireVersion(6) would throw on every route call.
-        var ipcPath = FindRepoFile("src", "LazyHunt", "Ipc", "MappingTheRealmIpc.cs");
+        var ipcPath = FindRepoFile("src", "Shared", "MtrNav", "MappingTheRealmIpc.cs");
         var ipcText = ipcPath != null ? File.ReadAllText(ipcPath) : "";
         Check("62 bundled MappingTheRealmIpc.cs accepts API version 1 (no RequireVersion(6) gate)",
             ipcPath != null && !ipcText.Contains("RequireVersion(6)", StringComparison.Ordinal)

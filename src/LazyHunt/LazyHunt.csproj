@@ -1,9 +1,9 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
     <Authors>dajoey</Authors>
-    <Version>0.1.0.5</Version>
-    <AssemblyVersion>0.1.0.5</AssemblyVersion>
-    <FileVersion>0.1.0.5</FileVersion>
+    <Version>0.1.0.6</Version>
+    <AssemblyVersion>0.1.0.6</AssemblyVersion>
+    <FileVersion>0.1.0.6</FileVersion>
     <Description>Watches Sonar for A-rank hunt marks and kills them: Lifestream changes world and instance, Mapping The Realm travels, Gluttony Combo fights.</Description>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Platforms>x64</Platforms>
@@ -25,6 +25,9 @@
     <Compile Include="..\Shared\LalaHub\**\*.cs" Link="LalaHub\%(RecursiveDir)%(Filename)%(Extension)" />
     <!-- LalaUiKit shared SOURCE (src/Shared/LalaUiKit), never a shared DLL -->
     <Compile Include="..\Shared\LalaUiKit\**\*.cs" Link="LalaUiKit\%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- Mapping The Realm IPC client (verbatim upstream 2.0.0.6): shared SOURCE from src/Shared/MtrNav, without pulling MtrTrip/MtrNav. -->
+    <Compile Include="..\Shared\MtrNav\MappingTheRealmIpc.cs" Link="Ipc\MappingTheRealmIpc.cs" />
+    <Compile Include="..\Shared\MtrNav\MovementOptions.cs" Link="Ipc\MovementOptions.cs" />
     <EmbeddedResource Include="CHANGELOG.md" LogicalName="CHANGELOG.md" />
   </ItemGroup>
 

@@ -167,6 +167,82 @@ var pos = new MtrPositionRequest(130, new Vector3(1, 2, 3));
 var absent = new MtrTrip(new FakeBackend { Loaded = false });
 Check("territory: MTR absent -> refused (legacy path)", !absent.Begin(new MtrTerritoryRequest(399)).Started);
 
+// 15. MTR 2.0+ (ApiVersion reset to 1) compatibility matrix + source contracts.
+{
+    var b = new FakeBackend { Api = 1, HasV2Endpoint = true };
+    var t = new MtrTrip(b);
+    var avail = t.IsAvailable(out var why);
+    var r = t.Begin(pos);
+    Check("mtr2 api1 + v2: available and started", avail && r.Started && b.Starts == 1, why);
+}
+{
+    var b = new FakeBackend { Api = 2, HasV2Endpoint = true };
+    var t = new MtrTrip(b);
+    var avail = t.IsAvailable(out var why);
+    var r = t.Begin(pos);
+    Check("mtr2.x api2 + v2: available and started", avail && r.Started && b.Starts == 1, why);
+}
+{
+    var b = new FakeBackend { Api = 6, HasV2Endpoint = false };
+    var t = new MtrTrip(b);
+    var avail = t.IsAvailable(out var why);
+    var r = t.Begin(pos);
+    Check("mtr1.x api6 without v2: available and started", avail && r.Started && b.Starts == 1, why);
+}
+{
+    var b = new FakeBackend { Api = 5, HasV2Endpoint = false };
+    var t = new MtrTrip(b);
+    var avail = t.IsAvailable(out var why);
+    var r = t.Begin(pos);
+    Check("old mtr1.x api5 without v2: refused", !avail && !r.Started && b.Starts == 0 && why.Contains("5") && why.Contains("6"), why);
+}
+{
+    var b = new FakeBackend { Api = 1, HasV2Endpoint = false };
+    var t = new MtrTrip(b);
+    var avail = t.IsAvailable(out var why);
+    var r = t.Begin(pos);
+    Check("old mtr1.x api1 without v2: refused", !avail && !r.Started && b.Starts == 0, why);
+}
+{
+    var b = new FakeBackend { Api = 0, HasV2Endpoint = true };
+    var t = new MtrTrip(b);
+    var avail = t.IsAvailable(out var why);
+    var r = t.Begin(pos);
+    Check("invalid api0 with v2: refused", !avail && !r.Started && b.Starts == 0, why);
+}
+{
+    var b = new FakeBackend { Api = 0, HasV2Endpoint = false };
+    var t = new MtrTrip(b);
+    var avail = t.IsAvailable(out var why);
+    var r = t.Begin(pos);
+    Check("invalid api0 without v2: refused", !avail && !r.Started && b.Starts == 0, why);
+}
+{
+    string? FindRepoFile(params string[] segs)
+    {
+        foreach (var start in new[] { AppContext.BaseDirectory, Environment.CurrentDirectory })
+            for (var d = new DirectoryInfo(start); d != null; d = d.Parent)
+            {
+                var c = Path.Combine(new[] { d.FullName }.Concat(segs).ToArray());
+                if (File.Exists(c)) return c;
+            }
+        return null;
+    }
+    var ipcPath = FindRepoFile("src", "Shared", "MtrNav", "MappingTheRealmIpc.cs");
+    var ipcText = ipcPath != null ? File.ReadAllText(ipcPath) : "";
+    Check("source: shared MappingTheRealmIpc.cs has no RequireVersion(6) and checks ApiVersion < 1",
+        ipcPath != null && !ipcText.Contains("RequireVersion(6)", StringComparison.Ordinal)
+        && ipcText.Contains("ApiVersion < 1", StringComparison.Ordinal),
+        ipcPath == null ? "MappingTheRealmIpc.cs not found" : "still enforces RequireVersion(6) or missing ApiVersion < 1");
+
+    var navPath = FindRepoFile("src", "Shared", "MtrNav", "MtrNav.cs");
+    var navText = navPath != null ? File.ReadAllText(navPath) : "";
+    Check("source: MtrNav.cs probes MappingTheRealm.IsReady and MappingTheRealm.StopAsync",
+        navPath != null && navText.Contains("\"MappingTheRealm.IsReady\"", StringComparison.Ordinal)
+        && navText.Contains("\"MappingTheRealm.StopAsync\"", StringComparison.Ordinal),
+        navPath == null ? "MtrNav.cs not found" : "missing v2 endpoint probe");
+}
+
 Console.WriteLine($"MtrNav.Harness: {pass} pass, {fail} fail");
 return fail == 0 ? 0 : 1;
 
@@ -174,6 +250,7 @@ sealed class FakeBackend : IMtrBackend
 {
     public bool Loaded = true;
     public int Api = 6;
+    public bool HasV2Endpoint;
     public bool Pathing;
     public bool ProbeThrows;
     public bool StartThrows;
@@ -181,10 +258,11 @@ sealed class FakeBackend : IMtrBackend
     public int Stops;
     private TaskCompletionSource? _tcs;
 
-    public bool TryProbe(out int apiVersion)
+    public bool TryProbe(out int apiVersion, out bool hasV2Endpoint)
     {
         if (ProbeThrows) throw new InvalidOperationException("ipc blew up");
         apiVersion = Loaded ? Api : 0;
+        hasV2Endpoint = Loaded && HasV2Endpoint;
         return Loaded;
     }
 

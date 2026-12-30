@@ -1,4 +1,10 @@
-﻿## v0.0.3.19 (2026-12-29) [testing]
+﻿## v0.0.3.20 (2026-12-29) [testing]
+### Fixed
+- Fixed Mapping The Realm 2.0+ being rejected as too old: Mapping The Realm 2.0 reset its IPC API version to 1; cross-zone and long-distance routing now accepts Mapping The Realm 2.0+ alongside 1.x (API 6+).
+### Notes
+- Testing channel only; the production channel is unchanged.
+
+## v0.0.3.19 (2026-12-29) [testing]
 - Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).
 
 ## v0.0.3.18 (2026-12-29)

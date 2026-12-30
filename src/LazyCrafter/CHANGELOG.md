@@ -1,4 +1,10 @@
-﻿## v0.1.7.24 (2026-12-29) [testing]
+﻿## v0.1.7.25 (2026-12-29) [testing]
+### Fixed
+- Fixed Mapping The Realm 2.0+ being rejected as too old: Mapping The Realm 2.0 reset its IPC API version to 1; cross-zone travel now accepts Mapping The Realm 2.0+ alongside 1.x (API 6+).
+### Notes
+- Testing channel only; the production channel is unchanged.
+
+## v0.1.7.24 (2026-12-29) [testing]
 ### Fixed
 - A long craft queue is no longer stopped after 10 minutes while it keeps producing results; it stops only after 10 minutes without a new result.
 - If a craft queue stalls after finishing part of a line, the crafts that already landed are credited so a resumed run makes only the remainder.

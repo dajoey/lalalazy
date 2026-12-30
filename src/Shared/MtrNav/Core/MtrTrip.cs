@@ -43,8 +43,11 @@ public sealed record MtrNearestEobjRequest(uint[] EobjIds, string Label) : MtrRe
 /// <summary>The IPC surface the trip needs. The Dalamud glue implements it over MappingTheRealmIpc.</summary>
 public interface IMtrBackend
 {
-    /// <summary>True when MTR's call gates answer; <paramref name="apiVersion"/> is its reported IPC version.</summary>
-    bool TryProbe(out int apiVersion);
+    /// <summary>
+    /// True when MTR's call gates answer; <paramref name="apiVersion"/> is its reported IPC version and
+    /// <paramref name="hasV2Endpoint"/> is true when MTR 2.0+ endpoints (<c>IsReady</c> / <c>StopAsync</c>) exist.
+    /// </summary>
+    bool TryProbe(out int apiVersion, out bool hasV2Endpoint);
 
     /// <summary>MTR reports an active route (any plugin's).</summary>
     bool IsPathing { get; }
@@ -82,8 +85,18 @@ public readonly record struct MtrBegin(bool Started, string? Reason)
 /// </summary>
 public sealed class MtrTrip
 {
-    /// <summary>First MTR IPC version that carries every route call the shared client uses.</summary>
+    /// <summary>First MTR 1.x IPC version that carries every route call the shared client uses.</summary>
     public const int MinApiVersion = 6;
+
+    /// <summary>First MTR 2.0+ IPC version (PunishXIV/MappingTheRealm 2.0 reset ApiVersion to 1).</summary>
+    public const int MinV2ApiVersion = 1;
+
+    /// <summary>
+    /// Returns true when the reported MTR IPC surface is compatible: MTR 2.0+ (ApiVersion &gt;= 1 with v2
+    /// endpoints <c>IsReady</c> / <c>StopAsync</c>) or MTR 1.x (ApiVersion &gt;= 6).
+    /// </summary>
+    public static bool IsCompatibleApi(int apiVersion, bool hasV2Endpoint) =>
+        apiVersion >= MinApiVersion || (apiVersion >= MinV2ApiVersion && hasV2Endpoint);
 
     public static readonly TimeSpan DefaultPlanningWindow = TimeSpan.FromSeconds(8);
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromMinutes(10);
@@ -123,8 +136,12 @@ public sealed class MtrTrip
     {
         try
         {
-            if (!_backend.TryProbe(out var api)) { reason = "MappingTheRealm is not loaded"; return false; }
-            if (api < MinApiVersion) { reason = $"MappingTheRealm IPC API {api} is older than the required {MinApiVersion}"; return false; }
+            if (!_backend.TryProbe(out var api, out var hasV2Endpoint)) { reason = "MappingTheRealm is not loaded"; return false; }
+            if (!IsCompatibleApi(api, hasV2Endpoint))
+            {
+                reason = $"MappingTheRealm IPC API {api} is older than the required 2.0+ (API {MinV2ApiVersion}+) or 1.x API {MinApiVersion}+";
+                return false;
+            }
             reason = "";
             return true;
         }

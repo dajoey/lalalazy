@@ -1,4 +1,7 @@
-﻿## v1.3.1.11 (2026-12-29) [testing]
+﻿## v1.3.1.12 (2026-12-29) [testing]
+- Fixed Mapping The Realm 2.0+ being rejected as too old: Mapping The Realm 2.0 reset its IPC API version to 1; TP routing now accepts Mapping The Realm 2.0+ alongside 1.x (API 6+).
+
+## v1.3.1.11 (2026-12-29) [testing]
 - Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).
 
 ## v1.3.1.10 (2026-12-29)

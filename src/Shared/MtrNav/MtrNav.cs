@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
 using Dalamud.Plugin;
+using Dalamud.Plugin.Ipc;
 using Dalamud.Plugin.Services;
 using MappingTheRealm.Ipc;
 
@@ -15,7 +16,7 @@ namespace Lalalazy.MtrNav;
 /// plugin's route, or failing mid-route: <see cref="NavigateTo"/> and friends say so and the caller runs its
 /// legacy Lifestream + vnavmesh path unchanged.
 /// <para>
-/// IPC surface (from MTR's own docs/IPC.md and docs/MappingTheRealmIpc.cs, API 6): ApiVersion, IsPathing, PathTo,
+/// IPC surface (PunishXIV/MappingTheRealm 2.0+ API 1+ with IsReady/StopAsync, and 1.x API 6+): ApiVersion, IsPathing, PathTo,
 /// PathToInteractableById, PathToEnpc, PathToNearestEobj, Stop. All route calls complete on arrival or fault; one
 /// route runs at a time. MTR plans every route before moving (3-4 s typical), shown by <see cref="StatusLine"/>.
 /// </para>
@@ -37,7 +38,7 @@ public sealed class MtrNav : IDisposable
         _clientState = clientState;
         _objects = objects;
         _enabled = enabled;
-        _trip = new MtrTrip(new Backend(new MappingTheRealmIpc(pi)));
+        _trip = new MtrTrip(new Backend(pi, new MappingTheRealmIpc(pi)));
     }
 
     /// <summary>The plugin's own "use MappingTheRealm" setting is on AND MTR answers with a usable API.</summary>
@@ -115,15 +116,25 @@ public sealed class MtrNav : IDisposable
     private sealed class Backend : IMtrBackend
     {
         private readonly MappingTheRealmIpc _ipc;
-        public Backend(MappingTheRealmIpc ipc) => _ipc = ipc;
+        private readonly ICallGateSubscriber<bool> _isReady;
+        private readonly ICallGateSubscriber<Task> _stopAsync;
 
-        public bool TryProbe(out int apiVersion)
+        public Backend(IDalamudPluginInterface pi, MappingTheRealmIpc ipc)
+        {
+            _ipc = ipc;
+            _isReady = pi.GetIpcSubscriber<bool>("MappingTheRealm.IsReady");
+            _stopAsync = pi.GetIpcSubscriber<Task>("MappingTheRealm.StopAsync");
+        }
+
+        public bool TryProbe(out int apiVersion, out bool hasV2Endpoint)
         {
             apiVersion = 0;
+            hasV2Endpoint = false;
             try
             {
                 if (!_ipc.IsAvailable) return false;
                 apiVersion = _ipc.ApiVersion;
+                hasV2Endpoint = _isReady.HasFunction || _stopAsync.HasFunction;
                 return true;
             }
             catch { return false; }
