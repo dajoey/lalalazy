@@ -113,6 +113,8 @@ internal unsafe class AutoRotationController
     private static DateTime _whmRegenFireAt = DateTime.MinValue;
     private static bool _astRegenArmed;
     private static DateTime _astRegenFireAt = DateTime.MinValue;
+    // True only during the raidwide regen lock's own UseAction(regen) call, so the combo replacement hook lets that press through.
+    internal static bool RegenLockPressing;
     public static bool TankbusterHandled = false;
 
     private static Dictionary<Preset, bool> _autoActions => Presets.GetJobAutorots;
@@ -1510,7 +1512,12 @@ internal unsafe class AutoRotationController
             whmLatchExpiredThisTick, MsSinceLastUse(WHM.Medica2, WHM.Medica3),
             FireInMs(_whmRegenFireAt), vfxFire, fireNow, TimedRegenGate.LiveFromCast,
             IsMoving(), ref _whmRlLastPressLogTick);
-        bool cast = ActionManager.Instance()->UseAction(ActionType.Action, regen, Player.Object.GameObjectId);
+        try
+        {
+            RegenLockPressing = true;
+            ActionManager.Instance()->UseAction(ActionType.Action, regen, Player.Object.GameObjectId);
+        }
+        finally { RegenLockPressing = false; }
         if (!_whmRegenPending)
         {
             _whmRegenPending = true;
@@ -1618,7 +1625,12 @@ internal unsafe class AutoRotationController
             astLatchExpiredThisTick, MsSinceLastUse(AST.AspectedHelios, AST.HeliosConjuction),
             FireInMs(_astRegenFireAt), vfxFire, fireNow, TimedRegenGate.LiveFromCast,
             IsMoving(), ref _astRlLastPressLogTick);
-        bool cast = ActionManager.Instance()->UseAction(ActionType.Action, regen, Player.Object.GameObjectId);
+        try
+        {
+            RegenLockPressing = true;
+            ActionManager.Instance()->UseAction(ActionType.Action, regen, Player.Object.GameObjectId);
+        }
+        finally { RegenLockPressing = false; }
         if (!_astRegenPending)
         {
             _astRegenPending = true;

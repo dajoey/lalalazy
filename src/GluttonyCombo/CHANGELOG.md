@@ -1,4 +1,8 @@
-﻿## v1.0.4.351 (2026-12-29)
+﻿## v1.0.4.352 (2026-12-29)
+### Fixed
+- **The raidwide regen locks' own cast is no longer rewritten into a plain AoE heal.** While the lock's timed gate was owned, the AoE-heal combo path replaced the lock's Helios Conjunction press with Helios; the lock never saw its regen land and pressed again on every free GCD until the gate's fifteen-second window ran out, so one raidwide could produce three plain AoE heals on a full party and the regen itself landed ten to fourteen seconds late. The lock's press now bypasses combo replacement.
+
+## v1.0.4.351 (2026-12-29)
 - Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).
 
 ## v1.0.4.350 (2026-12-03) [testing]

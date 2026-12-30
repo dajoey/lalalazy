@@ -13,6 +13,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using GluttonyCombo.AutoRotation;
 using GluttonyCombo.Combos.PvE;
 using GluttonyCombo.CustomComboNS;
 using GluttonyCombo.CustomComboNS.Functions;
@@ -101,6 +102,7 @@ internal sealed class ActionReplacer : IDisposable
     /// </remarks>
     private unsafe uint GetAdjustedActionDetour(ActionManager* actionManager, uint actionID)
     {
+        if (AutoRotationController.RegenLockPressing) return actionID; // 1.0.4.352: the raidwide regen lock's press is already the resolved regen
         try
         {
             if (FilteredCombos is null)

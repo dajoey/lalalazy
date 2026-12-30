@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- RegenLockPressHarness: verifies the WHM/AST raidwide regen locks bypass combo
+       replacement during their own UseAction(regen) press. While the lock's timed gate
+       is owned, AST_AoE_Heals rewrites Helios Conjunction (37030) into plain Helios
+       (3600), so the lock's completion check never saw its regen land and re-pressed
+       every free GCD until the 15 s gate expired. Pure source-text checks, no Dalamud.
+         dotnet build tests/GluttonyCombo.RegenLockPressHarness -c Release
+         dotnet tests/GluttonyCombo.RegenLockPressHarness/bin/Release/net10.0/GluttonyCombo.RegenLockPressHarness.dll
+       Prints PASS/FAIL per case, "OK" and exit 0 when every case passes. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>GluttonyCombo.RegenLockPressHarness</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NoWarn>$(NoWarn);CS1574;CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+  </ItemGroup>
+</Project>
