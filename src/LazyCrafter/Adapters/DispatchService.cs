@@ -199,6 +199,9 @@ public sealed class DispatchService : IDisposable
     /// <summary>This wave's gather list (ids + quantities) and the bag counts when GBR started, for the stall signal, the heartbeat and the landed count.</summary>
     private List<(uint ItemId, int Quantity)> _gatherList = new();
     private Dictionary<uint, int> _gatherBefore = new();
+    /// <summary>GBR's last per-item report and the item it is working on, for the live gather steps (<see cref="TrackGatherProgress"/>).</summary>
+    private IReadOnlyList<GbrGatherRun.Item> _gatherItems = [];
+    private uint? _gatherCurrent;
 
     // ---- 0.1.7.14: the WahTools legs (fish, then monster drops), run after GBR and before Artisan ----
     /// <summary>Items WahTools refused or gave up on this run; the re-plan sends them down the old routes.</summary>
@@ -338,6 +341,7 @@ public sealed class DispatchService : IDisposable
         // Unloading mid-run: WahTools saves its holds, so leaving them set would protect those fish indefinitely.
         StopWahToolsIfRunning();
         ReleaseWahTools();
+        Gbr.StopOrphan();
         _ks?.Dispose();
     }
 
@@ -1654,12 +1658,20 @@ public sealed class DispatchService : IDisposable
                             _gatherList = _plan.Gathers.Select(g => (g.ItemId, g.Quantity)).ToList();
                             _gatherBefore = _gatherList.ToDictionary(g => g.ItemId, g => _plugin.Inventory.CountInBags(g.ItemId));
                             foreach (var g in _plan.Gathers) TrackStep(StepKind.Gather, g.ItemId, g.Quantity, StepState.Running);
+                            _gatherItems = [];
+                            _gatherCurrent = null;
                             _gatherStall.Reset();
                             Enter(Phase.WaitGather);
                             SetStatus("waiting for GBR");
                             break;
                         }
-                        if (n < 0) { foreach (var g in _plan.Gathers) TrackStep(StepKind.Gather, g.ItemId, g.Quantity, StepState.Failed, "GBR hand-off refused"); Finish(Phase.Failed, "GBR hand-off refused - crafts that needed those materials would fail"); return; }
+                        if (n < 0)
+                        {
+                            var refused = "GBR hand-off refused" + (Gbr.Refusal is { } gbrRefusal ? $" ({gbrRefusal})" : "");
+                            foreach (var g in _plan.Gathers) TrackStep(StepKind.Gather, g.ItemId, g.Quantity, StepState.Failed, refused);
+                            Finish(Phase.Failed, refused + " - crafts that needed those materials would fail");
+                            return;
+                        }
                     }
                     Enter(Phase.Catches);
                     break;
@@ -1667,19 +1679,21 @@ public sealed class DispatchService : IDisposable
                 case Phase.WaitGather:
                     if (!Poll(1000)) break;
                     if (_phaseClock.ElapsedMilliseconds < 3000) break;      // let GBR flip Enabled on
-                    if (Gbr.IsAutoGatherEnabled())
+                    var gather = Gbr.Poll();
+                    if (gather.Running)
                     {
-                        var s = Gbr.StatusText();
-                        SetStatus("GBR: " + (string.IsNullOrEmpty(s) ? (Gbr.IsWaiting() ? "waiting for a node window" : "gathering") : s));
+                        var s = gather.StatusText;
+                        TrackGatherProgress(gather.Items);
+                        SetStatus("GBR: " + (string.IsNullOrEmpty(s) ? (gather.Waiting ? "waiting for a node window" : "gathering") : s));
                         // Stall guard (card t_efde145c): GBR's own status text PLUS the gathered items' bag counts,
                         // unchanged for 10 minutes while not merely waiting for a timed node = stuck. Before this the
-                        // wait looped on IsAutoGatherEnabled() forever with no timeout.
+                        // wait looped on "auto-gather enabled" forever with no timeout.
                         _plugin.Inventory.DropMemo();
                         var signal = s + "|" + string.Join(",", _gatherList.Select(g => $"{g.ItemId}:{_plugin.Inventory.CountInBags(g.ItemId)}"));
-                        if (_gatherStall.Observe(signal, DateTime.UtcNow, paused: Gbr.IsWaiting()))
+                        if (_gatherStall.Observe(signal, DateTime.UtcNow, paused: gather.Waiting))
                         {
                             Gbr.Stop();
-                            var why = $"GBR made no progress for 10 minutes ({(_gatherList.Count == 0 ? "" : "gathering " + Name(_gatherList[0].ItemId) + ", ")}{Gbr.StatusText()})".TrimEnd(' ', ',');
+                            var why = $"GBR made no progress for 10 minutes ({(_gatherList.Count == 0 ? "" : "gathering " + Name(_gatherCurrent ?? _gatherList[0].ItemId) + ", ")}{s})".TrimEnd(' ', ',');
                             foreach (var g in _gatherList) TrackStep(StepKind.Gather, g.ItemId, g.Quantity, StepState.Failed, "GBR made no progress for 10 min");
                             FinishBlocked(why, _plan);
                             return;
@@ -1688,16 +1702,21 @@ public sealed class DispatchService : IDisposable
                         break;
                     }
 
+                    var ended = Gbr.End();
                     _plugin.Inventory.DropMemo();
                     var landed = _gatherList.Count(g => _plugin.Inventory.CountInBags(g.ItemId) > _gatherBefore.GetValueOrDefault(g.ItemId));
                     if (landed > 0) _waveProgress = true;
                     foreach (var g in _gatherList)
-                        TrackStep(StepKind.Gather, g.ItemId, g.Quantity,
-                            _plugin.Inventory.CountInBags(g.ItemId) > _gatherBefore.GetValueOrDefault(g.ItemId) ? StepState.Done : StepState.Failed,
-                            _plugin.Inventory.CountInBags(g.ItemId) > _gatherBefore.GetValueOrDefault(g.ItemId) ? null : "GBR finished without delivering it (list skipped, node unreachable, or bags full)");
+                    {
+                        var arrived = _plugin.Inventory.CountInBags(g.ItemId) > _gatherBefore.GetValueOrDefault(g.ItemId);
+                        TrackStep(StepKind.Gather, g.ItemId, g.Quantity, arrived ? StepState.Done : StepState.Failed,
+                            GbrGatherRun.WhyShort(ended, Gbr.Rejected, g.ItemId) ?? (arrived ? null : "GBR finished without delivering it (list skipped, node unreachable, or bags full)"));
+                    }
                     Say(landed == _gatherList.Count
                         ? $"GBR auto-gather finished - all {_gatherList.Count} item{(_gatherList.Count == 1 ? "" : "s")} landed in your bags."
                         : $"GBR auto-gather finished - {landed} of {_gatherList.Count} gathered item{(landed == 1 ? "" : "s")} landed in your bags.");
+                    if (ended?.Items.Where(i => i.Remaining > 0).ToList() is { Count: > 0 } shortItems)
+                        Say($"GBR stopped before the full amount{(ended.Reason is { } gbrWhy ? $" ({gbrWhy})" : "")}: {string.Join(", ", shortItems.Select(i => $"{Name(i.ItemId)} {i.Describe()}"))}.");
                     Enter(Phase.Catches);
                     break;
 
@@ -2206,6 +2225,23 @@ public sealed class DispatchService : IDisposable
         if (!_heldFish) return;
         _heldFish = false;
         WahTools.ReleaseHeldFish();
+    }
+
+    /// <summary>
+    /// Show GBR's per-item counts on the gather steps. An older GBR reports none, and the steps then stay as the
+    /// hand-off left them. The running item goes last: <see cref="TrackStep"/> puts any other running gather back to pending.
+    /// </summary>
+    private void TrackGatherProgress(IReadOnlyList<GbrGatherRun.Item> items)
+    {
+        if (items.Count == 0) return;
+        _gatherCurrent = GbrGatherRun.Current(_gatherItems, items, _gatherCurrent);
+        _gatherItems = items;
+        foreach (var (itemId, quantity) in _gatherList.OrderBy(g => g.ItemId == _gatherCurrent))
+        {
+            if (items.FirstOrDefault(i => i.ItemId == itemId) is not { } item) continue;
+            if (itemId == _gatherCurrent) TrackStep(StepKind.Gather, itemId, quantity, StepState.Running, ext: item.Describe());
+            else TrackStep(StepKind.Gather, itemId, quantity, item.Remaining == 0 ? StepState.Done : StepState.Pending, item.Describe());
+        }
     }
 
     /// <summary>The gather heartbeat line: how many of the wave's items have landed, and the first one still short.</summary>

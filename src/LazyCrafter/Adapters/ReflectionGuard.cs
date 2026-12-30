@@ -82,33 +82,34 @@ public sealed class ReflectionGuard
     /// <summary>
     /// Verify the pin against the live plugin. Returns the resolved members on success; on any failure prints one
     /// <c>[LazyCrafter]</c> error line to chat, logs the detail, and returns <c>null</c>. Never throws.
+    /// <paramref name="quiet"/> keeps the failure out of chat, for housekeeping the player did not ask for.
     /// </summary>
-    public Resolved? Require(Pin pin, string purpose)
+    public Resolved? Require(Pin pin, string purpose, bool quiet = false)
     {
         try
         {
             var version = InstalledVersion(pin.InternalName, out var loaded);
-            if (version is null) return Fail(pin, purpose, $"{pin.InternalName} is not installed.");
-            if (!loaded) return Fail(pin, purpose, $"{pin.InternalName} is installed but not loaded (enable it in the plugin installer).");
+            if (version is null) return Fail(quiet, pin, purpose, $"{pin.InternalName} is not installed.");
+            if (!loaded) return Fail(quiet, pin, purpose, $"{pin.InternalName} is installed but not loaded (enable it in the plugin installer).");
 
             var min = _overrides.TryGetValue(pin.InternalName, out var o) ? o : pin.MinVersion;
             if (version < min)
-                return Fail(pin, purpose, $"{pin.InternalName} {version} is older than the {min} this hand-off was verified against - update it, or wait for a LazyCrafter release that supports it.");
+                return Fail(quiet, pin, purpose, $"{pin.InternalName} {version} is older than the {min} this hand-off was verified against - update it, or wait for a LazyCrafter release that supports it.");
             if (version >= pin.MaxVerified)
                 _log.Warning("{Plugin} {Version} is newer than the {Max} LazyCrafter's {Purpose} hand-off was verified against ({Against}); trying anyway and checking every member",
                     pin.InternalName, version, pin.MaxVerified, purpose, pin.VerifiedAgainst);
 
             if (!DalamudReflector.TryGetDalamudPlugin(pin.InternalName, out var plugin, false, true) || plugin is null)
-                return Fail(pin, purpose, $"could not reach the {pin.InternalName} plugin instance through Dalamud's plugin manager.");
+                return Fail(quiet, pin, purpose, $"could not reach the {pin.InternalName} plugin instance through Dalamud's plugin manager.");
 
             var failure = Verify(pin, plugin.GetType(), version, out var members, out var types);
-            if (failure is not null) return Fail(pin, purpose, failure);
+            if (failure is not null) return Fail(quiet, pin, purpose, failure);
             return new Resolved { Plugin = plugin, Assembly = plugin.GetType().Assembly, Version = version, Members = members, Types = types };
         }
         catch (Exception ex)
         {
             _log.Error(ex, "ReflectionGuard.Require({Plugin}) threw", pin.InternalName);
-            return Fail(pin, purpose, $"unexpected error while inspecting {pin.InternalName}: {ex.GetType().Name}: {ex.Message}");
+            return Fail(quiet, pin, purpose, $"unexpected error while inspecting {pin.InternalName}: {ex.GetType().Name}: {ex.Message}");
         }
     }
 
@@ -192,9 +193,10 @@ public sealed class ReflectionGuard
         return null;
     }
 
-    private Resolved? Fail(Pin pin, string purpose, string why)
+    private Resolved? Fail(bool quiet, Pin pin, string purpose, string why)
     {
         var line = $"[LazyCrafter] {purpose} hand-off refused: {why}";
+        if (quiet) { _log.Debug("{Line}", line); return null; }
         _log.Error("{Line}", line);
         try { _chat.PrintError(line); } catch { /* chat may not be ready at load */ }
         return null;
