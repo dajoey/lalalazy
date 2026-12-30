@@ -102,6 +102,21 @@ foreach (var pin in new[] { GbrDispatch.Pin, ArcDispatch.Pin, RetainerFetch.Pin 
         if (nestedError is null) failures++;
     }
 
+    // The automation-IPC gather run is reached by channel name, so a renamed or re-typed channel would only fail in-game.
+    if (pin == GbrDispatch.Pin)
+    {
+        foreach (var gate in GbrGatherIpc.Gates)
+        {
+            var provider = SafeTypes(pluginType.Assembly).SelectMany(t => t.GetMethods(ReflectionGuard.Any | BindingFlags.DeclaredOnly))
+                .FirstOrDefault(m => m.CustomAttributes.Any(a => a.AttributeType.Name.StartsWith("EzIPC") && a.ConstructorArguments.Any(c => c.Value is string n && n == gate.Name)));
+            var ps = provider?.GetParameters().Select(p => p.ParameterType.FullName).ToArray() ?? [];
+            string?[] wanted = gate.Argument is null ? [] : [gate.Argument.FullName];
+            var ok = provider is not null && provider.ReturnType.FullName == gate.Result.FullName && ps.SequenceEqual(wanted);
+            Console.WriteLine($"  IPC {gate.Name}({string.Join(", ", wanted)}) : {gate.Result.Name} -> {(ok ? "OK" : provider is null ? "MISSING" : $"FAIL - is {Describe(provider)}")}");
+            if (!ok) failures++;
+        }
+    }
+
     // Simulated mismatch: the guard's version gate must produce the refusal text, never throw.
     var raised = new Version(99, 0);
     var refusal = asmVersion < raised ? $"{pin.InternalName} {asmVersion} is older than the {raised} this hand-off was verified against - update it, or wait for a LazyCrafter release that supports it." : null;
@@ -117,8 +132,17 @@ foreach (var pin in new[] { GbrDispatch.Pin, ArcDispatch.Pin, RetainerFetch.Pin 
     if (bogusFailure is null || bogusFailure.StartsWith("THREW")) failures++;
 }
 
+Console.WriteLine("GBR hand-off against a scripted GBR");
+failures += GbrRoutingCheck.Run();
+
 Console.WriteLine(failures == 0 ? "OK" : $"FAILED ({failures})");
 return failures == 0 ? 0 : 1;
+
+static IEnumerable<Type> SafeTypes(Assembly asm)
+{
+    try { return asm.GetTypes(); }
+    catch (ReflectionTypeLoadException ex) { return ex.Types.OfType<Type>(); }
+}
 
 /// <summary>The check MethodBase.Invoke makes before calling: one argument per parameter, each an instance of its parameter type.</summary>
 static string? InvokeShapeError(ParameterInfo[] ps, object?[] args)

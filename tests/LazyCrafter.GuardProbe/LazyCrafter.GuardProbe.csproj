@@ -17,6 +17,7 @@
   <ItemGroup>
     <Compile Include="..\..\src\LazyCrafter\Adapters\ReflectionGuard.cs" Link="Adapters\ReflectionGuard.cs" />
     <Compile Include="..\..\src\LazyCrafter\Adapters\Dispatch\GbrDispatch.cs" Link="Adapters\Dispatch\GbrDispatch.cs" />
+    <Compile Include="..\..\src\LazyCrafter\Adapters\Dispatch\GbrGatherIpc.cs" Link="Adapters\Dispatch\GbrGatherIpc.cs" />
     <Compile Include="..\..\src\LazyCrafter\Adapters\Dispatch\ArcDispatch.cs" Link="Adapters\Dispatch\ArcDispatch.cs" />
     <Compile Include="..\..\src\LazyCrafter\Adapters\Dispatch\RetainerFetch.cs" Link="Adapters\Dispatch\RetainerFetch.cs" />
     <Compile Include="..\..\src\LazyCrafter\Adapters\ReflectionGuardExtensions.cs" Link="Adapters\ReflectionGuardExtensions.cs" />

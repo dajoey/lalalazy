@@ -1,19 +1,25 @@
 using Dalamud.Plugin;
 using Dalamud.Plugin.Ipc;
 using Dalamud.Plugin.Services;
+using LazyCrafter.Core;
 
 namespace LazyCrafter.Adapters.Dispatch;
 
 /// <summary>
 /// Hands a gather list to GatherBuddyReborn (Plan §Phase 5 task 2, Scope §3.4 "Gather").
 /// <para>
+/// Two ways in. A GBR with the automation IPC (checked on 7.5.8.38 and 7.5.8.39) gets a run through <see cref="GbrGatherIpc"/>: a
+/// temporary list GBR deletes itself, the player's other lists off meanwhile, and per-item progress. An older GBR gets
+/// the reflection hand-off below, whose list LazyCrafter deletes when the gather ends.
+/// </para>
+/// <para>
 /// The crafting IPC is NOT used (decision 2026-12-09, review round 1 on the 0.1.7.17 re-pin): GBR's reshaped
 /// crafting IPC (proposed as PR #662, folded upstream in #692, merge 0cd89a4e) adds its gather list with
 /// <c>AutoGatherList.Enabled = false</c> and marks it <c>CreatedByCraftingIpc</c>, and the auto-gather list manager
 /// only drives enabled lists — an IPC-created list would park every dispatch in the gather wait with auto-gather
 /// running and nothing to gather. LazyCrafter also has no way to enable an IPC-owned list over the IPC surface
-/// (there is no enable channel, and the IPC refuses lists it does not own). The pinned reflection hand-off below
-/// is therefore the only path: it creates the list, flips <c>Enabled</c>, and starts auto-gather.
+/// (there is no enable channel, and the IPC refuses lists it does not own). The pinned reflection hand-off
+/// therefore creates the list itself, flips <c>Enabled</c>, and starts auto-gather.
 /// </para>
 /// <para>
 /// The reflection hand-off into the loaded plugin:
@@ -64,6 +70,20 @@ public sealed class GbrDispatch
     private readonly ICallGateSubscriber<bool> _isEnabled;
     private readonly ICallGateSubscriber<string> _statusText;
     private readonly ICallGateSubscriber<bool> _isWaiting;
+    private readonly GbrGatherIpc _ipc;
+
+    /// <summary>The automation-IPC run in progress; <c>null</c> when none, or when the reflection hand-off was used.</summary>
+    private string? _runId;
+    private bool _reflectionRun;
+
+    /// <summary>What a gather looks like right now. <paramref name="Items"/> is empty when GBR has no per-item report.</summary>
+    public sealed record Progress(bool Running, bool Waiting, string StatusText, IReadOnlyList<GbrGatherRun.Item> Items);
+
+    /// <summary>Items of the last hand-off GBR would not take, with its reason.</summary>
+    public IReadOnlyList<GbrGatherRun.Rejection> Rejected { get; private set; } = [];
+
+    /// <summary>Why the last hand-off was refused; <c>null</c> when it was not, or when only the reflection guard said so in chat.</summary>
+    public string? Refusal { get; private set; }
 
     public GbrDispatch(IDalamudPluginInterface pi, ReflectionGuard guard, IChatGui chat, IPluginLog log)
     {
@@ -74,41 +94,125 @@ public sealed class GbrDispatch
         _isEnabled = pi.GetIpcSubscriber<bool>($"{InternalName}.IsAutoGatherEnabled");
         _statusText = pi.GetIpcSubscriber<string>($"{InternalName}.GetAutoGatherStatusText");
         _isWaiting = pi.GetIpcSubscriber<bool>($"{InternalName}.IsAutoGatherWaiting");
+        _ipc = new GbrGatherIpc(pi, log);
     }
 
     public bool Installed => _guard.InstalledVersion(InternalName, out var loaded) is not null && loaded;
 
     /// <summary>Auto-gather running (IPC). <c>false</c> when GBR is absent or the call fails.</summary>
-    public bool IsAutoGatherEnabled()
+    private bool IsAutoGatherEnabled()
     {
         try { return _isEnabled.InvokeFunc(); }
         catch (Exception ex) { _log.Debug("GatherBuddyReborn.IsAutoGatherEnabled unavailable: {Msg}", ex.Message); return false; }
     }
 
-    public string StatusText()
+    private string StatusText()
     {
         try { return _statusText.InvokeFunc(); }
         catch { return ""; }
     }
 
-    public bool IsWaiting()
+    private bool IsWaiting()
     {
         try { return _isWaiting.InvokeFunc(); }
         catch { return false; }
     }
 
     /// <summary>
-    /// Create (replacing) the "LazyCrafter" auto-gather list from <paramref name="materials"/> (itemId → total to hold) and start
-    /// auto-gather. Must run on the framework thread (GBR mutates its list manager unguarded). Returns the number of
-    /// items GBR accepted, or -1 after a refused hand-off (already reported to chat).
+    /// Have GBR gather <paramref name="materials"/> (itemId → total to hold). Must run on the framework thread (GBR
+    /// mutates its list manager unguarded). Returns the number of items GBR accepted, or -1 after a refused hand-off
+    /// (already reported to chat). Follow with <see cref="Poll"/>, and <see cref="End"/> once it stops running.
     /// </summary>
     public int Dispatch(Dictionary<uint, int> materials, Func<uint, string> itemName)
     {
+        Rejected = [];
+        Refusal = null;
         if (materials.Count == 0) return 0;
-        return DispatchViaReflection(materials, itemName);
+        Stop();   // a run left over from an interrupted dispatch would make GBR refuse this one as busy
+        // `/lcraft guard` simulates an unsupported GBR, which is the reflection guard's refusal to give.
+        return !_guard.Overrides.ContainsKey(InternalName) && _ipc.Supported()
+            ? DispatchViaIpc(materials, itemName)
+            : DispatchViaReflection(materials, itemName);
     }
 
-    /// <summary>The hand-off into the loaded plugin. Reflection-only since 0.1.7.18 — see the class docstring.</summary>
+    /// <summary>The hand-off through GBR's automation IPC.</summary>
+    private int DispatchViaIpc(Dictionary<uint, int> materials, Func<uint, string> itemName)
+    {
+        var start = _ipc.Start(materials);
+        if (start.RunId is null) return Refuse(start.Error ?? "no reason given");
+        _runId = start.RunId;
+        Rejected = start.Rejected;
+        RemoveOwnLists();   // the list an earlier reflection hand-off left behind
+        var count = materials.Count - Rejected.Count;
+        var skipped = Rejected.Count == 0 ? "" : $" Not gatherable, skipped: {string.Join(", ", Rejected.Select(r => itemName(r.ItemId)))}.";
+        _chat.Print($"[LazyCrafter] GBR: gathering {count} item{(count == 1 ? "" : "s")}.{skipped}");
+        return count;
+    }
+
+    /// <summary>The state of the gather started by <see cref="Dispatch"/>.</summary>
+    public Progress Poll()
+    {
+        if (_runId is { } id && _ipc.Status() is { } s)
+            return new Progress(s.Active && s.RunId == id, s.Waiting, s.StatusText, s.Items);
+        return new Progress(IsAutoGatherEnabled(), IsWaiting(), StatusText(), []);
+    }
+
+    /// <summary>
+    /// Close a gather that stopped running. Returns GBR's own account of it, or <c>null</c> when it has none (reflection
+    /// hand-off, or GBR was reloaded). The reflection hand-off's list is deleted here; GBR deletes an IPC run's list itself.
+    /// </summary>
+    public GbrGatherRun.Result? End()
+    {
+        var result = _runId is { } id ? _ipc.Result(id) : null;
+        if (_reflectionRun) RemoveOwnLists();
+        _runId = null;
+        _reflectionRun = false;
+        return result;
+    }
+
+    /// <summary>Stop the gather LazyCrafter started and remove its list. Does nothing when there is none.</summary>
+    public void Stop()
+    {
+        if (_runId is { } id) _ipc.Stop(id);
+        if (_reflectionRun)
+        {
+            try { _setEnabled.InvokeAction(false); }
+            catch (Exception ex) { _log.Debug("GatherBuddyReborn.SetAutoGatherEnabled(false) failed: {Msg}", ex.Message); }
+            RemoveOwnLists();
+        }
+        _runId = null;
+        _reflectionRun = false;
+    }
+
+    /// <summary>Stop on plugin unload. Only an IPC run: nothing could pick it up again, and it would block the next dispatch as busy.</summary>
+    public void StopOrphan()
+    {
+        if (_runId is not null) Stop();
+    }
+
+    /// <summary>Delete every "LazyCrafter" list from GBR. Quiet: a GBR that cannot be reached is only logged.</summary>
+    private void RemoveOwnLists()
+    {
+        try
+        {
+            if (_guard.Require(Pin, "GBR list cleanup", quiet: true) is not { } r) return;
+            if (r.Field(ReflectionGuard.Key(PluginType, "AutoGatherListsManager")).GetValue(r.Plugin) is not { } manager) return;
+            RemoveOwnLists(r, manager);
+        }
+        catch (Exception ex) { _log.Warning(ex, "GBR: could not remove the '{Name}' gather list", ListName); }
+    }
+
+    private void RemoveOwnLists(ReflectionGuard.Resolved r, object manager)
+    {
+        var deleteList = r.Method(ReflectionGuard.Key(ListsManager, "DeleteList"));
+        foreach (var old in FindLists(manager, r.Property(ReflectionGuard.Key(ListsManager, "Lists")), r.Property(ReflectionGuard.Key(GatherList, "Name"))).ToList())
+        {
+            deleteList.Invoke(manager, [old]);   // saves GBR's lists and refreshes the active items itself
+            _log.Information("GBR: deleted previous '{Name}' gather list", ListName);
+        }
+    }
+
+    /// <summary>The hand-off into the loaded plugin, for a GBR without the automation IPC. See the class docstring.</summary>
     private int DispatchViaReflection(Dictionary<uint, int> materials, Func<uint, string> itemName)
     {
         var r = _guard.Require(Pin, "GBR gather");
@@ -128,11 +232,7 @@ public sealed class GbrDispatch
             var save = r.Method(ReflectionGuard.Key(ListsManager, "Save"));
 
             // Remove any previous LazyCrafter list so quantities do not stack across dispatches.
-            foreach (var old in FindLists(manager, listsProp, nameProp).ToList())
-            {
-                deleteList.Invoke(manager, [old]);
-                _log.Information("GBR: deleted previous '{Name}' gather list", ListName);
-            }
+            RemoveOwnLists(r, manager);
 
             r.Method(ReflectionGuard.Key(Bridge, "CreatePersistentGatherList")).Invoke(null, [ListName, materials]);
 
@@ -166,6 +266,7 @@ public sealed class GbrDispatch
             _log.Information("GBR: gather list '{Name}' with {Count} item(s){Skipped}", ListName, count, skipped > 0 ? $" ({skipped} not gatherable, skipped)" : "");
 
             _setEnabled.InvokeAction(true);
+            _reflectionRun = true;
             _chat.Print($"[LazyCrafter] GBR: gather list '{ListName}' ({count} item{(count == 1 ? "" : "s")}{(skipped > 0 ? $", {skipped} skipped" : "")}) enabled and auto-gather started.");
             return count;
         }
@@ -174,13 +275,6 @@ public sealed class GbrDispatch
             _log.Error(ex, "GBR dispatch failed");
             return Refuse($"{ex.GetType().Name}: {ex.InnerException?.Message ?? ex.Message}");
         }
-    }
-
-    /// <summary>Stop auto-gather (IPC). Safe when GBR is absent.</summary>
-    public void Stop()
-    {
-        try { _setEnabled.InvokeAction(false); }
-        catch (Exception ex) { _log.Debug("GatherBuddyReborn.SetAutoGatherEnabled(false) failed: {Msg}", ex.Message); }
     }
 
     internal static object?[] SetActiveArgs(System.Reflection.MethodInfo setActive)
@@ -200,6 +294,7 @@ public sealed class GbrDispatch
 
     private int Refuse(string why)
     {
+        Refusal = why.TrimEnd('.', ' ');
         var line = $"[LazyCrafter] GBR gather hand-off refused: {why}";
         _log.Error("{Line}", line);
         _chat.PrintError(line);
