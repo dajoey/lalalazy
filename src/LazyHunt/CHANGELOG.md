@@ -1,4 +1,7 @@
-﻿## v0.1.0.8 (2026-12-30) [testing]
+﻿## v0.1.0.9 (2026-12-30) [testing]
+- Fixed the server info bar button becoming unclickable after a plugin load or live update (for example in Umbra's top bar): the entry is now registered on the game's framework thread with its click handler, tooltip and label set together, after a brief pause that lets the bar clear any previous entry on reload.
+
+## v0.1.0.8 (2026-12-30) [testing]
 - Mapping The Realm 2.0 or later is now required. Version 1.x cannot land and dismount on request, so the character could stay in the air above a mark. With 1.x installed, the plugin check line asks for the update.
 
 ## v0.1.0.7 (2026-12-29) [testing]

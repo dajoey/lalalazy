@@ -256,6 +256,62 @@ internal static class Program
         e.Click(false, 100);
         Check("40 server bar: a second click after the window re-arms instead of starting", e.Click(false, 105) == DtrAction.Arm);
         Check("41 server bar: one click while running stops", new DtrClick().Click(true, 100) == DtrAction.Stop);
+
+        // Umbra DtrBarWidget click-loss regression: HuntDtr must not call DtrBar.Get in its constructor
+        // (LoadSync=false runs constructors off the framework thread, racing Umbra's 24 ms OnTick which
+        // only attaches node.OnClick once in OnDtrBarEntryAdded). Registration must happen atomically
+        // inside Update() on the framework thread with direct OnClick assignment and initial Text/Shown.
+        var dtrPath = FindRepoFile("src", "LazyHunt", "HuntDtr.cs");
+        var dtrText = dtrPath != null ? File.ReadAllText(dtrPath) : "";
+        var ctorIdx = dtrText.IndexOf("public HuntDtr(", StringComparison.Ordinal);
+        var updateIdx = dtrText.IndexOf("public void Update(", StringComparison.Ordinal);
+        var ctorBody = ctorIdx >= 0 && updateIdx > ctorIdx ? dtrText[ctorIdx..updateIdx] : dtrText;
+        var afterUpdate = updateIdx >= 0 ? dtrText[updateIdx..] : "";
+        Check("73 server bar: HuntDtr constructor does not call DtrBar.Get off the framework thread",
+            dtrPath != null && !ctorBody.Contains("DtrBar.Get(", StringComparison.Ordinal),
+            dtrPath == null ? "HuntDtr.cs not found" : "HuntDtr ctor still calls DtrBar.Get off the framework thread");
+        Check("74 server bar: HuntDtr registers on the framework thread via DtrRegistration with direct OnClick assignment and initial text",
+            dtrPath != null
+            && afterUpdate.Contains("DtrBar.Get(", StringComparison.Ordinal)
+            && dtrText.Contains("DtrRegistration", StringComparison.Ordinal)
+            && dtrText.Contains(".OnClick = OnClick", StringComparison.Ordinal)
+            && !dtrText.Contains(".OnClick += OnClick", StringComparison.Ordinal),
+            dtrPath == null ? "HuntDtr.cs not found" : "HuntDtr missing framework-thread DtrRegistration / atomic OnClick assignment");
+
+        var reg = new DtrRegistration();
+        Check("75 server bar registration: holds back until both MinClearTicks and ClearDelaySeconds pass while absent",
+            !reg.ShouldRegister(10.00, titleStillPresent: false)
+            && !reg.ShouldRegister(10.10, titleStillPresent: false)
+            && !reg.ShouldRegister(10.24, titleStillPresent: false)
+            && reg.ShouldRegister(10.25, titleStillPresent: false));
+        reg.MarkAttempted();
+        Check("76 server bar registration: never retries after MarkAttempted",
+            !reg.ShouldRegister(20.0, titleStillPresent: false));
+
+        var lowFps = new DtrRegistration();
+        Check("77 server bar registration: even at low FPS (long frame), waits for MinClearTicks before registering",
+            !lowFps.ShouldRegister(10.0, titleStillPresent: false)
+            && !lowFps.ShouldRegister(11.0, titleStillPresent: false)
+            && lowFps.ShouldRegister(12.0, titleStillPresent: false));
+
+        var reload = new DtrRegistration();
+        Check("78 server bar registration: waits while old entry is still in DtrBar.Entries, then starts the clear window once purged",
+            !reload.ShouldRegister(10.0, titleStillPresent: true)
+            && !reload.ShouldRegister(11.0, titleStillPresent: true)
+            && !reload.ShouldRegister(11.05, titleStillPresent: false)
+            && !reload.ShouldRegister(11.20, titleStillPresent: false)
+            && reload.ShouldRegister(11.30, titleStillPresent: false));
+
+        var stuck = new DtrRegistration();
+        Check("79 server bar registration: falls through after MaxPurgeWaitSeconds if a previous entry never leaves",
+            !stuck.ShouldRegister(10.0, titleStillPresent: true)
+            && !stuck.ShouldRegister(13.4, titleStillPresent: true)
+            && stuck.ShouldRegister(13.5, titleStillPresent: true));
+
+        Check("80 server bar label formatting covers Off, Armed and On",
+            DtrRegistration.FormatText(running: false, armed: false) == "Hunt: Off"
+            && DtrRegistration.FormatText(running: false, armed: true) == "Hunt: click to start"
+            && DtrRegistration.FormatText(running: true, armed: false) == "Hunt: On");
     }
 
     private static void Mtr()
