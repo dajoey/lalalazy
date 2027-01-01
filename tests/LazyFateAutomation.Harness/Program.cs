@@ -790,11 +790,13 @@ internal static class Program {
             HasTravelProvider: true,
             AutoRetainerSuppressed: false,
             InInstance: false,
+            ReturnZoneRoutable: true,
             PendingStopWhenSafe: false,
             Unconscious: false,
             InCombat: false,
             InActiveFate: false,
             WaitingForCollectReward: false,
+            WaitingForFollowUp: false,
             HasTwistOfFate: false,
             FreeInventorySlots: 20,
             RetainersReady: true,
@@ -803,16 +805,18 @@ internal static class Program {
 
         Check("ShouldStartBellTrip starts when between FATEs and AutoRetainer reports retainers ready",
             FateRetainerLogic.ShouldStartBellTrip(ReadyCtx()).ShouldStart);
-        Check("ShouldStartBellTrip skips when disabled, AR absent, no travel provider, soft stop pending, or nothing ready",
+        Check("ShouldStartBellTrip skips when disabled, AR absent, no travel provider, non-routable zone, soft stop pending, or nothing ready",
             !FateRetainerLogic.ShouldStartBellTrip(ReadyCtx() with { SettingEnabled = false }).ShouldStart
             && !FateRetainerLogic.ShouldStartBellTrip(ReadyCtx() with { AutoRetainerLoaded = false }).ShouldStart
             && !FateRetainerLogic.ShouldStartBellTrip(ReadyCtx() with { HasTravelProvider = false }).ShouldStart
+            && !FateRetainerLogic.ShouldStartBellTrip(ReadyCtx() with { ReturnZoneRoutable = false }).ShouldStart
             && !FateRetainerLogic.ShouldStartBellTrip(ReadyCtx() with { PendingStopWhenSafe = true }).ShouldStart
             && !FateRetainerLogic.ShouldStartBellTrip(ReadyCtx() with { RetainersReady = false }).ShouldStart);
-        Check("ShouldStartBellTrip defers in combat, active FATE, collect reward wait, instance, KO, and Twist of Fate",
+        Check("ShouldStartBellTrip defers in combat, active FATE, collect reward wait, follow-up wait, instance/foray, KO, and Twist of Fate",
             FateRetainerLogic.ShouldStartBellTrip(ReadyCtx() with { InCombat = true }).Deferred
             && FateRetainerLogic.ShouldStartBellTrip(ReadyCtx() with { InActiveFate = true }).Deferred
             && FateRetainerLogic.ShouldStartBellTrip(ReadyCtx() with { WaitingForCollectReward = true }).Deferred
+            && FateRetainerLogic.ShouldStartBellTrip(ReadyCtx() with { WaitingForFollowUp = true }).Deferred
             && FateRetainerLogic.ShouldStartBellTrip(ReadyCtx() with { InInstance = true }).Deferred
             && FateRetainerLogic.ShouldStartBellTrip(ReadyCtx() with { Unconscious = true }).Deferred
             && FateRetainerLogic.ShouldStartBellTrip(ReadyCtx() with { HasTwistOfFate = true }).Deferred);
@@ -829,9 +833,21 @@ internal static class Program {
         var homePlan = FateRetainerLogic.ResolveBellTravelPlan(RetainerBellDestination.PersonalHome, lifestreamLoaded: true, mtrAvailable: true);
         Check("PersonalHome tries /li home, falls back to /li auto then MTR",
             homePlan.SequenceEqual([BellTravelStep.Lifestream("home"), BellTravelStep.Lifestream("auto"), BellTravelStep.Mtr()]));
+        var innPlan = FateRetainerLogic.ResolveBellTravelPlan(RetainerBellDestination.Inn, lifestreamLoaded: true, mtrAvailable: true);
+        Check("Inn tries /li inn then MTR",
+            innPlan.SequenceEqual([BellTravelStep.Lifestream("inn"), BellTravelStep.Mtr()]));
+        var aptPlan = FateRetainerLogic.ResolveBellTravelPlan(RetainerBellDestination.Apartment, lifestreamLoaded: true, mtrAvailable: true);
+        Check("Apartment tries /li apt, /li inn, then MTR",
+            aptPlan.SequenceEqual([BellTravelStep.Lifestream("apt"), BellTravelStep.Lifestream("inn"), BellTravelStep.Mtr()]));
+        var fcPlan = FateRetainerLogic.ResolveBellTravelPlan(RetainerBellDestination.FcEstate, lifestreamLoaded: true, mtrAvailable: true);
+        Check("FC Estate tries /li fc, /li inn, then MTR",
+            fcPlan.SequenceEqual([BellTravelStep.Lifestream("fc"), BellTravelStep.Lifestream("inn"), BellTravelStep.Mtr()]));
         var nearestPlan = FateRetainerLogic.ResolveBellTravelPlan(RetainerBellDestination.NearestBell, lifestreamLoaded: true, mtrAvailable: true);
         Check("NearestBell tries MTR first, falls back to /li inn then /li auto",
             nearestPlan.SequenceEqual([BellTravelStep.Mtr(), BellTravelStep.Lifestream("inn"), BellTravelStep.Lifestream("auto")]));
+        var lsOnly = FateRetainerLogic.ResolveBellTravelPlan(RetainerBellDestination.NearestBell, lifestreamLoaded: true, mtrAvailable: false);
+        Check("Without MTR, NearestBell falls back cleanly to Lifestream /li inn then /li auto",
+            lsOnly.SequenceEqual([BellTravelStep.Lifestream("inn"), BellTravelStep.Lifestream("auto")]));
         var mtrOnly = FateRetainerLogic.ResolveBellTravelPlan(RetainerBellDestination.Auto, lifestreamLoaded: false, mtrAvailable: true);
         Check("Without Lifestream, Auto still falls back cleanly to MTR",
             mtrOnly.SequenceEqual([BellTravelStep.Mtr()]));
@@ -847,41 +863,47 @@ internal static class Program {
             && FateRetainerLogic.IsSummoningBellObject(999999u, "Summoning Bell")
             && !FateRetainerLogic.IsSummoningBellObject(999999u, "Market Board"));
 
-        // Wait state machine: multi-retainer happy path with 2 s inter-retainer throttle gap + postprocess.
+        // Wait state machine: multi-retainer happy path with 2 s inter-retainer throttle gap + postprocess + idle reset.
         var happy = new FateRetainerWaitState(startedAtMs: 1_000);
         Check("wait: stays waiting while AR is busy on retainer 1",
             happy.Step(1_200, arBusy: true, retainersReady: true, occupiedBell: true, retainerListOpen: true, freeInventorySlots: 20).Action == RetainerWaitAction.Wait);
         Check("wait: bridges 2 s throttle gap between retainers without exiting early",
             happy.Step(2_000, arBusy: false, retainersReady: true, occupiedBell: true, retainerListOpen: true, freeInventorySlots: 20).Action == RetainerWaitAction.Wait
             && happy.Step(3_900, arBusy: false, retainersReady: true, occupiedBell: true, retainerListOpen: true, freeInventorySlots: 20).Action == RetainerWaitAction.Wait);
-        Check("wait: resumes busy through next retainer and LazyMarketCompanion postprocess",
-            happy.Step(4_100, arBusy: true, retainersReady: false, occupiedBell: true, retainerListOpen: false, freeInventorySlots: 20).Action == RetainerWaitAction.Wait);
-        Check("wait: settles for 2 s after AR closes the bell and finishes, then completes",
-            happy.Step(10_000, arBusy: false, retainersReady: false, occupiedBell: false, retainerListOpen: false, freeInventorySlots: 20).Action == RetainerWaitAction.Wait
+        Check("wait: resets settle timer if AR becomes busy again mid-settle",
+            happy.Step(4_100, arBusy: false, retainersReady: false, occupiedBell: false, retainerListOpen: false, freeInventorySlots: 20).Action == RetainerWaitAction.Wait
+            && happy.Step(5_500, arBusy: true, retainersReady: false, occupiedBell: true, retainerListOpen: false, freeInventorySlots: 20).Action == RetainerWaitAction.Wait
+            && happy.Step(10_000, arBusy: false, retainersReady: false, occupiedBell: false, retainerListOpen: false, freeInventorySlots: 20).Action == RetainerWaitAction.Wait
             && happy.Step(11_500, arBusy: false, retainersReady: false, occupiedBell: false, retainerListOpen: false, freeInventorySlots: 20).Action == RetainerWaitAction.Wait
             && happy.Step(12_000, arBusy: false, retainersReady: false, occupiedBell: false, retainerListOpen: false, freeInventorySlots: 20).Action == RetainerWaitAction.CompletedSuccess);
 
-        // Wait state machine: user keeps RetainerList open after AR finishes -> 3.5 s settle window.
+        // Wait state machine: user keeps RetainerList open after AR finishes -> 3.5 s settle window, even if last retainer filled bags.
         var stayOpen = new FateRetainerWaitState(startedAtMs: 1_000);
         stayOpen.Step(1_200, arBusy: true, retainersReady: true, occupiedBell: true, retainerListOpen: true, freeInventorySlots: 20);
-        Check("wait: when AR leaves RetainerList open, requires full 3.5 s settle before completing",
-            stayOpen.Step(5_000, arBusy: false, retainersReady: false, occupiedBell: true, retainerListOpen: true, freeInventorySlots: 20).Action == RetainerWaitAction.Wait
-            && stayOpen.Step(8_000, arBusy: false, retainersReady: false, occupiedBell: true, retainerListOpen: true, freeInventorySlots: 20).Action == RetainerWaitAction.Wait
-            && stayOpen.Step(8_500, arBusy: false, retainersReady: false, occupiedBell: true, retainerListOpen: true, freeInventorySlots: 20).Action == RetainerWaitAction.CompletedSuccess);
+        Check("wait: when AR leaves RetainerList open with no retainers ready (even with 1 bag slot left), settles 3.5 s then completes",
+            stayOpen.Step(5_000, arBusy: false, retainersReady: false, occupiedBell: true, retainerListOpen: true, freeInventorySlots: 1).Action == RetainerWaitAction.Wait
+            && stayOpen.Step(8_000, arBusy: false, retainersReady: false, occupiedBell: true, retainerListOpen: true, freeInventorySlots: 1).Action == RetainerWaitAction.Wait
+            && stayOpen.Step(8_500, arBusy: false, retainersReady: false, occupiedBell: true, retainerListOpen: true, freeInventorySlots: 1).Action == RetainerWaitAction.CompletedSuccess);
 
-        // Wait state machine: OpenBellBehaviorWithVentures = DoNothing -> sends /autoretainer e once at 1.5 s.
-        var manualStart = new FateRetainerWaitState(startedAtMs: 1_000);
-        Check("wait: sends /autoretainer e once after 1.5 s grace when AR does not auto-start",
-            manualStart.Step(2_000, arBusy: false, retainersReady: true, occupiedBell: true, retainerListOpen: true, freeInventorySlots: 20).Action == RetainerWaitAction.Wait
-            && manualStart.Step(2_500, arBusy: false, retainersReady: true, occupiedBell: true, retainerListOpen: true, freeInventorySlots: 20).Action == RetainerWaitAction.SendEnableCommand
-            && manualStart.Step(3_000, arBusy: false, retainersReady: true, occupiedBell: true, retainerListOpen: true, freeInventorySlots: 20).Action == RetainerWaitAction.Wait);
+        // Wait state machine: OpenBellBehaviorWithVentures = DoNothing -> sends /autoretainer e once at 1.5 s, then succeeds when AR starts.
+        var manualStartOk = new FateRetainerWaitState(startedAtMs: 1_000);
+        Check("wait: SendEnableCommand fires only while bell is open, then transitions cleanly to busy and success",
+            manualStartOk.Step(2_500, arBusy: false, retainersReady: true, occupiedBell: false, retainerListOpen: false, freeInventorySlots: 20).Action == RetainerWaitAction.Wait
+            && manualStartOk.Step(2_600, arBusy: false, retainersReady: true, occupiedBell: true, retainerListOpen: true, freeInventorySlots: 20).Action == RetainerWaitAction.SendEnableCommand
+            && manualStartOk.Step(3_000, arBusy: true, retainersReady: true, occupiedBell: true, retainerListOpen: true, freeInventorySlots: 20).Action == RetainerWaitAction.Wait
+            && manualStartOk.Step(6_000, arBusy: false, retainersReady: false, occupiedBell: false, retainerListOpen: false, freeInventorySlots: 20).Action == RetainerWaitAction.Wait
+            && manualStartOk.Step(8_000, arBusy: false, retainersReady: false, occupiedBell: false, retainerListOpen: false, freeInventorySlots: 20).Action == RetainerWaitAction.CompletedSuccess);
+
+        // Wait state machine: AR never starts within 15 s -> aborts with cooldown.
+        var manualStartFail = new FateRetainerWaitState(startedAtMs: 1_000);
+        manualStartFail.Step(2_500, arBusy: false, retainersReady: true, occupiedBell: true, retainerListOpen: true, freeInventorySlots: 20);
         Check("wait: aborts with cooldown if AR never starts within 15 s",
-            manualStart.Step(16_000, arBusy: false, retainersReady: true, occupiedBell: true, retainerListOpen: true, freeInventorySlots: 20).Action == RetainerWaitAction.AbortWithCooldown);
+            manualStartFail.Step(16_000, arBusy: false, retainersReady: true, occupiedBell: true, retainerListOpen: true, freeInventorySlots: 20).Action == RetainerWaitAction.AbortWithCooldown);
 
         // Wait state machine: bags fill mid-run -> immediate abort with cooldown.
         var fullBags = new FateRetainerWaitState(startedAtMs: 1_000);
         fullBags.Step(1_200, arBusy: true, retainersReady: true, occupiedBell: true, retainerListOpen: true, freeInventorySlots: 2);
-        Check("wait: aborts with cooldown when inventory drops below 2 free slots while idle",
+        Check("wait: aborts with cooldown when inventory drops below 2 free slots while retainers still ready",
             fullBags.Step(5_000, arBusy: false, retainersReady: true, occupiedBell: false, retainerListOpen: false, freeInventorySlots: 1).Action == RetainerWaitAction.AbortWithCooldown);
 
         // Wait state machine: bell closed early with retainers still ready (e.g. out of venture coins / ESC).
@@ -890,6 +912,22 @@ internal static class Program {
         Check("wait: aborts with cooldown when bell closes while retainers remain ready",
             closedEarly.Step(5_000, arBusy: false, retainersReady: true, occupiedBell: false, retainerListOpen: false, freeInventorySlots: 20).Action == RetainerWaitAction.Wait
             && closedEarly.Step(8_500, arBusy: false, retainersReady: true, occupiedBell: false, retainerListOpen: false, freeInventorySlots: 20).Action == RetainerWaitAction.AbortWithCooldown);
+
+        // Wait state machine: bell stays open but AR stalls idle for 15 s with retainers still ready.
+        var openStall = new FateRetainerWaitState(startedAtMs: 1_000);
+        openStall.Step(1_200, arBusy: true, retainersReady: true, occupiedBell: true, retainerListOpen: true, freeInventorySlots: 20);
+        Check("wait: aborts with cooldown if AR stays idle for 15 s in an open bell with retainers ready",
+            openStall.Step(5_000, arBusy: false, retainersReady: true, occupiedBell: true, retainerListOpen: true, freeInventorySlots: 20).Action == RetainerWaitAction.Wait
+            && openStall.Step(19_999, arBusy: false, retainersReady: true, occupiedBell: true, retainerListOpen: true, freeInventorySlots: 20).Action == RetainerWaitAction.Wait
+            && openStall.Step(20_000, arBusy: false, retainersReady: true, occupiedBell: true, retainerListOpen: true, freeInventorySlots: 20).Action == RetainerWaitAction.AbortWithCooldown);
+
+        // Wait state machine: hard 15-minute session cap (both busy and idle).
+        var busyCap = new FateRetainerWaitState(startedAtMs: 1_000);
+        Check("wait: enforces 15 min hard cap even if AR stays busy",
+            busyCap.Step(1_000 + FateRetainerLogic.MaxBellSessionMs, arBusy: true, retainersReady: true, occupiedBell: true, retainerListOpen: true, freeInventorySlots: 20).Action == RetainerWaitAction.AbortWithCooldown);
+        var idleCap = new FateRetainerWaitState(startedAtMs: 1_000);
+        Check("wait: enforces 15 min hard cap while idle",
+            idleCap.Step(1_000 + FateRetainerLogic.MaxBellSessionMs, arBusy: false, retainersReady: false, occupiedBell: true, retainerListOpen: true, freeInventorySlots: 20).Action == RetainerWaitAction.AbortWithCooldown);
 
         // Source contract checks: verified IPC channels and safe teardown/resume wiring.
         var arIpc = File.ReadAllText(FindSource(Path.Combine("Helpers", "IPC", "AutoRetainerIPC.cs"))).Replace("\r\n", "\n");
@@ -904,13 +942,15 @@ internal static class Program {
             lsIpc.Contains("Lifestream.IsBusy")
             && lsIpc.Contains("Lifestream.ExecuteCommand")
             && lsIpc.Contains("Lifestream.Abort"));
-        Check("FateGrind wires PauseForRetainers, airborne dismount, FateRetainerWaitState, RetainerList close, and TravelTo return",
+        Check("FateGrind wires PauseForRetainers, airborne dismount, FateRetainerWaitState, RetainerList close, routable return guard, and no AbortAllTasks",
             grind.Contains("FateRetainerLogic.ShouldStartBellTrip(")
+            && grind.Contains("FateZones.IsSwapTarget(Svc.ClientState.TerritoryType)")
             && grind.Contains("PauseForRetainers();")
             && grind.Contains("if (Svc.Condition[ConditionFlag.InFlight])")
             && grind.Contains("new FateRetainerWaitState(")
             && grind.Contains("CloseRetainerListAddon()")
             && grind.Contains("await ReturnToFateZone(returnTerritoryId)")
+            && grind.Contains("IsBellInInteractRange(")
             && !grind.Contains("AbortAllTasks"));
     }
 

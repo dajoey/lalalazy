@@ -392,7 +392,7 @@ public class FateToolKitWindow : MinimisableWindow
     private string LiveSubtext()
     {
         if (_currentPage == LivePage)
-            return $"{_tweak.GetCurrentMode().DisplayName} mode · {FateChrome.Humanize(_tweak.CurrentState)}";
+            return $"{_tweak.GetCurrentMode().DisplayName} mode · {(_tweak.CurrentState.Equals("AutoRetainer", StringComparison.OrdinalIgnoreCase) ? "AutoRetainer" : FateChrome.Humanize(_tweak.CurrentState))}";
         if (_currentPage == SelectionPage)
             return $"Forlorn priority {(_tweak.Config.PrioritizeForlornMaidens ? "on" : "off")}";
         if (_currentPage == CurrencyPage)

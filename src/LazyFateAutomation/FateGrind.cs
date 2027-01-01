@@ -140,7 +140,7 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
     private uint? _lastForlornEntityId;
 
     public IOrderedEnumerable<PublicEvent> AvailableFates => FateToolKit.ApplySortOrder(PublicEvent.Fates.Where(tweak.FateConditions), tweak.Config.SortOrder);
-    private bool HasTwistOfFate => Player.Status.Any(status => FateToolKit.TwistOfFateStatusIDs.Contains(status.StatusId));
+    private bool HasTwistOfFate => Player.Status?.Any(status => FateToolKit.TwistOfFateStatusIDs.Contains(status.StatusId)) ?? false;
 
     private GrindState State {
         get {
@@ -698,21 +698,28 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
         if (!tweak.Config.PauseForAutoRetainer || Service.AutoRetainer is not { IsLoaded: true })
             return false;
 
+        if (!Player.Available || !GameMain.IsTerritoryLoaded || Svc.Objects.LocalPlayer is null)
+            return false;
+
         // Refresh collect-FATE wait expiry before evaluating trigger conditions.
         if (WaitForExpiryFateId is { } waitId && PublicEvent.GetFateById(waitId) is null)
             WaitForExpiryFateId = null;
 
         var hasTravelProvider = Service.Lifestream is { IsLoaded: true } || FateZones.MtrOn;
-        var inInstance = Svc.Condition.IsBoundByDuty() && !PublicEvent.IsFateTerritory;
+        // Any duty/foray instance (including Bozja, Occult Crescent, Cosmic Exploration) blocks bell trips.
+        var inInstance = Svc.Condition.IsBoundByDuty();
+        var returnZoneRoutable = FateZones.IsSwapTarget(Svc.ClientState.TerritoryType);
         var inCombat = Svc.Condition[ConditionFlag.InCombat];
         var unconscious = Svc.Condition[ConditionFlag.Unconscious];
         var inActiveFate = PublicEvent.CurrentFate is not null;
         var waitingForCollect = WaitForExpiryFateId is not null;
+        var waitingForFollowUp = FollowUpFateId is not null && now < FollowUpWatchUntilMs;
         var twistOfFate = HasTwistOfFate;
 
-        // Avoid AutoRetainer IPC calls while busy in combat/FATEs or cooling down.
-        if (!hasTravelProvider || inInstance || tweak.PendingStopWhenSafe || unconscious || inCombat
-            || inActiveFate || waitingForCollect || twistOfFate || now < _retainerCooldownUntilMs)
+        // Avoid AutoRetainer IPC calls while busy in combat/FATEs, inside non-routable zones, or cooling down.
+        if (!hasTravelProvider || inInstance || !returnZoneRoutable || tweak.PendingStopWhenSafe
+            || unconscious || inCombat || inActiveFate || waitingForCollect || waitingForFollowUp
+            || twistOfFate || now < _retainerCooldownUntilMs)
             return false;
 
         var ctx = new RetainerTripContext(
@@ -721,11 +728,13 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
             HasTravelProvider: hasTravelProvider,
             AutoRetainerSuppressed: Service.AutoRetainer.IsSuppressed(),
             InInstance: inInstance,
+            ReturnZoneRoutable: returnZoneRoutable,
             PendingStopWhenSafe: tweak.PendingStopWhenSafe,
             Unconscious: unconscious,
             InCombat: inCombat,
             InActiveFate: inActiveFate,
             WaitingForCollectReward: waitingForCollect,
+            WaitingForFollowUp: waitingForFollowUp,
             HasTwistOfFate: twistOfFate,
             FreeInventorySlots: Service.AutoRetainer.GetInventoryFreeSlotCount(),
             RetainersReady: Service.AutoRetainer.AreAnyRetainersAvailableForCurrentChara(),
@@ -795,11 +804,22 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
                 Log("Entered combat while landing for bell trip; deferring.");
                 return;
             }
+            if (Svc.Condition[ConditionFlag.InFlight]) {
+                Warning("Still airborne after landing attempt; deferring AutoRetainer bell trip.");
+                return;
+            }
         }
 
         var bell = FindNearestSummoningBell();
         if (bell is null)
             bell = await TravelToSummoningBell();
+
+        if (Svc.Condition[ConditionFlag.InCombat] || Svc.Condition[ConditionFlag.Unconscious]) {
+            Log("Combat or KO interrupted summoning bell travel; returning to FATE loop.");
+            if (Svc.ClientState.TerritoryType != returnTerritoryId)
+                await ReturnToFateZone(returnTerritoryId);
+            return;
+        }
 
         if (bell is null) {
             Warning("Could not reach a summoning bell; pausing AutoRetainer checks for 5 minutes.");
@@ -813,13 +833,13 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
             await Dismount();
         }
 
-        if (!bell.IsInInteractRange() && Player.DistanceTo(bell.Position) > 3.5f) {
+        if (!IsBellInInteractRange(bell) && DistanceToBell(bell) > 3.5f) {
             Status = "AutoRetainer: walking to summoning bell";
             await ApproachSummoningBell(bell);
         }
 
         bell = FindNearestSummoningBell() ?? bell;
-        if (!await OpenSummoningBell(bell)) {
+        if (bell is null || !bell.IsValid() || !await OpenSummoningBell(bell)) {
             Warning("Summoning bell did not open; pausing AutoRetainer checks for 5 minutes.");
             _retainerCooldownUntilMs = Environment.TickCount64 + FateRetainerLogic.FailureCooldownMs;
             await ReturnToFateZone(returnTerritoryId);
@@ -863,14 +883,29 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
         if (CancelToken.IsCancellationRequested || !tweak.Running)
             return;
 
-        if (AtkUnitBase.IsAddonReady("RetainerList") || Svc.Condition[ConditionFlag.OccupiedSummoningBell]) {
+        // Only close RetainerList when AutoRetainer is idle (never close under an active AR/LMC session).
+        if (!Service.AutoRetainer.IsBusy()
+            && (AtkUnitBase.IsAddonReady("RetainerList") || Svc.Condition[ConditionFlag.OccupiedSummoningBell])) {
             Status = "AutoRetainer: closing summoning bell";
-            CloseRetainerListAddon();
             var closeDeadline = Environment.TickCount64 + 5_000;
+            var nextCloseAt = 0L;
             while ((Svc.Condition[ConditionFlag.OccupiedSummoningBell] || AtkUnitBase.IsAddonReady("RetainerList"))
                    && Environment.TickCount64 < closeDeadline) {
+                if (Service.AutoRetainer.IsBusy())
+                    break;
+                var now = Environment.TickCount64;
+                if (now >= nextCloseAt && AtkUnitBase.IsAddonReady("RetainerList")) {
+                    nextCloseAt = now + 500;
+                    CloseRetainerListAddon();
+                }
                 await NextFrame(10);
             }
+        }
+
+        if (Svc.Condition[ConditionFlag.OccupiedSummoningBell] || AtkUnitBase.IsAddonReady("RetainerList")) {
+            Warning("Summoning bell remained open after AutoRetainer wait; pausing retainer checks for 5 minutes without forcing teleport.");
+            _retainerCooldownUntilMs = Environment.TickCount64 + FateRetainerLogic.FailureCooldownMs;
+            return;
         }
 
         await ReturnToFateZone(returnTerritoryId);
@@ -884,6 +919,8 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
 
         foreach (var step in plan) {
             if (CancelToken.IsCancellationRequested || !tweak.Running)
+                return null;
+            if (Svc.Condition[ConditionFlag.InCombat] || Svc.Condition[ConditionFlag.Unconscious])
                 return null;
 
             if (step.Kind == BellTravelKind.LifestreamCommand) {
@@ -902,13 +939,19 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
     private async Task<IGameObject?> TravelToBellViaLifestream(string command) {
         using var scope = BeginScope($"Lifestream:{command}");
         var busyWaitDeadline = Environment.TickCount64 + 5_000;
-        while (Service.Lifestream.IsBusy() && Environment.TickCount64 < busyWaitDeadline)
+        while (Service.Lifestream.IsBusy() && Environment.TickCount64 < busyWaitDeadline) {
+            if (Svc.Condition[ConditionFlag.InCombat] || Svc.Condition[ConditionFlag.Unconscious])
+                return null;
             await NextFrame(15);
+        }
 
         if (Service.Lifestream.IsBusy()) {
             Warning("Lifestream remained busy; skipping Lifestream bell route.");
             return null;
         }
+
+        if (Svc.Condition[ConditionFlag.InCombat] || Svc.Condition[ConditionFlag.Unconscious])
+            return null;
 
         var startTerritory = Svc.ClientState.TerritoryType;
         Status = $"AutoRetainer: travelling to bell (/li {command})";
@@ -925,6 +968,10 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
         // Give Lifestream a short window to enqueue its task or begin zoning.
         var startDeadline = Environment.TickCount64 + 5_000;
         while (Environment.TickCount64 < startDeadline) {
+            if (Svc.Condition[ConditionFlag.InCombat] || Svc.Condition[ConditionFlag.Unconscious]) {
+                Service.Lifestream.Abort();
+                return null;
+            }
             if (Service.Lifestream.IsBusy() || Svc.ClientState.TerritoryType != startTerritory || FindNearestSummoningBell() is not null)
                 break;
             await NextFrame(10);
@@ -932,6 +979,10 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
 
         var travelDeadline = Environment.TickCount64 + FateRetainerLogic.TravelTimeoutMs;
         while (Environment.TickCount64 < travelDeadline) {
+            if (Svc.Condition[ConditionFlag.InCombat] || Svc.Condition[ConditionFlag.Unconscious]) {
+                Service.Lifestream.Abort();
+                return null;
+            }
             if (!Service.Lifestream.IsBusy() && GameMain.IsTerritoryLoaded && Player.Interactable && !Player.IsBusy)
                 break;
             await NextFrame(15);
@@ -946,6 +997,8 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
         // Wait briefly for housing/inn objects to populate after zoning.
         var settleDeadline = Environment.TickCount64 + 3_000;
         while (Environment.TickCount64 < settleDeadline) {
+            if (Svc.Condition[ConditionFlag.InCombat] || Svc.Condition[ConditionFlag.Unconscious])
+                return null;
             if (FindNearestSummoningBell() is { } bell)
                 return bell;
             await NextFrame(10);
@@ -957,9 +1010,16 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
 
     private async Task<IGameObject?> TravelToBellViaMtr() {
         using var scope = BeginScope("MtrNearestBell");
+        if (Svc.Condition[ConditionFlag.InCombat] || Svc.Condition[ConditionFlag.Unconscious])
+            return null;
+
         Status = "AutoRetainer: routing to nearest summoning bell";
-        var leg = await MtrTravel((mtr, fail) =>
-            mtr.NavigateToNearestEobj(FateRetainerLogic.PublicSummoningBellEobjIds, "the nearest summoning bell", fail));
+        var mtrDeadline = Environment.TickCount64 + FateRetainerLogic.TravelTimeoutMs;
+        var leg = await MtrTravel(
+            (mtr, fail) => mtr.NavigateToNearestEobj(FateRetainerLogic.PublicSummoningBellEobjIds, "the nearest summoning bell", fail),
+            stopCondition: () => Svc.Condition[ConditionFlag.InCombat]
+                || Svc.Condition[ConditionFlag.Unconscious]
+                || Environment.TickCount64 >= mtrDeadline);
 
         if (leg != MtrLeg.Arrived) {
             Warning($"Mapping the Realm bell route ended as {leg}.");
@@ -968,6 +1028,8 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
 
         var settleDeadline = Environment.TickCount64 + 3_000;
         while (Environment.TickCount64 < settleDeadline) {
+            if (Svc.Condition[ConditionFlag.InCombat] || Svc.Condition[ConditionFlag.Unconscious])
+                return null;
             if (Player.Available && Player.Interactable && FindNearestSummoningBell() is { } bell)
                 return bell;
             await NextFrame(10);
@@ -978,17 +1040,25 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
 
     private async Task ApproachSummoningBell(IGameObject bell) {
         using var scope = BeginScope("ApproachSummoningBell");
+        if (Svc.Objects.LocalPlayer is null || !bell.IsValid())
+            return;
+        var bellPos = bell.Position;
         try {
             var readyDeadline = Environment.TickCount64 + 10_000;
-            while (!Svc.Navmesh.IsReady && Environment.TickCount64 < readyDeadline)
+            while (!Svc.Navmesh.IsReady && Environment.TickCount64 < readyDeadline) {
+                if (Svc.Objects.LocalPlayer is null || !bell.IsValid())
+                    return;
                 await NextFrame(15);
+            }
 
-            if (Svc.Navmesh.IsReady && Svc.Navmesh.PathfindAndMoveTo(bell.Position, false)) {
+            if (Svc.Navmesh.IsReady && Svc.Navmesh.PathfindAndMoveTo(bellPos, false)) {
                 using var stopNav = new OnDispose(() => { try { Svc.Navmesh.Stop(); } catch { } });
                 var moveDeadline = Environment.TickCount64 + 25_000;
                 var lastActiveAt = Environment.TickCount64;
                 while (Environment.TickCount64 < moveDeadline) {
-                    if (bell.IsInInteractRange() || Player.DistanceTo(bell.Position) <= 3.2f)
+                    if (Svc.Objects.LocalPlayer is null || !bell.IsValid())
+                        return;
+                    if (IsBellInInteractRange(bell) || DistanceToBell(bell) <= 3.2f)
                         return;
                     if (Svc.Navmesh.IsRunning() || Svc.Navmesh.PathfindingInProgress)
                         lastActiveAt = Environment.TickCount64;
@@ -1002,10 +1072,10 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
             Warning($"Navmesh approach to summoning bell failed ({ex.Message}); trying direct walk.");
         }
 
-        if (!bell.IsInInteractRange() && Player.DistanceTo(bell.Position) > 3.5f) {
+        if (Svc.Objects.LocalPlayer is not null && bell.IsValid() && !IsBellInInteractRange(bell) && DistanceToBell(bell) > 3.5f) {
             await MoveDirectlyWithTimeout(
-                bell.Position,
-                () => bell.IsInInteractRange() || Player.DistanceTo(bell.Position) <= 3.2f,
+                bellPos,
+                () => Svc.Objects.LocalPlayer is null || !bell.IsValid() || IsBellInInteractRange(bell) || DistanceToBell(bell) <= 3.2f,
                 20_000);
         }
     }
@@ -1020,6 +1090,8 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
                 || AtkUnitBase.IsAddonReady("RetainerList")
                 || Service.AutoRetainer.IsBusy())
                 return true;
+            if (Svc.Objects.LocalPlayer is null || !bell.IsValid())
+                return false;
 
             var now = Environment.TickCount64;
             if (now >= nextTryAt && !Player.IsJumping && !Player.IsBusy) {
@@ -1042,17 +1114,44 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
 
         using var scope = BeginScope("ReturnToFateZone");
         var zoneName = FateToolKit.GetZoneName(returnTerritoryId);
+        if (!FateZones.IsSwapTarget(returnTerritoryId)) {
+            Warning($"Saved territory {zoneName} ({returnTerritoryId}) is not routable; resuming from current zone.");
+            return;
+        }
+
         Status = $"AutoRetainer: returning to {zoneName}";
 
         var readyDeadline = Environment.TickCount64 + 10_000;
         while ((Player.IsBusy || !Player.Interactable) && Environment.TickCount64 < readyDeadline)
             await NextFrame(10);
 
-        if (await TravelTo(returnTerritoryId, Vector3.Zero, wholeZone: true))
-            Log($"Returned to {zoneName} after AutoRetainer - resuming FATE automation.");
-        else
-            Warning($"Could not return to {zoneName}; resuming from current zone.");
+        if (Player.IsBusy || !Player.Interactable) {
+            Warning($"Player remained busy before returning to {zoneName}; deferring return so FATE loop stays responsive.");
+            _retainerCooldownUntilMs = Environment.TickCount64 + FateRetainerLogic.FailureCooldownMs;
+            return;
+        }
+
+        try {
+            if (await TravelTo(returnTerritoryId, Vector3.Zero, wholeZone: true))
+                Log($"Returned to {zoneName} after AutoRetainer - resuming FATE automation.");
+            else
+                Warning($"Could not return to {zoneName}; resuming from current zone.");
+        }
+        catch (OperationCanceledException) {
+            throw;
+        }
+        catch (Exception ex) {
+            Warning($"Failed to return to {zoneName} ({ex.Message}); resuming from current zone.");
+        }
     }
+
+    private static bool IsBellInInteractRange(IGameObject? bell)
+        => Svc.Objects.LocalPlayer is not null && bell is not null && bell.IsValid() && bell.IsInInteractRange();
+
+    private static float DistanceToBell(IGameObject? bell)
+        => Svc.Objects.LocalPlayer is { } player && bell is not null && bell.IsValid()
+            ? Vector3.Distance(player.Position, bell.Position)
+            : float.MaxValue;
 
     private static IGameObject? FindNearestSummoningBell() {
         var player = Svc.Objects.LocalPlayer;

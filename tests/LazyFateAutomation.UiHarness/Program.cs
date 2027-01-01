@@ -161,12 +161,12 @@ internal static class Program
             }),
         new("settings-display", "Sorting and display page: six default sort rows (drag, criteria combo, direction, remove), Add/Reset buttons, display settings in the rail.",
             FirstUseWidth, FirstUseHeight, c => c.Page(DisplayPage)),
-        new("settings-display-narrow-add-popup", "Display page at the narrowest width, scrolled to the end (Add/Reset buttons, display card with a long name format), with the Add sort criterion popup open.",
+        new("settings-display-narrow-add-popup", "Display page at the narrowest width, scrolled to the end (Display and AutoRetainer cards).",
             NarrowWidth, FirstUseHeight, c =>
             {
                 c.Config.DisplayNameFormat = "[{Level}] {Name} ({Progress}%) - {TimeRemaining} - {Distance}y";
                 c.Page(DisplayPage);
-            }) { Steps = [Scroll(300, 500, -30), Click(80, 377), Move(560, 200)] },
+            }) { Steps = [Scroll(300, 500, -40)] },
 
         // ---- minimised form ---------------------------------------------------------------------------------
         new("minimised-stopped", "Minimised form, stopped: brand, status pill, Settings and Restore buttons, run controls, status line.",

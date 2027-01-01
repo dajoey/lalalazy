@@ -86,6 +86,8 @@ public static class FateRetainerLogic {
             return RetainerTripDecision.Skip("no bell travel plugin loaded");
         if (ctx.InInstance)
             return RetainerTripDecision.Defer("inside an instance");
+        if (!ctx.ReturnZoneRoutable)
+            return RetainerTripDecision.Skip("current zone is not a routable FATE zone");
         if (ctx.PendingStopWhenSafe)
             return RetainerTripDecision.Skip("soft stop pending");
         if (ctx.Unconscious)
@@ -96,6 +98,8 @@ public static class FateRetainerLogic {
             return RetainerTripDecision.Defer("inside an active FATE");
         if (ctx.WaitingForCollectReward)
             return RetainerTripDecision.Defer("waiting for FATE rewards");
+        if (ctx.WaitingForFollowUp)
+            return RetainerTripDecision.Defer("waiting for follow-up FATE");
         if (ctx.HasTwistOfFate)
             return RetainerTripDecision.Defer("preserving Twist of Fate");
         if (ctx.NowMs < ctx.CooldownUntilMs)
@@ -180,11 +184,13 @@ public readonly record struct RetainerTripContext(
     bool HasTravelProvider,
     bool AutoRetainerSuppressed,
     bool InInstance,
+    bool ReturnZoneRoutable,
     bool PendingStopWhenSafe,
     bool Unconscious,
     bool InCombat,
     bool InActiveFate,
     bool WaitingForCollectReward,
+    bool WaitingForFollowUp,
     bool HasTwistOfFate,
     int FreeInventorySlots,
     bool RetainersReady,

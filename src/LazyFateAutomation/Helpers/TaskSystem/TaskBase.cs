@@ -342,12 +342,17 @@ public abstract class TaskBase : AutoTask {
             return;
 
         var deadline = Environment.TickCount64 + timeoutMs;
+        var enabled = false;
         using var stop = new OnDispose(() => movement.Enabled = false);
         while (!stopCondition() && Environment.TickCount64 < deadline) {
             var isCasting = Player?.IsCasting ?? false;
-            movement.Enabled = !isCasting;
-            if (!isCasting)
+            var wantEnabled = !isCasting;
+            if (wantEnabled)
                 movement.DesiredPosition = dest;
+            if (wantEnabled != enabled) {
+                movement.Enabled = wantEnabled;
+                enabled = wantEnabled;
+            }
             await NextFrame();
         }
     }

@@ -67,7 +67,8 @@ public sealed class AutoRetainerIPC : BaseIPC {
     public void Enable() {
         if (!IsLoaded) return;
         try {
-            Svc.Commands.ProcessCommand("/autoretainer e");
+            if (!Svc.Commands.ProcessCommand("/autoretainer e"))
+                Svc.Commands.ProcessCommand("/ays e");
         }
         catch (Exception ex) {
             WarnOnce("command.enable", ex);
