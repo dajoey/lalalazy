@@ -236,7 +236,8 @@ public sealed class FateRetainerWaitState(long startedAtMs) {
     private readonly long _startedAtMs = startedAtMs;
     private bool _everObservedBusy;
     private bool _sentEnableCommand;
-    private long? _idleSinceMs;
+    private long? _doneIdleSinceMs;
+    private long? _readyIdleSinceMs;
 
     public bool EverObservedBusy => _everObservedBusy;
     public bool SentEnableCommand => _sentEnableCommand;
@@ -250,7 +251,8 @@ public sealed class FateRetainerWaitState(long startedAtMs) {
         int freeInventorySlots) {
         if (arBusy) {
             _everObservedBusy = true;
-            _idleSinceMs = null;
+            _doneIdleSinceMs = null;
+            _readyIdleSinceMs = null;
             if (nowMs - _startedAtMs >= FateRetainerLogic.MaxBellSessionMs)
                 return RetainerWaitStep.Abort("AutoRetainer session timed out");
             return RetainerWaitStep.KeepWaiting();
@@ -263,18 +265,20 @@ public sealed class FateRetainerWaitState(long startedAtMs) {
             return RetainerWaitStep.Abort("inventory full");
 
         if (!retainersReady) {
-            _idleSinceMs ??= nowMs;
+            _readyIdleSinceMs = null;
+            _doneIdleSinceMs ??= nowMs;
             var settleMs = !occupiedBell && !retainerListOpen
                 ? FateRetainerLogic.BellClosedSettleMs
                 : FateRetainerLogic.CompletionSettleMs;
-            if (nowMs - _idleSinceMs.Value >= settleMs)
+            if (nowMs - _doneIdleSinceMs.Value >= settleMs)
                 return RetainerWaitStep.Done();
             return RetainerWaitStep.KeepWaiting();
         }
 
         // !arBusy && retainersReady
+        _doneIdleSinceMs = null;
         if (!_everObservedBusy) {
-            _idleSinceMs = null;
+            _readyIdleSinceMs = null;
             if (!_sentEnableCommand
                 && (occupiedBell || retainerListOpen)
                 && nowMs - _startedAtMs >= FateRetainerLogic.AutoRetainerStartGraceMs) {
@@ -289,8 +293,8 @@ public sealed class FateRetainerWaitState(long startedAtMs) {
         // AutoRetainer was busy earlier, is now idle, and retainers still show ready.
         // Between two retainers (bell open), AR throttles up to ~2 s before picking the next one;
         // if AR closed the bell or stays idle past the timeout, bail cleanly with a cooldown.
-        _idleSinceMs ??= nowMs;
-        var idleFor = nowMs - _idleSinceMs.Value;
+        _readyIdleSinceMs ??= nowMs;
+        var idleFor = nowMs - _readyIdleSinceMs.Value;
         if (!occupiedBell && !retainerListOpen && idleFor >= FateRetainerLogic.CompletionSettleMs)
             return RetainerWaitStep.Abort("AutoRetainer closed the bell with retainers still ready");
         if (idleFor >= FateRetainerLogic.AutoRetainerStartTimeoutMs)
