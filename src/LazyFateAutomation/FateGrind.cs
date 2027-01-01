@@ -788,7 +788,7 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
         }
 
         // FFXIV refuses Teleport while airborne; land before handing travel to Lifestream.
-        if (Player.InFlight) {
+        if (Svc.Condition[ConditionFlag.InFlight]) {
             Status = "AutoRetainer: landing before bell trip";
             await Dismount();
             if (Svc.Condition[ConditionFlag.InCombat] || Svc.Condition[ConditionFlag.Unconscious]) {
@@ -1064,7 +1064,7 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
         foreach (var obj in Svc.Objects) {
             if (!obj.IsTargetable)
                 continue;
-            if (obj.ObjectKind is not (DalamudObjectKind.EventObj or DalamudObjectKind.Housing))
+            if (obj.ObjectKind is not (DalamudObjectKind.EventObj or DalamudObjectKind.HousingEventObject))
                 continue;
             if (!FateRetainerLogic.IsSummoningBellObject(obj.BaseId, obj.Name.TextValue))
                 continue;

@@ -907,7 +907,7 @@ internal static class Program {
         Check("FateGrind wires PauseForRetainers, airborne dismount, FateRetainerWaitState, RetainerList close, and TravelTo return",
             grind.Contains("FateRetainerLogic.ShouldStartBellTrip(")
             && grind.Contains("PauseForRetainers();")
-            && grind.Contains("if (Player.InFlight)")
+            && grind.Contains("if (Svc.Condition[ConditionFlag.InFlight])")
             && grind.Contains("new FateRetainerWaitState(")
             && grind.Contains("CloseRetainerListAddon()")
             && grind.Contains("await ReturnToFateZone(returnTerritoryId)")
