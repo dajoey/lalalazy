@@ -23,6 +23,7 @@ internal static class BossModRebornCases
         TransientDistance(check);
         ProbeFailures(check);
         CheckOrder(check);
+        IpcV2AndDualPrefix(check);
     }
 
     // -----------------------------------------------------------------------------------------------------------
@@ -246,6 +247,92 @@ internal static class BossModRebornCases
         check("wiring: all five settings probes go through the runner",
             new[] { "AutoTarget", "SmartTargeting", "ManualQueue", "Autorotation", "AITargeting" }
                 .All(p => body.Contains($"Probe(\"{p}\"", StringComparison.Ordinal)), "missing Probe(...) call");
+    }
+
+    // -----------------------------------------------------------------------------------------------------------
+    // 8. BMR IPCV2 (7.5.8.40+) dual-prefix selection and removed-Presets conflict verdicts.
+    // -----------------------------------------------------------------------------------------------------------
+    private static void IpcV2AndDualPrefix(Action<string, bool, string> check)
+    {
+        // Dual-prefix selection: BossModReborn. wins when registered, else BossMod., else null.
+        check("dual-prefix: prefers BossModReborn when both registered",
+            BossModIpcPrefix.Pick("v2", true, "legacy", true) == "v2", "");
+        check("dual-prefix: uses BossModReborn when only v2 registered",
+            BossModIpcPrefix.Pick("v2", true, "legacy", false) == "v2", "");
+        check("dual-prefix: falls back to BossMod when only legacy registered",
+            BossModIpcPrefix.Pick("v2", false, "legacy", true) == "legacy", "");
+        check("dual-prefix: returns null when neither registered",
+            BossModIpcPrefix.Pick("v2", false, "legacy", false) is null, "");
+        check("dual-prefix: endpoint helper formats both prefixes",
+            BossModIpcPrefix.Endpoint(true, "Hints.IsDashSafe") == "BossModReborn.Hints.IsDashSafe"
+            && BossModIpcPrefix.Endpoint(false, "Hints.IsDashSafe") == "BossMod.Hints.IsDashSafe", "");
+
+        // Config.Get boolean parsing.
+        check("v2 ConfigBool: True / False / invalid / null",
+            BossModRebornState.ConfigBool("True") == true
+            && BossModRebornState.ConfigBool("False") == false
+            && BossModRebornState.ConfigBool("notabool") is null
+            && BossModRebornState.ConfigBool(null) is null, "");
+
+        // V2 AutoTarget: requires AI enabled + ai.AllowActions + ai.AutoTarget.
+        check("v2 AutoTarget: AI on + AllowActions + AutoTarget -> true",
+            BossModRebornState.V2AutoTargetActive(true, "True", "True"), "");
+        check("v2 AutoTarget: AI off -> false",
+            !BossModRebornState.V2AutoTargetActive(false, "True", "True"), "");
+        check("v2 AutoTarget: AllowActions false -> false",
+            !BossModRebornState.V2AutoTargetActive(true, "False", "True"), "");
+        check("v2 AutoTarget: AutoTarget false -> false",
+            !BossModRebornState.V2AutoTargetActive(true, "True", "False"), "");
+        check("v2 AutoTarget: unreadable config -> false",
+            !BossModRebornState.V2AutoTargetActive(true, null, "True"), "");
+
+        // V2 AI targeting: AI on + AllowActions + PickTargets + !ManualTarget2.
+        check("v2 AI targeting: AI on + AllowActions + PickTargets + ManualTarget2 off -> true",
+            BossModRebornState.V2AiTargetsOnItsOwn(true, "True", "True", "False"), "");
+        check("v2 AI targeting: ManualTarget2 on -> false",
+            !BossModRebornState.V2AiTargetsOnItsOwn(true, "True", "True", "True"), "");
+        check("v2 AI targeting: PickTargets off -> false",
+            !BossModRebornState.V2AiTargetsOnItsOwn(true, "True", "False", "False"), "");
+        check("v2 AI targeting: AllowActions off -> false",
+            !BossModRebornState.V2AiTargetsOnItsOwn(true, "False", "True", "False"), "");
+        check("v2 AI targeting: AI off -> false",
+            !BossModRebornState.V2AiTargetsOnItsOwn(false, "True", "True", "False"), "");
+        check("v2 AI targeting: missing ManualTarget2 reads safe (false)",
+            !BossModRebornState.V2AiTargetsOnItsOwn(true, "True", "True", null), "");
+
+        // V2 Plan execution and custom queuing.
+        check("v2 Plan: executed by BossMod and not suspended -> true",
+            BossModRebornState.V2PlanPressesActions(true, false), "");
+        check("v2 Plan: suspended -> false",
+            !BossModRebornState.V2PlanPressesActions(true, true), "");
+        check("v2 Plan: not executed by BossMod -> false",
+            !BossModRebornState.V2PlanPressesActions(false, false), "");
+        check("v2 CustomQueuing: UseManualQueue2 preferred, falls back to UseManualQueue",
+            BossModRebornState.V2CustomQueuingEnabled("True", "False")
+            && !BossModRebornState.V2CustomQueuingEnabled("False", "True")
+            && BossModRebornState.V2CustomQueuingEnabled(null, "True")
+            && !BossModRebornState.V2CustomQueuingEnabled(null, null), "");
+
+        // Source wiring checks: BossModHints, FightBrainForecast, and BossMod all carry BossModReborn. + BossMod.
+        var hintsSrc = RepoFile("Services", "IPC_Subscriber", "BossModHints.cs");
+        foreach (var ep in new[] { "Hints.NextDamageIn", "Hints.NextDamageType", "Hints.PredictedDamagePlayers", "Hints.MaxCastTime", "ActiveModuleName" })
+            check($"wiring BossModHints: dual-prefix {ep}",
+                hintsSrc.Contains($"\"BossModReborn.{ep}\"", StringComparison.Ordinal)
+                && hintsSrc.Contains($"\"BossMod.{ep}\"", StringComparison.Ordinal), ep);
+
+        var fbSrc = RepoFile("AutoRotation", "FightBrain", "FightBrainForecast.cs");
+        foreach (var ep in new[] { "Timeline.NextRaidwideIn", "Timeline.NextTankbusterIn", "Timeline.NextKnockbackIn", "Timeline.NextDowntimeIn", "Hints.NextRaidwideDamageIn", "Hints.NextTankbusterDamageIn", "Hints.IsPositionSafe", "Hints.ForbiddenZonesNextActivation" })
+            check($"wiring FightBrainForecast: dual-prefix {ep}",
+                fbSrc.Contains($"\"BossModReborn.{ep}\"", StringComparison.Ordinal)
+                && fbSrc.Contains($"\"BossMod.{ep}\"", StringComparison.Ordinal), ep);
+
+        var bmSrc = RepoFile("Services", "IPC_Subscriber", "BossMod.cs");
+        foreach (var ep in new[] { "ApiVersion", "Hints.IsDashSafe", "Rotation.ActionQueue.HasEntries", "Configuration.LastModified", "Config.Get", "AI.IsEnabled", "Plan.IsExecutedByBossMod", "Plan.IsSuspended" })
+            check($"wiring BossMod.cs: IPCV2 {ep}",
+                bmSrc.Contains($"\"BossModReborn.{ep}\"", StringComparison.Ordinal), ep);
+        check("wiring BossMod.cs: original BossMod (vbm) IPC preserved",
+            bmSrc.Contains("\"BossMod.Rotation.IsAutoTargetActive\"", StringComparison.Ordinal)
+            && bmSrc.Contains("\"BossMod.Presets.GetActive\"", StringComparison.Ordinal), "");
     }
 
     private static string Between(string s, string start, string end)

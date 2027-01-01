@@ -28,6 +28,7 @@
          named failure line. PresetSamples.cs holds real-shaped Presets.Get replies. -->
     <Compile Include="BossModRebornCases.cs" />
     <Compile Include="PresetSamples.cs" />
+    <Compile Include="..\..\src\GluttonyCombo\GluttonyCombo\Services\IPC_Subscriber\BossModIpcPrefix.cs" Link="BossModIpcPrefix.cs" />
     <Compile Include="..\..\src\GluttonyCombo\GluttonyCombo\Services\IPC_Subscriber\BossModRebornState.cs" Link="BossModRebornState.cs" />
     <Compile Include="..\..\src\GluttonyCombo\GluttonyCombo\Data\Conflicts\ConflictProbeFailure.cs" Link="ConflictProbeFailure.cs" />
   </ItemGroup>

@@ -21,6 +21,7 @@ using ECommons.GameFunctions;
 using ECommons.GameHelpers;
 using GluttonyCombo.Extensions;
 using GluttonyCombo.Services.IPC;
+using GluttonyCombo.Services.IPC_Subscriber;
 using Lalalazy.Crucible;
 using Lalalazy.Telemetry;
 using System;
@@ -49,15 +50,25 @@ internal static class FightBrainForecast
     private static bool? _answering;
 
     // Timeline.* — BMR's state machine, seconds to the next state with each flag (float.MaxValue none).
+    // Dual-prefix pairs: BMR IPCV2 (7.5.8.40+) uses "BossModReborn."; BMR <= 7.5.8.39 / vbm use "BossMod.".
+    private static Dalamud.Plugin.Ipc.ICallGateSubscriber<float>? _tRaidwideV2;
+    private static Dalamud.Plugin.Ipc.ICallGateSubscriber<float>? _tTankbusterV2;
+    private static Dalamud.Plugin.Ipc.ICallGateSubscriber<float>? _tKnockbackV2;
+    private static Dalamud.Plugin.Ipc.ICallGateSubscriber<float>? _tDowntimeV2;
     private static Dalamud.Plugin.Ipc.ICallGateSubscriber<float>? _tRaidwide;
     private static Dalamud.Plugin.Ipc.ICallGateSubscriber<float>? _tTankbuster;
     private static Dalamud.Plugin.Ipc.ICallGateSubscriber<float>? _tKnockback;
     private static Dalamud.Plugin.Ipc.ICallGateSubscriber<float>? _tDowntime;
 
     // Hints.* — BMR's typed damage predictions and the first forbidden-zone activation (cast gate).
+    private static Dalamud.Plugin.Ipc.ICallGateSubscriber<float>? _hRaidwideV2;
+    private static Dalamud.Plugin.Ipc.ICallGateSubscriber<float>? _hTankbusterV2;
+    private static Dalamud.Plugin.Ipc.ICallGateSubscriber<Vector3, bool>? _isPositionSafeV2;
+    private static Dalamud.Plugin.Ipc.ICallGateSubscriber<float>? _forbiddenZonesV2;
     private static Dalamud.Plugin.Ipc.ICallGateSubscriber<float>? _hRaidwide;
     private static Dalamud.Plugin.Ipc.ICallGateSubscriber<float>? _hTankbuster;
     private static Dalamud.Plugin.Ipc.ICallGateSubscriber<Vector3, bool>? _isPositionSafe;
+    private static Dalamud.Plugin.Ipc.ICallGateSubscriber<float>? _forbiddenZones;
 
     /// <summary> The Fight Brain is code-only log/strip material and never runs in a Crucible board. </summary>
     internal static bool CrucibleBoard =>
@@ -76,6 +87,14 @@ internal static class FightBrainForecast
         try
         {
             var pi = Svc.PluginInterface;
+            _tRaidwideV2 ??= pi.GetIpcSubscriber<float>("BossModReborn.Timeline.NextRaidwideIn");
+            _tTankbusterV2 ??= pi.GetIpcSubscriber<float>("BossModReborn.Timeline.NextTankbusterIn");
+            _tKnockbackV2 ??= pi.GetIpcSubscriber<float>("BossModReborn.Timeline.NextKnockbackIn");
+            _tDowntimeV2 ??= pi.GetIpcSubscriber<float>("BossModReborn.Timeline.NextDowntimeIn");
+            _hRaidwideV2 ??= pi.GetIpcSubscriber<float>("BossModReborn.Hints.NextRaidwideDamageIn");
+            _hTankbusterV2 ??= pi.GetIpcSubscriber<float>("BossModReborn.Hints.NextTankbusterDamageIn");
+            _isPositionSafeV2 ??= pi.GetIpcSubscriber<Vector3, bool>("BossModReborn.Hints.IsPositionSafe");
+
             _tRaidwide ??= pi.GetIpcSubscriber<float>("BossMod.Timeline.NextRaidwideIn");
             _tTankbuster ??= pi.GetIpcSubscriber<float>("BossMod.Timeline.NextTankbusterIn");
             _tKnockback ??= pi.GetIpcSubscriber<float>("BossMod.Timeline.NextKnockbackIn");
@@ -84,7 +103,14 @@ internal static class FightBrainForecast
             _hTankbuster ??= pi.GetIpcSubscriber<float>("BossMod.Hints.NextTankbusterDamageIn");
             _isPositionSafe ??= pi.GetIpcSubscriber<Vector3, bool>("BossMod.Hints.IsPositionSafe");
 
-            var timelineOk = _tRaidwide.HasFunction && _tTankbuster.HasFunction;
+            var tRaidwide = BossModIpcPrefix.Pick(_tRaidwideV2, _tRaidwideV2.HasFunction, _tRaidwide, _tRaidwide.HasFunction);
+            var tTankbuster = BossModIpcPrefix.Pick(_tTankbusterV2, _tTankbusterV2.HasFunction, _tTankbuster, _tTankbuster.HasFunction);
+            var tKnockback = BossModIpcPrefix.Pick(_tKnockbackV2, _tKnockbackV2.HasFunction, _tKnockback, _tKnockback.HasFunction);
+            var tDowntime = BossModIpcPrefix.Pick(_tDowntimeV2, _tDowntimeV2.HasFunction, _tDowntime, _tDowntime.HasFunction);
+            var hRaidwide = BossModIpcPrefix.Pick(_hRaidwideV2, _hRaidwideV2.HasFunction, _hRaidwide, _hRaidwide.HasFunction);
+            var hTankbuster = BossModIpcPrefix.Pick(_hTankbusterV2, _hTankbusterV2.HasFunction, _hTankbuster, _hTankbuster.HasFunction);
+
+            var timelineOk = tRaidwide is not null && tTankbuster is not null;
             if (!timelineOk)
             {
                 NoteAnswering(false, "missing");
@@ -93,13 +119,13 @@ internal static class FightBrainForecast
 
             List<FightBrainHit> hits = [];
             long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            Add(hits, FightBrainHitKind.Raidwide, "timeline", 2, ReadIn(_tRaidwide, "Timeline.NextRaidwideIn"), now);
-            Add(hits, FightBrainHitKind.Tankbuster, "timeline", 2, ReadIn(_tTankbuster, "Timeline.NextTankbusterIn"), now);
-            Add(hits, FightBrainHitKind.Knockback, "timeline", 2, ReadIn(_tKnockback, "Timeline.NextKnockbackIn"), now);
-            Add(hits, FightBrainHitKind.Downtime, "timeline", 2, ReadIn(_tDowntime, "Timeline.NextDowntimeIn"), now);
+            Add(hits, FightBrainHitKind.Raidwide, "timeline", 2, ReadIn(tRaidwide, "Timeline.NextRaidwideIn"), now);
+            Add(hits, FightBrainHitKind.Tankbuster, "timeline", 2, ReadIn(tTankbuster, "Timeline.NextTankbusterIn"), now);
+            Add(hits, FightBrainHitKind.Knockback, "timeline", 2, ReadIn(tKnockback, "Timeline.NextKnockbackIn"), now);
+            Add(hits, FightBrainHitKind.Downtime, "timeline", 2, ReadIn(tDowntime, "Timeline.NextDowntimeIn"), now);
             // The typed hints are more specific than the timeline guess for the same hit.
-            Add(hits, FightBrainHitKind.Raidwide, "hints", 1, ReadIn(_hRaidwide, "Hints.NextRaidwideDamageIn"), now);
-            Add(hits, FightBrainHitKind.Tankbuster, "hints", 1, ReadIn(_hTankbuster, "Hints.NextTankbusterDamageIn"), now);
+            Add(hits, FightBrainHitKind.Raidwide, "hints", 1, ReadIn(hRaidwide, "Hints.NextRaidwideDamageIn"), now);
+            Add(hits, FightBrainHitKind.Tankbuster, "hints", 1, ReadIn(hTankbuster, "Hints.NextTankbusterDamageIn"), now);
             AddCastScan(hits, now);
 
             NoteAnswering(true, "ok");
@@ -123,8 +149,10 @@ internal static class FightBrainForecast
         try
         {
             var pi = Svc.PluginInterface;
+            _isPositionSafeV2 ??= pi.GetIpcSubscriber<Vector3, bool>("BossModReborn.Hints.IsPositionSafe");
             _isPositionSafe ??= pi.GetIpcSubscriber<Vector3, bool>("BossMod.Hints.IsPositionSafe");
-            if (_isPositionSafe is { } safe && safe.HasFunction && Player.Object is { } me)
+            var safe = BossModIpcPrefix.Pick(_isPositionSafeV2, _isPositionSafeV2.HasFunction, _isPositionSafe, _isPositionSafe.HasFunction);
+            if (safe is not null && Player.Object is { } me)
             {
                 var standing = safe.InvokeFunc(me.Position);
                 return (ZoneNextActivationMs() is { } z ? (float)((z - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) / 1000.0) : null,
@@ -149,8 +177,10 @@ internal static class FightBrainForecast
         try
         {
             var pi = Svc.PluginInterface;
+            _isPositionSafeV2 ??= pi.GetIpcSubscriber<Vector3, bool>("BossModReborn.Hints.IsPositionSafe");
             _isPositionSafe ??= pi.GetIpcSubscriber<Vector3, bool>("BossMod.Hints.IsPositionSafe");
-            if (_isPositionSafe is { } safe && safe.HasFunction)
+            var safe = BossModIpcPrefix.Pick(_isPositionSafeV2, _isPositionSafeV2.HasFunction, _isPositionSafe, _isPositionSafe.HasFunction);
+            if (safe is not null)
                 return !safe.InvokeFunc(position);
         }
         catch
@@ -165,8 +195,10 @@ internal static class FightBrainForecast
         try
         {
             var pi = Svc.PluginInterface;
-            var zone = pi.GetIpcSubscriber<float>("BossMod.Hints.ForbiddenZonesNextActivation");
-            if (zone.HasFunction)
+            _forbiddenZonesV2 ??= pi.GetIpcSubscriber<float>("BossModReborn.Hints.ForbiddenZonesNextActivation");
+            _forbiddenZones ??= pi.GetIpcSubscriber<float>("BossMod.Hints.ForbiddenZonesNextActivation");
+            var zone = BossModIpcPrefix.Pick(_forbiddenZonesV2, _forbiddenZonesV2.HasFunction, _forbiddenZones, _forbiddenZones.HasFunction);
+            if (zone is not null)
             {
                 var s = IpcStallTrace.Time("Hints.ForbiddenZonesNextActivation", zone.InvokeFunc);
                 if (s is > 0 and < float.MaxValue)
@@ -180,9 +212,9 @@ internal static class FightBrainForecast
         return null;
     }
 
-    private static float ReadIn(Dalamud.Plugin.Ipc.ICallGateSubscriber<float> sub, string name)
+    private static float ReadIn(Dalamud.Plugin.Ipc.ICallGateSubscriber<float>? sub, string name)
     {
-        if (!sub.HasFunction)
+        if (sub is null || !sub.HasFunction)
             return float.MaxValue;
         var s = IpcStallTrace.Time(name, sub.InvokeFunc);
         return s is > 0 and < float.MaxValue && s <= HorizonSeconds ? s : float.MaxValue;

@@ -1,6 +1,7 @@
 #region
 
 using Dalamud;
+using Dalamud.Plugin.Ipc;
 using ECommons;
 using ECommons.DalamudServices;
 using ECommons.EzIpcManager;
@@ -24,6 +25,47 @@ internal sealed class BossModIPC(
     Version validVersion)
     : ReusableIPC(pluginName, validVersion)
 {
+    private bool IsRebornInstance => PluginName.Contains("Reborn", StringComparison.Ordinal);
+
+    // BMR IPCV2 (7.5.8.40+) registers all endpoints under "BossModReborn." and removes Presets.* / AI.GetPreset.
+    // Original BossMod (vbm) and BMR <= 7.5.8.39 register under "BossMod.".
+    private ICallGateSubscriber<(int, int)>? _v2ApiVersion;
+    private ICallGateSubscriber<bool>? _v2HasEntries;
+    private ICallGateSubscriber<DateTime>? _v2LastModified;
+    private ICallGateSubscriber<Vector3, Vector3, bool>? _v2IsDashSafe;
+    private ICallGateSubscriber<Vector3, Vector3, bool>? _legacyIsDashSafe;
+    private ICallGateSubscriber<string?, string?>? _v2ConfigGet;
+    private ICallGateSubscriber<List<string>, bool, List<string>>? _v2Configuration;
+    private ICallGateSubscriber<List<string>, List<string>>? _v2SetTransient;
+    private ICallGateSubscriber<bool>? _v2AiIsEnabled;
+    private ICallGateSubscriber<bool>? _v2PlanExecutedByBossMod;
+    private ICallGateSubscriber<bool>? _v2PlanIsSuspended;
+
+    internal bool IsIpcV2
+    {
+        get
+        {
+            if (!IsRebornInstance)
+                return false;
+            _v2ApiVersion ??= Svc.PluginInterface.GetIpcSubscriber<(int, int)>("BossModReborn.ApiVersion");
+            return _v2ApiVersion.HasFunction;
+        }
+    }
+
+    private string? ReadV2Config(string path)
+    {
+        _v2ConfigGet ??= Svc.PluginInterface.GetIpcSubscriber<string?, string?>("BossModReborn.Config.Get");
+        return _v2ConfigGet.HasFunction
+            ? IpcStallTrace.Time("Config.Get", () => _v2ConfigGet.InvokeFunc(path))
+            : null;
+    }
+
+    private bool ReadV2AiEnabled()
+    {
+        _v2AiIsEnabled ??= Svc.PluginInterface.GetIpcSubscriber<bool>("BossModReborn.AI.IsEnabled");
+        return _v2AiIsEnabled.HasFunction && IpcStallTrace.Time("AI.IsEnabled", _v2AiIsEnabled.InvokeFunc);
+    }
+
     private bool IsPluginLoaded()
     {
         if (PluginIsLoaded)
@@ -45,7 +87,18 @@ internal sealed class BossModIPC(
 
         try
         {
-            var hasEntries = IpcStallTrace.Time("ActionQueue.HasEntries", _hasEntries);
+            bool hasEntries;
+            if (IsRebornInstance)
+            {
+                _v2HasEntries ??= Svc.PluginInterface.GetIpcSubscriber<bool>("BossModReborn.Rotation.ActionQueue.HasEntries");
+                hasEntries = _v2HasEntries.HasFunction
+                    ? IpcStallTrace.Time("ActionQueue.HasEntries", _v2HasEntries.InvokeFunc)
+                    : IpcStallTrace.Time("ActionQueue.HasEntries", _hasEntries);
+            }
+            else
+            {
+                hasEntries = IpcStallTrace.Time("ActionQueue.HasEntries", _hasEntries);
+            }
             PluginLog.Verbose(
                 $"[ConflictingPlugins] [{PluginName}] `ActionQueue.HasEntries`: " +
                 hasEntries);
@@ -191,6 +244,18 @@ internal sealed class BossModIPC(
         if (!IsPluginLoaded())
             return false;
 
+        if (IsIpcV2)
+        {
+            _presetVerdict = default;
+            var aiEnabled = ReadV2AiEnabled();
+            if (!aiEnabled)
+                return false;
+            return BossModRebornState.V2AutoTargetActive(
+                aiEnabled,
+                ReadV2Config("ai.AllowActions"),
+                ReadV2Config("ai.AutoTarget"));
+        }
+
         return ActivePresetVerdict().AutoTarget;
     }
 
@@ -205,24 +270,49 @@ internal sealed class BossModIPC(
         if (!IsPluginLoaded())
             return false;
 
+        if (IsIpcV2)
+        {
+            _presetVerdict = default;
+            _v2PlanExecutedByBossMod ??= Svc.PluginInterface.GetIpcSubscriber<bool>("BossModReborn.Plan.IsExecutedByBossMod");
+            _v2PlanIsSuspended ??= Svc.PluginInterface.GetIpcSubscriber<bool>("BossModReborn.Plan.IsSuspended");
+            var executed = _v2PlanExecutedByBossMod.HasFunction &&
+                           IpcStallTrace.Time("Plan.IsExecutedByBossMod", _v2PlanExecutedByBossMod.InvokeFunc);
+            var suspended = _v2PlanIsSuspended.HasFunction &&
+                            IpcStallTrace.Time("Plan.IsSuspended", _v2PlanIsSuspended.InvokeFunc);
+            return BossModRebornState.V2PlanPressesActions(executed, suspended);
+        }
+
         return ActivePresetVerdict().Autorotation;
     }
 
     public bool HasAutomaticActionsQueuedReborn() => HasAutomaticActionsQueuedCore();
 
     /// <summary>
-    ///     Fork (bst1013): BossMod Reborn's "Use custom queueing for manually pressed actions", read through the
-    ///     stock <c>Configuration</c> console IPC (<c>["ActionTweaksConfig", "UseManualQueue"]</c>, never saved)
-    ///     instead of reflecting into <c>_amex._manualQueue._config</c>.
+    ///     Fork (bst1013): BossMod Reborn's "Use custom queueing for manually pressed actions", read through
+    ///     BMR IPCV2 <c>BossModReborn.Config.Get("actions.tweaks.UseManualQueue2")</c> on 7.5.8.40+ or the
+    ///     legacy <c>Configuration</c> console IPC (<c>["ActionTweaksConfig", "UseManualQueue"]</c>, never saved)
+    ///     on &lt;= 7.5.8.39.
     /// </summary>
     public bool IsUsingCustomQueuingReborn()
     {
         if (!IsPluginLoaded())
             return false;
 
-        var reply = IpcStallTrace.Time("Configuration",
-            () => _configuration(["ActionTweaksConfig", "UseManualQueue"], false));
-        var customQueuingEnabled = BossModRebornState.ConsoleBool(reply) == true;
+        bool customQueuingEnabled;
+        if (IsIpcV2)
+        {
+            customQueuingEnabled = BossModRebornState.V2CustomQueuingEnabled(
+                ReadV2Config("actions.tweaks.UseManualQueue2"),
+                ReadV2Config("actions.tweaks.UseManualQueue"));
+        }
+        else
+        {
+            _v2Configuration ??= Svc.PluginInterface.GetIpcSubscriber<List<string>, bool, List<string>>("BossModReborn.Configuration");
+            var reply = _v2Configuration.HasFunction
+                ? IpcStallTrace.Time("Configuration", () => _v2Configuration.InvokeFunc(["ActionTweaksConfig", "UseManualQueue"], false))
+                : IpcStallTrace.Time("Configuration", () => _configuration(["ActionTweaksConfig", "UseManualQueue"], false));
+            customQueuingEnabled = BossModRebornState.ConsoleBool(reply) == true;
+        }
 
         PluginLog.Verbose(
             $"[ConflictingPlugins] [{PluginName}] `ManualQueue.Enabled`: {customQueuingEnabled}");
@@ -238,9 +328,21 @@ internal sealed class BossModIPC(
         if (!IsPluginLoaded())
             return false;
 
-        // Fork (bst1013): BMR's AI picks targets only with the AI on, an AI preset chosen, ForbidActions off and
-        // ManualTarget off (AI/AIBehaviour.cs). AI on/off is not published, so that one bit stays a reflection
-        // read of AIManager.Beh; the rest comes from stock IPC (AI.GetPreset, Configuration console reads).
+        if (IsIpcV2)
+        {
+            var aiEnabled = ReadV2AiEnabled();
+            if (!aiEnabled)
+                return false;
+            return BossModRebornState.V2AiTargetsOnItsOwn(
+                aiEnabled,
+                ReadV2Config("ai.AllowActions"),
+                ReadV2Config("ai.PickTargets"),
+                ReadV2Config("ai.ManualTarget2"));
+        }
+
+        // Fork (bst1013): BMR <= 7.5.8.39 AI picks targets only with the AI on, an AI preset chosen, ForbidActions
+        // off and ManualTarget off (AI/AIBehaviour.cs). AI on/off is not published on <= 7.5.8.39, so that one bit
+        // stays a reflection read of AIManager.Beh; the rest comes from stock IPC (AI.GetPreset, Configuration).
         var aiOn = Plugin.GetFoP("_ai")?.GetFoP("Beh") is not null;
         if (!aiOn)
             return false;
@@ -258,6 +360,12 @@ internal sealed class BossModIPC(
 
         try
         {
+            if (IsRebornInstance)
+            {
+                _v2LastModified ??= Svc.PluginInterface.GetIpcSubscriber<DateTime>("BossModReborn.Configuration.LastModified");
+                if (_v2LastModified.HasFunction)
+                    return IpcStallTrace.Time("Configuration.LastModified", _v2LastModified.InvokeFunc);
+            }
             return IpcStallTrace.Time("Configuration.LastModified", _lastModified);
         }
         catch (Exception e)
@@ -322,11 +430,23 @@ internal sealed class BossModIPC(
         if (!TryGetProviderGeneration(out var generation) || !_setTransientLatch.ShouldCall(generation))
             return;
 
+        // BMR IPCV2 (7.5.8.40+) replaced single AIConfig.MaxDistanceToTarget with native per-role
+        // DistanceThresholds; skip cleanly when the legacy field does not exist so job switches emit no warnings.
+        if (IsIpcV2 && ReadV2Config("ai.MaxDistanceToTarget") is null)
+        {
+            _setTransientLatch.RecordSuccess(generation);
+            PluginLog.Debug($"[ConflictingPlugins] [{PluginName}] BMR IPCV2 uses native per-role DistanceThresholds; skipping legacy MaxDistanceToTarget override.");
+            return;
+        }
+
         // BMR parses the value with float.Parse in the calling thread's culture; IPC runs on this thread.
         var args = BossModRebornState.MaxDistanceTransientArgs(distance, CultureInfo.CurrentCulture);
         try
         {
-            var problems = IpcStallTrace.Time("Configuration.SetTransient", () => _setTransient(args));
+            _v2SetTransient ??= Svc.PluginInterface.GetIpcSubscriber<List<string>, List<string>>("BossModReborn.Configuration.SetTransient");
+            var problems = _v2SetTransient.HasFunction
+                ? IpcStallTrace.Time("Configuration.SetTransient", () => _v2SetTransient.InvokeFunc(args))
+                : IpcStallTrace.Time("Configuration.SetTransient", () => _setTransient(args));
             _setTransientLatch.RecordSuccess(generation);
             if (problems is { Count: > 0 })
                 PluginLog.Warning($"[ConflictingPlugins] [{PluginName}] `Configuration.SetTransient` " +
@@ -353,6 +473,9 @@ internal sealed class BossModIPC(
 
         if (!IsPluginLoaded())
             return false;
+
+        if (IsIpcV2)
+            return BossModRebornState.ConfigBool(ReadV2Config("actions.tweaks.SmartTargeting")) == true;
 
         return IsManualQueueSettingEnabled(
             Plugin.GetFoP("_amex"), "SmartTargeting", "SmartTarget.Enabled");
@@ -393,6 +516,13 @@ internal sealed class BossModIPC(
 
         try
         {
+            if (IsRebornInstance)
+            {
+                _v2IsDashSafe ??= Svc.PluginInterface.GetIpcSubscriber<Vector3, Vector3, bool>("BossModReborn.Hints.IsDashSafe");
+                _legacyIsDashSafe ??= Svc.PluginInterface.GetIpcSubscriber<Vector3, Vector3, bool>("BossMod.Hints.IsDashSafe");
+                var sub = BossModIpcPrefix.Pick(_v2IsDashSafe, _v2IsDashSafe.HasFunction, _legacyIsDashSafe, _legacyIsDashSafe.HasFunction);
+                return sub is null ? null : IpcStallTrace.Time("Hints.IsDashSafe", () => sub.InvokeFunc(from, to));
+            }
             return IpcStallTrace.Time("Hints.IsDashSafe", () => _isDashSafe(from, to));
         }
         catch (Exception e)

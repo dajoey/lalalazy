@@ -511,13 +511,16 @@ public static class ConflictingPlugins
 
         #region BossModReborn
 
-        // Fork (bst1013): on BossMod Reborn this flag comes from the active preset's modules (stock
-        // Presets.Get), so the text names the preset instead of pointing at the AI's Manual targeting.
+        // Fork (bst1013): on BossMod Reborn <= 7.5.8.39 this flag comes from the active preset's modules
+        // (Presets.Get); on BMR IPCV2 (7.5.8.40+) presets are gone and targeting lives in Automovement settings.
+        var bmrV2 = ConflictingPluginsChecks.BossModReborn.IsIpcV2;
         if (ConflictingPluginsChecks.BossModReborn.TargetingSettingConflicted)
         {
             conflicts = conflicts.Append(new Conflict(
                     "BossModReborn", ConflictType.Settings,
-                    $"Autorotation Preset {PresetLabel(ConflictingPluginsChecks.BossModReborn.ActivePresetName)}is enabled WITH targeting [remove 'Automatic targeting' from preset or use a non-default preset]"))
+                    bmrV2
+                        ? "Automovement Automatic targeting is enabled [uncheck 'Automatic targeting' in BossModReborn Automovement settings]"
+                        : $"Autorotation Preset {PresetLabel(ConflictingPluginsChecks.BossModReborn.ActivePresetName)}is enabled WITH targeting [remove 'Automatic targeting' from preset or use a non-default preset]"))
                 .ToArray();
         }
 
@@ -525,7 +528,9 @@ public static class ConflictingPlugins
         {
             conflicts = conflicts.Append(new Conflict(
                     "BossModReborn", ConflictType.Settings,
-                    "AI is enabled without disabling auto-target [check 'Manual Targeting']"))
+                    bmrV2
+                        ? "Automovement is picking targets [check 'Manual targeting' or uncheck 'Pick targets' in BossModReborn Automovement settings]"
+                        : "AI is enabled without disabling auto-target [check 'Manual Targeting']"))
                 .ToArray();
         }
 
@@ -546,15 +551,17 @@ public static class ConflictingPlugins
         }
 
         // Fork (bst1013): a BST rotation or Crucible AI module in the active preset presses job actions
-        // beside Gluttony; the warning names it so it can be removed from the preset.
+        // beside Gluttony on <= 7.5.8.39; on IPCV2 (7.5.8.40+) an unsuspended BossMod-executed cooldown plan does.
         if (ConflictingPluginsChecks.BossModReborn.AutorotationConflicted)
         {
             var jobModule = ConflictingPluginsChecks.BossModReborn.JobActionModule;
             conflicts = conflicts.Append(new Conflict(
                     "BossModReborn", ConflictType.Settings,
-                    jobModule is null
-                        ? "Autorotation Preset is enabled WITH job rotations [remove rotations from preset or use a non-default preset]"
-                        : $"Autorotation Preset {PresetLabel(ConflictingPluginsChecks.BossModReborn.ActivePresetName)}runs the '{BossModRebornState.ShortModuleName(jobModule)}' module ({jobModule}) which presses job actions beside {GluttonyCombo.P.Name} [remove it from the preset or use a non-default preset]"))
+                    bmrV2
+                        ? "A BossModReborn cooldown plan is set to execute actions [suspend the plan or set its executor off BossMod]"
+                        : jobModule is null
+                            ? "Autorotation Preset is enabled WITH job rotations [remove rotations from preset or use a non-default preset]"
+                            : $"Autorotation Preset {PresetLabel(ConflictingPluginsChecks.BossModReborn.ActivePresetName)}runs the '{BossModRebornState.ShortModuleName(jobModule)}' module ({jobModule}) which presses job actions beside {GluttonyCombo.P.Name} [remove it from the preset or use a non-default preset]"))
                 .ToArray();
         }
         #endregion

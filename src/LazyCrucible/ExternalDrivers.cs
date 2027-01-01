@@ -226,23 +226,57 @@ internal static class ExternalDrivers
     /// </summary>
     private static void ClearStaleAutoDutyPreset(int board)
     {
-        string? active;
+        // BMR IPCV2 (7.5.8.40+): Presets are removed; AutoDuty sets temporary config overrides under owner "AutoDuty"
+        // and turns AI on. Clear only AutoDuty's temporary overrides, and turn AI off only when AutoDuty owned overrides.
         try
         {
-            active = Svc.PluginInterface.GetIpcSubscriber<string>("BossMod.Presets.GetActive").InvokeFunc();
+            var clearTemp = Svc.PluginInterface.GetIpcSubscriber<string?, int>("BossModReborn.Config.ClearTemporary");
+            if (clearTemp.HasFunction)
+            {
+                var clearedOverrides = clearTemp.InvokeFunc(AutoDutyBmrRecovery.AutoDutyOwner);
+                if (clearedOverrides > 0)
+                {
+                    var aiDisabled = false;
+                    var aiEnabledSub = Svc.PluginInterface.GetIpcSubscriber<bool>("BossModReborn.AI.IsEnabled");
+                    var aiSetSub = Svc.PluginInterface.GetIpcSubscriber<bool, bool>("BossModReborn.AI.SetEnabled");
+                    var aiEnabled = aiEnabledSub.HasFunction && aiEnabledSub.InvokeFunc();
+                    if (AutoDutyBmrRecovery.ShouldDisableV2Ai(clearedOverrides, aiEnabled) && aiSetSub.HasFunction)
+                        aiDisabled = aiSetSub.InvokeFunc(false);
+
+                    CrucibleLog.Line($"PS|{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}|note=autoduty_preset|mode=bmr_v2" +
+                                     $"|owner={AutoDutyBmrRecovery.AutoDutyOwner}|cleared_overrides={clearedOverrides}" +
+                                     $"|ai_disabled={(aiDisabled ? 1 : 0)}|why={Watch.Reason ?? "none"}|b={board}|calls=0");
+                }
+            }
         }
         catch
         {
-            return; // BossMod Reborn not installed or not ready: nothing of AutoDuty's to clear
+            // BMR IPCV2 absent or not ready; fall through to check legacy BossMod presets
         }
 
-        if (active is null || !active.StartsWith("AutoDuty", StringComparison.OrdinalIgnoreCase))
+        // Legacy BossMod (vbm) and BossModReborn <= 7.5.8.39: check HasFunction first so BMR 7.5.8.40+ never throws.
+        string? active;
+        try
+        {
+            var getActive = Svc.PluginInterface.GetIpcSubscriber<string>("BossMod.Presets.GetActive");
+            if (!getActive.HasFunction)
+                return;
+            active = getActive.InvokeFunc();
+        }
+        catch
+        {
+            return; // BossMod not installed or not ready: nothing of AutoDuty's to clear
+        }
+
+        if (!AutoDutyBmrRecovery.IsAutoDutyPreset(active))
             return;
 
         var cleared = false;
         try
         {
-            cleared = Svc.PluginInterface.GetIpcSubscriber<bool>("BossMod.Presets.ClearActive").InvokeFunc();
+            var clearActive = Svc.PluginInterface.GetIpcSubscriber<bool>("BossMod.Presets.ClearActive");
+            if (clearActive.HasFunction)
+                cleared = clearActive.InvokeFunc();
         }
         catch
         {

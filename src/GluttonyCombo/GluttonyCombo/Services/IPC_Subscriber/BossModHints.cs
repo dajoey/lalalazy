@@ -35,6 +35,13 @@ internal static class BossModHints
     /// <summary> The active module's name is asked at most this often (it allocates a string). </summary>
     private const long ModuleNamePollMs = 1000;
 
+    // BMR IPCV2 (7.5.8.40+) registers under "BossModReborn."; BMR <= 7.5.8.39 and original BossMod under "BossMod.".
+    private static ICallGateSubscriber<float>? _nextDamageInV2;
+    private static ICallGateSubscriber<int>? _nextDamageTypeV2;
+    private static ICallGateSubscriber<ulong>? _predictedPlayersV2;
+    private static ICallGateSubscriber<float>? _maxCastTimeV2;
+    private static ICallGateSubscriber<string?>? _activeModuleNameV2;
+
     private static ICallGateSubscriber<float>? _nextDamageIn;
     private static ICallGateSubscriber<int>? _nextDamageType;
     private static ICallGateSubscriber<ulong>? _predictedPlayers;
@@ -58,28 +65,40 @@ internal static class BossModHints
         try
         {
             var pi = Svc.PluginInterface;
+            _nextDamageInV2 ??= pi.GetIpcSubscriber<float>("BossModReborn.Hints.NextDamageIn");
+            _nextDamageTypeV2 ??= pi.GetIpcSubscriber<int>("BossModReborn.Hints.NextDamageType");
+            _predictedPlayersV2 ??= pi.GetIpcSubscriber<ulong>("BossModReborn.Hints.PredictedDamagePlayers");
+            _maxCastTimeV2 ??= pi.GetIpcSubscriber<float>("BossModReborn.Hints.MaxCastTime");
+            _activeModuleNameV2 ??= pi.GetIpcSubscriber<string?>("BossModReborn.ActiveModuleName");
+
             _nextDamageIn ??= pi.GetIpcSubscriber<float>("BossMod.Hints.NextDamageIn");
             _nextDamageType ??= pi.GetIpcSubscriber<int>("BossMod.Hints.NextDamageType");
             _predictedPlayers ??= pi.GetIpcSubscriber<ulong>("BossMod.Hints.PredictedDamagePlayers");
             _maxCastTime ??= pi.GetIpcSubscriber<float>("BossMod.Hints.MaxCastTime");
             _activeModuleName ??= pi.GetIpcSubscriber<string?>("BossMod.ActiveModuleName");
 
-            if (!_nextDamageIn.HasFunction || !_nextDamageType.HasFunction || !_predictedPlayers.HasFunction)
+            var nextDamageIn = BossModIpcPrefix.Pick(_nextDamageInV2, _nextDamageInV2.HasFunction, _nextDamageIn, _nextDamageIn.HasFunction);
+            var nextDamageType = BossModIpcPrefix.Pick(_nextDamageTypeV2, _nextDamageTypeV2.HasFunction, _nextDamageType, _nextDamageType.HasFunction);
+            var predictedPlayers = BossModIpcPrefix.Pick(_predictedPlayersV2, _predictedPlayersV2.HasFunction, _predictedPlayers, _predictedPlayers.HasFunction);
+            var maxCastTime = BossModIpcPrefix.Pick(_maxCastTimeV2, _maxCastTimeV2.HasFunction, _maxCastTime, _maxCastTime.HasFunction);
+            var activeModuleName = BossModIpcPrefix.Pick(_activeModuleNameV2, _activeModuleNameV2.HasFunction, _activeModuleName, _activeModuleName.HasFunction);
+
+            if (nextDamageIn is null || nextDamageType is null || predictedPlayers is null)
             {
                 NoteAnswering(false, "missing");
                 NoteModule(null);
                 return Neutral;
             }
 
-            var hitIn = IpcStallTrace.Time("Hints.NextDamageIn", _nextDamageIn.InvokeFunc);
-            var type = IpcStallTrace.Time("Hints.NextDamageType", _nextDamageType.InvokeFunc);
-            var players = IpcStallTrace.Time("Hints.PredictedDamagePlayers", _predictedPlayers.InvokeFunc);
-            var maxCast = _maxCastTime.HasFunction ? IpcStallTrace.Time("Hints.MaxCastTime", _maxCastTime.InvokeFunc) : float.MaxValue;
+            var hitIn = IpcStallTrace.Time("Hints.NextDamageIn", nextDamageIn.InvokeFunc);
+            var type = IpcStallTrace.Time("Hints.NextDamageType", nextDamageType.InvokeFunc);
+            var players = IpcStallTrace.Time("Hints.PredictedDamagePlayers", predictedPlayers.InvokeFunc);
+            var maxCast = maxCastTime is not null ? IpcStallTrace.Time("Hints.MaxCastTime", maxCastTime.InvokeFunc) : float.MaxValue;
 
             if (nowMs >= _moduleNextPollMs)
             {
                 _moduleNextPollMs = nowMs + ModuleNamePollMs;
-                NoteModule(_activeModuleName.HasFunction ? IpcStallTrace.Time("ActiveModuleName", _activeModuleName.InvokeFunc) : null);
+                NoteModule(activeModuleName is not null ? IpcStallTrace.Time("ActiveModuleName", activeModuleName.InvokeFunc) : null);
             }
 
             NoteAnswering(true, "ok");

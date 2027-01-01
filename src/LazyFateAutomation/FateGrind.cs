@@ -580,11 +580,15 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
                     // BossMod job rotations, which cast beside Gluttony Combo during FATEs; that preset is left untouched.
                     if (!_bossModPresetWritten) {
                         _bossModPresetWritten = true;
-                        var written = Service.BossMod.Create(FateBossModPreset.Json, true);
-                        if (written)
-                            Log($"BossMod preset '{FateBossModPreset.Name}' written (MiscAI movement/targeting modules only).");
-                        else
-                            Warning($"BossMod did not accept preset '{FateBossModPreset.Name}'; BossMod movement and FATE targeting may be unavailable this run.");
+                        if (Service.BossMod.Mode == BossModControlMode.RebornV2) {
+                            Log($"BossModReborn IPCV2 detected; using temporary automovement settings under owner '{FateBossModV2.Owner}'.");
+                        } else if (Service.BossMod.Mode == BossModControlMode.LegacyPresets) {
+                            var written = Service.BossMod.Create(FateBossModPreset.Json, true);
+                            if (written)
+                                Log($"BossMod preset '{FateBossModPreset.Name}' written (MiscAI movement/targeting modules only).");
+                            else
+                                Warning($"BossMod did not accept preset '{FateBossModPreset.Name}'; BossMod movement and FATE targeting may be unavailable this run.");
+                        }
                     }
                     // Stock BMR: SetActive turns the preset on (there is no Presets.Activate).
                     FateBossModControl.Activate();

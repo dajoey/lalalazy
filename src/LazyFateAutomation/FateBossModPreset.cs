@@ -104,3 +104,73 @@ internal sealed class BossModEndpointLatch {
         _reported.Clear();
     }
 }
+
+/// <summary> Active BossMod IPC surface selected at runtime (Dalamud-free; harness-tested). </summary>
+internal enum BossModControlMode {
+    None,
+    LegacyPresets,
+    RebornV2,
+}
+
+/// <summary>
+///     BossModReborn IPCV2 (7.5.8.40+) automovement configuration mapping for the FATE grind.
+///     BMR 7.5.8.40 removed Presets.* and moved AutoTarget, FateUtils, NormalMovement, and StayCloseToTarget
+///     into AIConfig settings controlled via <c>BossModReborn.Config.SetTemporary(owner, path, value)</c>,
+///     <c>BossModReborn.Config.ClearTemporary(owner)</c>, and <c>BossModReborn.AI.IsEnabled / SetEnabled</c>.
+///     Pure and Dalamud-free so LazyFateAutomation.Harness verifies every key, value, and translation.
+/// </summary>
+internal static class FateBossModV2 {
+    /// <summary> Owner tag for BMR temporary config overrides (isolated from AutoDuty and user config). </summary>
+    public const string Owner = FateBossModPreset.Name;
+
+    public static BossModControlMode SelectMode(bool hasRebornV2, bool hasLegacyPresets) =>
+        hasRebornV2 ? BossModControlMode.RebornV2
+        : hasLegacyPresets ? BossModControlMode.LegacyPresets
+        : BossModControlMode.None;
+
+    /// <summary>
+    ///     Base temporary <c>ai.*</c> settings equivalent to <see cref="FateBossModPreset.Json"/>
+    ///     (verified against BMR main AIConfig.cs / AutomovementStrategies.cs / AIHints.FateSync).
+    /// </summary>
+    public static readonly (string Path, string Value)[] BaseSettings = [
+        ("ai.MovementMode", "Full"),
+        ("ai.ForbidMovement", "false"),
+        ("ai.AllowActions", "true"),
+        ("ai.PickTargets", "false"),
+        ("ai.ManualTarget2", "true"),
+        ("ai.AutoTarget", "true"),
+        ("ai.Retarget", "NoTarget"),
+        ("ai.TargetFates", "true"),
+        ("ai.FateHelper", "true"),
+        ("ai.FateSync", "Enable"),
+        ("ai.StayNearTarget", "true"),
+        ("ai.StayNearTargetRange", "2.6"),
+        ("ai.OverridePlanDefaults", "true"),
+    ];
+
+    /// <summary>
+    ///     Translates a legacy preset transient strategy call (<c>module</c>, <c>track</c>, <c>value</c>)
+    ///     into the corresponding BMR IPCV2 temporary config path and value.
+    /// </summary>
+    public static (string Path, string Value)? MapTransient(string module, string track, string value) =>
+        (module, track) switch {
+            ("BossMod.Autorotation.MiscAI.AutoTarget", "Retarget") => ("ai.Retarget", value),
+            ("BossMod.Autorotation.MiscAI.AutoTarget", "FATE") =>
+                ("ai.TargetFates", string.Equals(value, "Enabled", StringComparison.OrdinalIgnoreCase) ? "true" : "false"),
+            ("BossMod.Autorotation.MiscAI.AutoTarget", "MaxTargets") => ("ai.MaxPulledTargets", value),
+            ("BossMod.Autorotation.MiscAI.StayCloseToTarget", "range") => ("ai.StayNearTargetRange", value),
+            ("BossMod.Autorotation.MiscAI.NormalMovement", "Destination") =>
+                ("ai.ForbidMovement", string.Equals(value, "None", StringComparison.OrdinalIgnoreCase) ? "true" : "false"),
+            _ => null,
+        };
+
+    /// <summary> Translates a legacy ClearTransient call into its BMR IPCV2 restore value. </summary>
+    public static (string Path, string Value)? MapClearTransient(string module, string track) =>
+        (module, track) switch {
+            ("BossMod.Autorotation.MiscAI.NormalMovement", "Destination") => ("ai.ForbidMovement", "false"),
+            _ => null,
+        };
+
+    /// <summary> Release BMR IPCV2 control only when this plugin applied its own overrides. </summary>
+    public static bool ShouldReleaseV2(bool ownV2Active) => ownV2Active;
+}

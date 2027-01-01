@@ -1,4 +1,10 @@
-﻿## v0.1.9.27 (2026-12-29) [testing]
+﻿## v0.1.9.28 (2027-01-01) [testing]
+### Changed
+- **Stale AutoDuty BossMod recovery now supports BossModReborn IPCV2 (7.5.8.40+).** When a stalled AutoDuty loop leaves BossModReborn 7.5.8.40+ automovement overrides active, recovery clears temporary overrides owned by AutoDuty and turns automovement off only when AutoDuty held active overrides, leaving manual automovement untouched. Legacy preset recovery for original BossMod and BossModReborn 7.5.8.39 and earlier is preserved and guarded so absent preset endpoints raise no errors.
+### Notes
+- Testing channel only; the production channel is unchanged. Not verified in play yet.
+
+## v0.1.9.27 (2026-12-29) [testing]
 - Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).
 
 ## v0.1.9.26 (2026-12-29)

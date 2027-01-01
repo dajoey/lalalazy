@@ -166,4 +166,46 @@ internal static class BossModRebornState
     /// </summary>
     internal static List<string> MaxDistanceTransientArgs(float distance, IFormatProvider culture) =>
         ["AIConfig", "MaxDistanceToTarget", distance.ToString(culture)];
+
+    /// <summary>
+    ///     A boolean read back through BMR IPCV2 <c>BossModReborn.Config.Get(path)</c>: returns
+    ///     "True" / "False" (formatted by BMR <c>ConfigValues.Format</c>), or null when absent/unreadable.
+    /// </summary>
+    internal static bool? ConfigBool(string? value) =>
+        bool.TryParse(value, out var parsed) ? parsed : null;
+
+    /// <summary>
+    ///     BMR IPCV2 (7.5.8.40+): <c>AutoTarget</c> runs inside automovement only when AI is enabled,
+    ///     <c>ai.AllowActions</c> is true, and <c>ai.AutoTarget</c> is true (AIManager.cs + AutomovementStrategies.cs).
+    /// </summary>
+    internal static bool V2AutoTargetActive(bool aiEnabled, string? allowActions, string? autoTarget) =>
+        aiEnabled
+        && ConfigBool(allowActions) == true
+        && ConfigBool(autoTarget) == true;
+
+    /// <summary>
+    ///     BMR IPCV2 (7.5.8.40+): <c>AIBehaviour</c> picks targets on its own only when AI is enabled,
+    ///     <c>ai.AllowActions</c> is true, <c>ai.PickTargets</c> is true, and <c>ai.ManualTarget2</c> is false.
+    ///     Unreadable values read as not retargeting so a failed read never raises a false conflict.
+    /// </summary>
+    internal static bool V2AiTargetsOnItsOwn(
+        bool aiEnabled, string? allowActions, string? pickTargets, string? manualTarget2) =>
+        aiEnabled
+        && ConfigBool(allowActions) == true
+        && ConfigBool(pickTargets) == true
+        && ConfigBool(manualTarget2) == false;
+
+    /// <summary>
+    ///     BMR IPCV2 (7.5.8.40+): presets and job rotations are removed from BMR; the remaining autonomous
+    ///     action-queueing path is an unsuspended cooldown plan whose executor is BossMod.
+    /// </summary>
+    internal static bool V2PlanPressesActions(bool executedByBossMod, bool suspended) =>
+        executedByBossMod && !suspended;
+
+    /// <summary>
+    ///     BMR IPCV2 (7.5.8.40+): <c>ActionTweaksConfig.UseManualQueue</c> was renamed to <c>UseManualQueue2</c>.
+    ///     Accepts the v2 key first, falling back to the legacy name if present.
+    /// </summary>
+    internal static bool V2CustomQueuingEnabled(string? useManualQueue2, string? useManualQueueFallback) =>
+        ConfigBool(useManualQueue2 ?? useManualQueueFallback) == true;
 }

@@ -115,6 +115,7 @@ internal static class Program {
         DtrToggleTests();
         BossModPresetTests();
         BossModReleaseTests();
+        BossModV2Tests();
         ApproachTests();
         SortOrderResetTests();
         MappingTheRealmRoutingTests();
@@ -462,6 +463,55 @@ internal static class Program {
         var control = files.TryGetValue("FateBossModControl.cs", out var c) ? c : "";
         Check("the release asks GetActive and the ownership rule before ClearActive",
             control.Contains("FateBossModRelease.ShouldClearActive(") && control.Contains("GetActive"));
+    }
+
+    private static void BossModV2Tests() {
+        Console.WriteLine("-- BossModReborn IPCV2 (7.5.8.40+): mode selection, ai.* config mapping, safe release --");
+
+        Check("v2 mode selection: prefers RebornV2 when both present",
+            FateBossModV2.SelectMode(hasRebornV2: true, hasLegacyPresets: true) == BossModControlMode.RebornV2);
+        Check("v2 mode selection: selects RebornV2 when only v2 present",
+            FateBossModV2.SelectMode(hasRebornV2: true, hasLegacyPresets: false) == BossModControlMode.RebornV2);
+        Check("v2 mode selection: selects LegacyPresets when only legacy present",
+            FateBossModV2.SelectMode(hasRebornV2: false, hasLegacyPresets: true) == BossModControlMode.LegacyPresets);
+        Check("v2 mode selection: returns None when neither present (no throws)",
+            FateBossModV2.SelectMode(hasRebornV2: false, hasLegacyPresets: false) == BossModControlMode.None);
+
+        var baseMap = FateBossModV2.BaseSettings.ToDictionary(x => x.Path, x => x.Value);
+        Check("v2 base settings: owner is LazyFateAutomation (isolated from AutoDuty)",
+            FateBossModV2.Owner == FateBossModPreset.Name);
+        Check("v2 base settings: Full movement, AllowActions, AutoTarget, FateHelper, FateSync=Enable, StayNearTarget",
+            baseMap["ai.MovementMode"] == "Full"
+            && baseMap["ai.ForbidMovement"] == "false"
+            && baseMap["ai.AllowActions"] == "true"
+            && baseMap["ai.PickTargets"] == "false"
+            && baseMap["ai.ManualTarget2"] == "true"
+            && baseMap["ai.AutoTarget"] == "true"
+            && baseMap["ai.TargetFates"] == "true"
+            && baseMap["ai.FateHelper"] == "true"
+            && baseMap["ai.FateSync"] == "Enable"
+            && baseMap["ai.StayNearTarget"] == "true"
+            && baseMap["ai.StayNearTargetRange"] == "2.6");
+
+        Check("v2 transient map: AutoTarget.Retarget -> ai.Retarget",
+            FateBossModV2.MapTransient("BossMod.Autorotation.MiscAI.AutoTarget", "Retarget", "NoTarget") == ("ai.Retarget", "NoTarget"));
+        Check("v2 transient map: AutoTarget.FATE -> ai.TargetFates",
+            FateBossModV2.MapTransient("BossMod.Autorotation.MiscAI.AutoTarget", "FATE", "Enabled") == ("ai.TargetFates", "true")
+            && FateBossModV2.MapTransient("BossMod.Autorotation.MiscAI.AutoTarget", "FATE", "Disabled") == ("ai.TargetFates", "false"));
+        Check("v2 transient map: AutoTarget.MaxTargets -> ai.MaxPulledTargets",
+            FateBossModV2.MapTransient("BossMod.Autorotation.MiscAI.AutoTarget", "MaxTargets", "3") == ("ai.MaxPulledTargets", "3"));
+        Check("v2 transient map: StayCloseToTarget.range -> ai.StayNearTargetRange",
+            FateBossModV2.MapTransient("BossMod.Autorotation.MiscAI.StayCloseToTarget", "range", "10") == ("ai.StayNearTargetRange", "10"));
+        Check("v2 transient map: NormalMovement.Destination=None -> ai.ForbidMovement=true",
+            FateBossModV2.MapTransient("BossMod.Autorotation.MiscAI.NormalMovement", "Destination", "None") == ("ai.ForbidMovement", "true"));
+        Check("v2 clear transient: NormalMovement.Destination -> ai.ForbidMovement=false",
+            FateBossModV2.MapClearTransient("BossMod.Autorotation.MiscAI.NormalMovement", "Destination") == ("ai.ForbidMovement", "false"));
+        Check("v2 release rule: releases only when own overrides are active",
+            FateBossModV2.ShouldReleaseV2(true) && !FateBossModV2.ShouldReleaseV2(false));
+
+        var ipcSrc = File.ReadAllText(FindSource(Path.Combine("Helpers", "IPC", "BossModIPC.cs")));
+        foreach (var ep in new[] { "BossModReborn.ApiVersion", "BossModReborn.Config.SetTemporary", "BossModReborn.Config.ClearTemporary", "BossModReborn.AI.IsEnabled", "BossModReborn.AI.SetEnabled" })
+            Check($"wiring BossModIPC: declares {ep}", ipcSrc.Contains($"\"{ep}\"", StringComparison.Ordinal), ep);
     }
 
     private static void ApproachTests() {

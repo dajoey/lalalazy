@@ -33,6 +33,7 @@ internal static class Program
         ResearchBehaviorCases.Run();
         FightWarningCases.Run();
         AutoDutyWatchCases.Run();
+        AutoDutyBmrRecoveryCases.Run();
         DegreeLatchCases.Run();
         AutoDutySurfaceCases.Run();
         HornRegistrationCases.Run();

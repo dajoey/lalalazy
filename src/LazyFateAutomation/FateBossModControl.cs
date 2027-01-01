@@ -15,36 +15,117 @@ namespace LazyFateAutomation;
 /// </summary>
 internal static class FateBossModControl {
     private static readonly BossModEndpointLatch _latch = new();
+    private static readonly Dictionary<string, string> _v2LastValues = new(StringComparer.Ordinal);
+    private static bool _ownV2Active;
+    private static bool _enabledAiV2;
 
     /// <summary>Start of a grind run: endpoints that failed last run are tried again.</summary>
-    internal static void ResetForRun() => _latch.Reset();
+    internal static void ResetForRun() {
+        _latch.Reset();
+        _v2LastValues.Clear();
+    }
 
-    internal static string? ActivePreset() => Call("Presets.GetActive", () => Service.BossMod.GetActive(), null);
+    internal static string? ActivePreset() =>
+        Service.BossMod.Mode == BossModControlMode.LegacyPresets
+            ? Call("Presets.GetActive", () => Service.BossMod.GetActive(), null)
+            : null;
 
-    internal static bool IsOwnActive() => ActivePreset() == FateBossModPreset.Name;
+    internal static bool IsOwnActive() => Service.BossMod.Mode switch {
+        BossModControlMode.RebornV2 => _ownV2Active && Call("AI.IsEnabled", () => Service.BossMod.AiIsEnabled(), false),
+        BossModControlMode.LegacyPresets => ActivePreset() == FateBossModPreset.Name,
+        _ => false,
+    };
 
-    /// <summary>Makes the plugin's preset the active one (no-op when it already is).</summary>
+    /// <summary>Activates the plugin's BossMod control (BMR IPCV2 temporary AI settings or legacy preset).</summary>
     internal static void Activate() {
-        if (!Service.BossMod.IsLoaded || IsOwnActive())
+        if (!Service.BossMod.IsLoaded)
+            return;
+
+        var mode = Service.BossMod.Mode;
+        if (mode == BossModControlMode.RebornV2) {
+            if (!_ownV2Active) {
+                foreach (var (path, value) in FateBossModV2.BaseSettings)
+                    ApplyV2Setting(path, value);
+                _ownV2Active = true;
+            }
+            if (!Call("AI.IsEnabled", () => Service.BossMod.AiIsEnabled(), false)) {
+                if (Call("AI.SetEnabled", () => Service.BossMod.AiSetEnabled(true), false))
+                    _enabledAiV2 = true;
+            }
+            return;
+        }
+
+        if (mode != BossModControlMode.LegacyPresets || IsOwnActive())
             return;
         Call("Presets.SetActive", () => Service.BossMod.SetActive(FateBossModPreset.Name), false);
     }
 
-    /// <summary>Clears BossMod's active preset, but only when it is the plugin's own (FateBossModRelease).</summary>
+    /// <summary>Releases BossMod control, but only when this plugin owns it (FateBossModRelease / FateBossModV2).</summary>
     internal static void Release() {
-        if (!Service.BossMod.IsLoaded || !FateBossModRelease.ShouldClearActive(ActivePreset()))
+        if (!Service.BossMod.IsLoaded)
+            return;
+
+        if (FateBossModV2.ShouldReleaseV2(_ownV2Active)) {
+            if (_enabledAiV2) {
+                _enabledAiV2 = false;
+                Call("AI.SetEnabled", () => Service.BossMod.AiSetEnabled(false), false);
+            }
+            Call("Config.ClearTemporary", () => Service.BossMod.ClearTemporaryConfig(FateBossModV2.Owner), 0);
+            _ownV2Active = false;
+            _v2LastValues.Clear();
+            return;
+        }
+
+        if (Service.BossMod.Mode != BossModControlMode.LegacyPresets || !FateBossModRelease.ShouldClearActive(ActivePreset()))
             return;
         Call("Presets.ClearActive", () => Service.BossMod.ClearActive(), false);
     }
 
-    internal static bool SetTransient(string module, string track, string value)
-        => Call("Presets.AddTransientStrategy", () => Service.BossMod.AddTransientStrategy(FateBossModPreset.Name, module, track, value), false);
+    internal static bool SetTransient(string module, string track, string value) {
+        var mode = Service.BossMod.Mode;
+        if (mode == BossModControlMode.RebornV2) {
+            if (FateBossModV2.MapTransient(module, track, value) is not var (path, mapped))
+                return false;
+            return ApplyV2Setting(path, mapped);
+        }
+        if (mode != BossModControlMode.LegacyPresets)
+            return false;
+        return Call("Presets.AddTransientStrategy", () => Service.BossMod.AddTransientStrategy(FateBossModPreset.Name, module, track, value), false);
+    }
 
-    internal static bool ClearTransient(string module, string track)
-        => Call("Presets.ClearTransientStrategy", () => Service.BossMod.ClearTransientStrategy(FateBossModPreset.Name, module, track), false);
+    internal static bool ClearTransient(string module, string track) {
+        var mode = Service.BossMod.Mode;
+        if (mode == BossModControlMode.RebornV2) {
+            if (FateBossModV2.MapClearTransient(module, track) is not var (path, mapped))
+                return false;
+            return ApplyV2Setting(path, mapped);
+        }
+        if (mode != BossModControlMode.LegacyPresets)
+            return false;
+        return Call("Presets.ClearTransientStrategy", () => Service.BossMod.ClearTransientStrategy(FateBossModPreset.Name, module, track), false);
+    }
 
-    internal static bool ClearAllTransient()
-        => Call("Presets.ClearTransientPresetStrategies", () => Service.BossMod.ClearTransientPresetStrategies(FateBossModPreset.Name), false);
+    internal static bool ClearAllTransient() {
+        var mode = Service.BossMod.Mode;
+        if (mode == BossModControlMode.RebornV2) {
+            _v2LastValues.Clear();
+            if (_ownV2Active)
+                ApplyV2Setting("ai.ForbidMovement", "false");
+            return true;
+        }
+        if (mode != BossModControlMode.LegacyPresets)
+            return false;
+        return Call("Presets.ClearTransientPresetStrategies", () => Service.BossMod.ClearTransientPresetStrategies(FateBossModPreset.Name), false);
+    }
+
+    private static bool ApplyV2Setting(string path, string value) {
+        if (_v2LastValues.TryGetValue(path, out var previous) && string.Equals(previous, value, StringComparison.Ordinal))
+            return true;
+        var ok = Call("Config.SetTemporary", () => Service.BossMod.SetTemporaryConfig(FateBossModV2.Owner, path, value), false);
+        if (ok)
+            _v2LastValues[path] = value;
+        return ok;
+    }
 
     private static T Call<T>(string endpoint, Func<T> call, T fallback) {
         if (!Service.BossMod.IsLoaded || !_latch.ShouldCall(endpoint))

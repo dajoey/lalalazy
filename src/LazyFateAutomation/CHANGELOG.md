@@ -1,4 +1,10 @@
-﻿## v0.0.3.20 (2026-12-29) [testing]
+﻿## v0.0.3.21 (2027-01-01) [testing]
+### Changed
+- **Added BossModReborn IPCV2 (7.5.8.40+) support for FATE automovement and targeting.** On BossModReborn 7.5.8.40+, where presets were removed, FATE grinding configures BossModReborn through temporary `LazyFateAutomation`-owned automovement settings (`Config.SetTemporary` / `Config.ClearTemporary` and `AI.SetEnabled`) and restores prior settings on stop or duty entry. Compatibility with original BossMod and BossModReborn 7.5.8.39 and earlier presets is preserved.
+### Notes
+- Testing channel only; the production channel is unchanged. Not verified in play yet.
+
+## v0.0.3.20 (2026-12-29) [testing]
 ### Fixed
 - Fixed Mapping The Realm 2.0+ being rejected as too old: Mapping The Realm 2.0 reset its IPC API version to 1; cross-zone and long-distance routing now accepts Mapping The Realm 2.0+ alongside 1.x (API 6+).
 ### Notes

@@ -165,6 +165,9 @@ public static class ConflictingPluginsChecks
         public bool RetargetingConflicted;
         public bool AiTargetingConflicted;
 
+        /// <summary> Whether the checked BossMod Reborn instance exposes IPCV2 (7.5.8.40+). </summary>
+        public bool IsIpcV2;
+
         /// <summary> Fork (bst1013): BossMod Reborn's active preset at the last check (null = none). </summary>
         public string? ActivePresetName;
 
@@ -229,10 +232,13 @@ public static class ConflictingPluginsChecks
                     $"[ConflictingPlugins] [{Name}] IPC not enabled, " +
                     $"or config updated");
                 Conflicted = false;
+                IsIpcV2 = false;
                 _conflictsInARow = 0;
                 _conflictRegistered = null;
                 return;
             }
+
+            IsIpcV2 = isReborn && IPC.IsIpcV2;
 
             // Fork (bst1013): the combo check runs FIRST and every probe runs on its own, so a
             // failing settings probe can no longer blind the HasEntries check (on stock BMR the

@@ -1,4 +1,10 @@
-﻿## v1.0.4.352 (2026-12-29)
+﻿## v1.0.4.353 (2027-01-01) [testing]
+### Changed
+- **Added BossModReborn IPCV2 (7.5.8.40+) support while preserving compatibility with earlier BossModReborn builds and original BossMod.** Crucible incoming-hit readings, Fight Brain timeline and danger-zone forecasts, dash safety checks, and conflict detection now resolve `BossModReborn.*` endpoints first and fall back to `BossMod.*` when present. Conflict checks on BossModReborn 7.5.8.40+ read automovement, custom queueing, smart targeting, and cooldown-plan execution state through the new configuration, AI, and plan endpoints instead of the removed preset surface.
+### Notes
+- Testing channel only; the production channel is unchanged. Not verified in play yet.
+
+## v1.0.4.352 (2026-12-29)
 ### Fixed
 - **The raidwide regen locks' own cast is no longer rewritten into a plain AoE heal.** While the lock's timed gate was owned, the AoE-heal combo path replaced the lock's Helios Conjunction press with Helios; the lock never saw its regen land and pressed again on every free GCD until the gate's fifteen-second window ran out, so one raidwide could produce three plain AoE heals on a full party and the regen itself landed ten to fourteen seconds late. The lock's press now bypasses combo replacement.
 
