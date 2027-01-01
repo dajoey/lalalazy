@@ -73,6 +73,9 @@ internal static class HubAdapter
 
         ep.Toggle("forlorn", "Prioritize Forlorn Maidens", () => Plugin.Config.PrioritizeForlornMaidens,
             v => { Plugin.Config.PrioritizeForlornMaidens = v; Plugin.Config.Save(); }, group: tuning);
+        ep.Toggle("autoretainer", "Pause for AutoRetainer", () => Plugin.Config.PauseForAutoRetainer,
+            v => { Plugin.Config.PauseForAutoRetainer = v; Plugin.Config.Save(); }, group: tuning,
+            tip: "Visits a summoning bell between FATEs when AutoRetainer reports ready retainers, then returns and resumes.");
         ep.Toggle("swap_zones", "Swap zones when empty", () => Plugin.Config.SwapZones,
             v => { Plugin.Config.SwapZones = v; Plugin.Config.Save(); }, group: tuning,
             tip: "Only matters when no grind mode or zone list is set: a mode or zone list swaps zones on its own.",

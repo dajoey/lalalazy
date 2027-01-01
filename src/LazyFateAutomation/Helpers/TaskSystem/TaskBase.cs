@@ -336,6 +336,22 @@ public abstract class TaskBase : AutoTask {
         await MoveToDirectly(dest, () => Player.WithinRange(dest, tolerance));
     }
 
+    protected async Task MoveDirectlyWithTimeout(Vector3 dest, Func<bool> stopCondition, long timeoutMs) {
+        using var scope = BeginScope("MoveDirectlyWithTimeout");
+        if (stopCondition())
+            return;
+
+        var deadline = Environment.TickCount64 + timeoutMs;
+        using var stop = new OnDispose(() => movement.Enabled = false);
+        while (!stopCondition() && Environment.TickCount64 < deadline) {
+            var isCasting = Player?.IsCasting ?? false;
+            movement.Enabled = !isCasting;
+            if (!isCasting)
+                movement.DesiredPosition = dest;
+            await NextFrame();
+        }
+    }
+
     protected async Task TeleportTo(uint territoryId, FlagMapMarker flag, bool allowSameZoneTeleport = false)
         => await TeleportTo(territoryId, new Vector3(flag.XFloat, 0, flag.YFloat), allowSameZoneTeleport);
 

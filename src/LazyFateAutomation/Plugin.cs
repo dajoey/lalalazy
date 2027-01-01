@@ -46,6 +46,8 @@ public class Plugin : IDalamudPlugin {
         Service.Navmesh = Svc.Navmesh; // Use the initialized Navmesh IPC from Svc
         Service.TextAdvance = new TextAdvanceIpc();
         Service.Gluttony = new GluttonyComboIPC();
+        Service.AutoRetainer = new AutoRetainerIPC();
+        Service.Lifestream = new LifestreamIPC();
         Service.Automation = new Automation();
 
         Mtr = new Lalalazy.MtrNav.MtrNav(pluginInterface, Svc.Log, Svc.ClientState, Svc.Objects, () => Config.UseMappingTheRealm);

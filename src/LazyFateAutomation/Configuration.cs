@@ -81,6 +81,15 @@ public class Configuration : IPluginConfiguration {
     // teleport + vnavmesh path exactly as before. In-zone pathing never uses it. Default on.
     public bool UseMappingTheRealm = true;
 
+    // 0.0.3.23: pause FATE grinding between FATEs to visit a summoning bell when AutoRetainer reports
+    // ready retainers, wait until AutoRetainer finishes (including any postprocess), then return to the
+    // FATE zone and resume. Soft dependency: no-op when AutoRetainer is absent or unloaded. Default on.
+    public bool PauseForAutoRetainer = true;
+
+    // 0.0.3.23: summoning bell destination when pausing for AutoRetainer. Default Auto uses Lifestream's
+    // /li auto priority (Personal Home -> Inn -> Apartment -> FC) and falls back to Mapping the Realm / Inn.
+    public RetainerBellDestination RetainerBellDestination = RetainerBellDestination.Auto;
+
     /// <summary>Newest CHANGELOG version the in-game "What's new" popup has shown (shared LalaChangelog gate).</summary>
     public string? LastSeenChangelogVersion { get; set; }
 

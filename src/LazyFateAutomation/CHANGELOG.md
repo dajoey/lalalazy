@@ -1,4 +1,12 @@
-﻿## v0.0.3.22 (2027-01-01) [testing]
+﻿## v0.0.3.23 (2027-01-01) [testing]
+### Added
+- **Automatic summoning-bell trips when AutoRetainer reports ready retainers.** Between FATEs (out of combat, once any active Twist of Fate buff is spent, and with at least two free inventory slots), the automation saves the current FATE zone, releases BossMod and Gluttony Combo, travels to a summoning bell, waits until AutoRetainer finishes processing retainers (including any retainer postprocess such as Lazy Market Companion), and returns to the saved FATE zone to resume grinding.
+- **Configurable bell destination and toggle.** Adds "Pause for AutoRetainer" (on by default; also exposed in Lazy Hub) and "Summoning bell destination" (`Auto (Lifestream priority)`, `Personal Home`, `Inn`, `Apartment`, `FC Estate`, or `Nearest bell (Mapping the Realm)`) on the Sorting & display settings page. AutoRetainer and Lifestream remain optional soft dependencies; when AutoRetainer is absent or suppressed, FATE grinding runs unchanged.
+- **Loop and stop safety guards.** Full bags, an unreachable bell, or an AutoRetainer run that stops with retainers still ready trigger a five-minute cooldown instead of looping back to the bell. Stopping the FATE bot mid-visit leaves AutoRetainer running cleanly without aborting it.
+### Notes
+- Testing channel only; the production channel is unchanged. Not verified in play yet.
+
+## v0.0.3.22 (2027-01-01) [testing]
 ### Fixed
 - **Characters no longer hover indefinitely above FATEs when Mapping The Realm handles flight (issue #53).** Guarded optional vnavmesh IPC calls that Mapping The Realm's `/mtr vnavipc` compatibility bridge does not register (`Path.SetMovementAllowed`, `Path.GetTolerance`, and `Nav.PathfindCancelAll`), which previously threw `IpcNotReadyError` right before dismount and during stop/teardown, halting FATE automation in mid-air.
 - **Improved landing and dismount handoff with Mapping The Realm 2.0+ (issue #53).** Long same-zone FATE flights and airborne dismounts now use Mapping The Realm 2.0+'s `PathToArea` with `LandAndDismount` when enabled, the local dismount descent falls back to floor queries and is bounded without recursion, and entering an active FATE while still airborne lands and dismounts before engaging.

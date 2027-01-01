@@ -39,6 +39,16 @@ public enum CurrencyFocusFallback {
     Idle, // stay put and wait for focused-currency fates
 }
 
+/// <summary>Where the FATE bot travels to visit a summoning bell when AutoRetainer reports retainers ready.</summary>
+public enum RetainerBellDestination {
+    Auto = 0,          // Lifestream /li auto (uses Lifestream's configured priority: e.g. Personal Home -> Inn -> Apt -> FC)
+    PersonalHome = 1,  // Lifestream /li home
+    Inn = 2,           // Lifestream /li inn
+    Apartment = 3,     // Lifestream /li apt
+    FcEstate = 4,      // Lifestream /li fc
+    NearestBell = 5,   // Mapping the Realm nearest summoning bell (falls back to Lifestream /li inn)
+}
+
 public enum FateSortCriteria {
     HasBonusWithTwist,
     Progress,

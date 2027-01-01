@@ -95,6 +95,13 @@ internal static class Program
                 c.Page(LivePage);
                 c.Run("Engaging", "Engaging", completed: 7, target: 20);
             }),
+        new("live-autoretainer", "Live page while paused for an AutoRetainer bell trip: shows live AutoRetainer status in the footer and run setup card.",
+            FirstUseWidth, FirstUseHeight, c =>
+            {
+                Populate(c);
+                c.Page(LivePage);
+                c.Run("AutoRetainer", "AutoRetainer: processing retainers", completed: 4);
+            }),
         new("live-stopping-narrow", "Running with Stop-when-safe pending ('Stopping'), Gemstones mode with its remaining count, at the narrowest width.",
             NarrowWidth, FirstUseHeight, c =>
             {
@@ -516,7 +523,7 @@ internal static class Program
             foreach (var name in new[]
                      {
                          "FateToolKitWindow.cs", "FateChrome.cs", "FateToolKit.cs", "FateGrindMode.cs", "FateGrind.cs",
-                         "FateZoneLogic.cs", "Configuration.cs", Path.Combine("Helpers", "ImGuiHelpers", "MinimisableWindow.cs"),
+                         "FateZoneLogic.cs", "FateRetainerLogic.cs", "Configuration.cs", Path.Combine("Helpers", "ImGuiHelpers", "MinimisableWindow.cs"),
                      })
             {
                 var file = Path.Combine(plugin, name);

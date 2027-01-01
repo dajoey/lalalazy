@@ -24,7 +24,7 @@ public class FateToolKitWindow : MinimisableWindow
         new(SelectionPage, "Settings", "FATE selection", "Chooses which FATE types the automation may start and target."),
         new(CurrencyPage, "Settings", "Currency focus", "Steers zone swaps toward the selected FATE reward currency."),
         new(ZonesPage, "Settings", "Swap zones", "Controls the real zone pool used by automatic zone rotation."),
-        new(DisplayPage, "Settings", "Sorting & display", "Sets priority order, saved name formatting, and the server bar entry."),
+        new(DisplayPage, "Settings", "Sorting & display", "Sets priority order, travel, AutoRetainer bell trips, and display options."),
     ];
 
     private static readonly (FateRule Rule, string Label)[] FateRuleLabels =
@@ -200,6 +200,9 @@ public class FateToolKitWindow : MinimisableWindow
             return (UiState.Idle, "Automation is stopped");
         if (_tweak.PendingStopWhenSafe)
             return (UiState.Running, "Stopping when the current FATE ends safely");
+        if (_tweak.CurrentState.Equals("AutoRetainer", StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(Service.Automation.Status))
+            return (UiState.Running, Service.Automation.Status);
         return (UiState.Running, _tweak.CurrentState.Equals("Idle", StringComparison.OrdinalIgnoreCase)
             ? "Waiting for an eligible FATE"
             : FateChrome.Humanize(_tweak.CurrentState));
@@ -1186,30 +1189,62 @@ public class FateToolKitWindow : MinimisableWindow
                 FateChrome.Space(16);
                 DrawAddSortPopup(sortOrder);
             },
-            () => FateChrome.Card("display_settings", () =>
+            () =>
             {
-                FateChrome.Section("Display");
-                Setting("show_server_bar", "Show server info bar entry",
-                    () => _tweak.Config.ShowServerBarEntry,
-                    value => _tweak.Config.ShowServerBarEntry = value,
-                    "The FATE bot's On/Off switch in the game's server info bar. Starting from it requires a confirming second click; the game and Umbra can also hide the entry independently.");
-                FateChrome.Divider();
-                Setting("use_mtr", "Use Mapping the Realm for cross-zone travel",
-                    () => _tweak.Config.UseMappingTheRealm,
-                    value => _tweak.Config.UseMappingTheRealm = value,
-                    "Zone swaps, the trip back after a revive and long hauls to a FATE take the route Mapping the Realm plans (walk, fly, ferry or teleport) when that plugin is loaded. It can pause 3-4 seconds to plan. It also lets zone swaps pick zones with no teleport aetheryte, such as The Dravanian Hinterlands. Off, or when the plugin is missing or fails, the aetheryte teleport and vnavmesh run exactly as before. In-zone pathing always stays on vnavmesh.");
-                FateChrome.Divider();
-                FateChrome.Line("Display name format");
-                FateChrome.Space(8);
-                using (FateChrome.FieldStyle(FateChrome.Control))
+                FateChrome.Card("display_settings", () =>
                 {
-                    ImGui.SetNextItemWidth(FateChrome.Avail());
-                    if (ImGui.InputText("###DisplayNameFormat", ref _tweak.Config.DisplayNameFormat, 256))
-                        _tweak.Config.Save();
-                }
-                FateChrome.Space(8);
-                FateChrome.Paragraph("Available tokens: {Level}, {Name}, {Id}, {Progress}, {TimeRemaining}, {Distance}, {State}. Changes save immediately and apply to every FATE row.");
-            }, fill: true));
+                    FateChrome.Section("Display");
+                    Setting("show_server_bar", "Show server info bar entry",
+                        () => _tweak.Config.ShowServerBarEntry,
+                        value => _tweak.Config.ShowServerBarEntry = value,
+                        "The FATE bot's On/Off switch in the game's server info bar. Starting from it requires a confirming second click; the game and Umbra can also hide the entry independently.");
+                    FateChrome.Divider();
+                    Setting("use_mtr", "Use Mapping the Realm for cross-zone travel",
+                        () => _tweak.Config.UseMappingTheRealm,
+                        value => _tweak.Config.UseMappingTheRealm = value,
+                        "Zone swaps, the trip back after a revive and long hauls to a FATE take the route Mapping the Realm plans (walk, fly, ferry or teleport) when that plugin is loaded. It can pause 3-4 seconds to plan. It also lets zone swaps pick zones with no teleport aetheryte, such as The Dravanian Hinterlands. Off, or when the plugin is missing or fails, the aetheryte teleport and vnavmesh run exactly as before. In-zone pathing always stays on vnavmesh.");
+                    FateChrome.Divider();
+                    FateChrome.Line("Display name format");
+                    FateChrome.Space(8);
+                    using (FateChrome.FieldStyle(FateChrome.Control))
+                    {
+                        ImGui.SetNextItemWidth(FateChrome.Avail());
+                        if (ImGui.InputText("###DisplayNameFormat", ref _tweak.Config.DisplayNameFormat, 256))
+                            _tweak.Config.Save();
+                    }
+                    FateChrome.Space(8);
+                    FateChrome.Paragraph("Available tokens: {Level}, {Name}, {Id}, {Progress}, {TimeRemaining}, {Distance}, {State}. Changes save immediately and apply to every FATE row.");
+                });
+                FateChrome.Card("autoretainer_settings", () =>
+                {
+                    FateChrome.Section("AutoRetainer");
+                    Setting("pause_for_autoretainer", "Pause for AutoRetainer",
+                        () => _tweak.Config.PauseForAutoRetainer,
+                        value => _tweak.Config.PauseForAutoRetainer = value,
+                        "Between FATEs (out of combat and after Twist of Fate is spent), travel to a summoning bell when AutoRetainer reports ready retainers, wait until AutoRetainer finishes, and return to the FATE zone. Skips cleanly when AutoRetainer is absent, suppressed, or bags are full.");
+                    if (_tweak.Config.PauseForAutoRetainer)
+                    {
+                        FateChrome.Divider();
+                        FateChrome.Line("Summoning bell destination");
+                        FateChrome.Space(8);
+                        var dest = _tweak.Config.RetainerBellDestination;
+                        ComboField("###RetainerBellDestination",
+                            FateRetainerLogic.DestinationLabel(dest),
+                            Enum.GetValues<RetainerBellDestination>(),
+                            FateRetainerLogic.DestinationLabel,
+                            dest,
+                            selected =>
+                            {
+                                if (dest == selected)
+                                    return;
+                                _tweak.Config.RetainerBellDestination = selected;
+                                _tweak.Config.Save();
+                            });
+                        FateChrome.Space(8);
+                        FateChrome.Paragraph("Auto uses Lifestream's priority order (/li auto) and falls back to Mapping the Realm if Lifestream is unavailable.");
+                    }
+                });
+            });
     }
 
     private bool DrawSortRow(List<FateSortOrder> sortOrder, int index)

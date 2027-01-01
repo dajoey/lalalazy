@@ -47,6 +47,7 @@
     <Compile Include="$(LalaSourceRoot)\src\LazyFateAutomation\Helpers\ImGuiHelpers\MinimisableWindow.cs" Link="Real\MinimisableWindow.cs" />
     <Compile Include="$(LalaSourceRoot)\src\LazyFateAutomation\Configuration.cs" Link="Real\Configuration.cs" />
     <Compile Include="$(LalaSourceRoot)\src\LazyFateAutomation\FateZoneLogic.cs" Link="Real\FateZoneLogic.cs" />
+    <Compile Include="$(LalaSourceRoot)\src\LazyFateAutomation\FateRetainerLogic.cs" Link="Real\FateRetainerLogic.cs" />
     <Compile Include="$(LalaSourceRoot)\src\LazyFateAutomation\Helpers\Utils\FateKinds.cs" Link="Real\FateKinds.cs" />
     <Compile Include="$(LalaSourceRoot)\src\Shared\LalaUiKit\**\*.cs" Link="Real\LalaUiKit\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
