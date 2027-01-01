@@ -22,6 +22,12 @@ public sealed record MtrPositionRequest(uint Territory, Vector3 Position) : MtrR
     public override string Describe() => $"T{Territory} ({Position.X:0},{Position.Y:0},{Position.Z:0})";
 }
 
+/// <summary>An area in a territory (MTR <c>PathToArea</c>), optionally asking MTR 2.0+ to land and dismount on arrival.</summary>
+public sealed record MtrAreaRequest(uint Territory, Vector3 Center, float Radius, bool IncludeHeight = false, bool LandAndDismount = false) : MtrRequest
+{
+    public override string Describe() => $"T{Territory} ({Center.X:0},{Center.Y:0},{Center.Z:0}) r={Radius:0.#}";
+}
+
 /// <summary>An indexed NPC (MTR <c>PathToInteractableById</c> when a territory is given, else <c>PathToEnpc</c>).</summary>
 public sealed record MtrNpcRequest(uint Territory, uint NpcId, string Label = "", float Range = 0f) : MtrRequest
 {
@@ -130,6 +136,19 @@ public sealed class MtrTrip
     public bool IsActive => Phase is MtrPhase.Planning or MtrPhase.Travelling;
 
     public MtrRequest? Request => _request;
+
+    /// <summary>True when MTR answers and exposes MTR 2.0+ endpoints (required for <c>LandAndDismount</c>).</summary>
+    public bool SupportsV2()
+    {
+        try
+        {
+            return _backend.TryProbe(out var api, out var hasV2Endpoint) && api >= MinV2ApiVersion && hasV2Endpoint;
+        }
+        catch
+        {
+            return false;
+        }
+    }
 
     /// <summary>True when MTR answers and speaks an API this client can use.</summary>
     public bool IsAvailable(out string reason)

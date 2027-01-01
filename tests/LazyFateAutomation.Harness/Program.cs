@@ -119,6 +119,7 @@ internal static class Program {
         ApproachTests();
         SortOrderResetTests();
         MappingTheRealmRoutingTests();
+        Issue53MtrLandingAndLegacyIpcTests();
 
         Console.WriteLine($"{_pass} pass, {_fail} fail");
         if (_fail == 0) Console.WriteLine("OK");
@@ -680,6 +681,95 @@ internal static class Program {
             && grind.Contains("await TravelTo(lastZone.RowId, lastPos)"));
         Check("no FateGrind path calls the Mapping the Realm IPC directly (in-fate pathing stays on vnavmesh)",
             !grind.Contains("MappingTheRealmIpc") && !grind.Contains("PathToAsync"));
+    }
+
+    private static void Issue53MtrLandingAndLegacyIpcTests() {
+        Console.WriteLine("-- issue #53: MappingTheRealm legacy vnavipc & flight landing/dismount --");
+        var navIpc = File.ReadAllText(FindSource(Path.Combine("Helpers", "IPC", "vnavmeshIPC.cs"))).Replace("\r\n", "\n");
+        var taskBase = File.ReadAllText(FindSource(Path.Combine("Helpers", "TaskSystem", "TaskBase.cs"))).Replace("\r\n", "\n");
+        var grind = File.ReadAllText(FindSource("FateGrind.cs")).Replace("\r\n", "\n");
+        var toolkit = File.ReadAllText(FindSource("FateToolKit.cs")).Replace("\r\n", "\n");
+
+        // Root cause 1 (issue #53): MTR's /mtr vnavipc omits Path.SetMovementAllowed, Path.GetTolerance, and Nav.PathfindCancelAll.
+        Check("issue #53: NavmeshIPC guards Path.SetMovementAllowed via HasAction (missing in MTR /mtr vnavipc)",
+            navIpc.Contains("vnavmesh.Path.SetMovementAllowed") && navIpc.Contains("HasAction")
+            && navIpc.Contains("FateNavCompat.SafeSetMovementAllowed"));
+        Check("issue #53: NavmeshIPC guards Path.GetTolerance via HasFunction and FateNavCompat.ResolveTolerance (never returns 0f)",
+            navIpc.Contains("vnavmesh.Path.GetTolerance") && navIpc.Contains("HasFunction")
+            && navIpc.Contains("FateNavCompat.ResolveTolerance"));
+        Check("issue #53: NavmeshIPC guards Nav.PathfindCancelAll and exposes StopAndCancel so Stop always runs",
+            navIpc.Contains("vnavmesh.Nav.PathfindCancelAll") && navIpc.Contains("StopAndCancel")
+            && navIpc.Contains("FateNavCompat.SafeStopAndCancel"));
+        Check("issue #53: FateGrind and FateToolKit stop navmesh via StopAndCancel instead of bare PathfindCancelAll()+Stop()",
+            !grind.Contains("Svc.Navmesh.PathfindCancelAll();")
+            && !toolkit.Contains("Svc.Navmesh.PathfindCancelAll();")
+            && grind.Contains("Svc.Navmesh.StopAndCancel()")
+            && toolkit.Contains("Svc.Navmesh.StopAndCancel()"));
+
+        // Root cause 2 (issue #53): direct MTR far-leg routing + Dismount() landing/dismount + airborne engaging guard.
+        Check("issue #53: TaskBase.MoveTo resolves tolerance via FateNavCompat.ResolveTolerance",
+            taskBase.Contains("FateNavCompat.ResolveTolerance(config.Tolerance, Svc.Navmesh.GetTolerance)"));
+        Check("issue #53: TaskBase.MoveTo uses NavigateToArea with landAndDismount when MTR 2.0+ handles a far FATE leg",
+            taskBase.Contains("FateNavCompat.ShouldUseMtrLandAndDismount")
+            && taskBase.Contains("NavigateToArea(")
+            && taskBase.Contains("landAndDismount: true"));
+        Check("issue #53: TaskBase.Dismount tries MTR 2.0+ NavigateToArea landing, falls back to PointOnFloor, and bounds descent without recursion",
+            taskBase.Contains("Svc.Navmesh.PointOnFloor(")
+            && taskBase.Contains("FateNavCompat.ShouldEndDismountDescent(")
+            && taskBase.Contains("allowTeleportIfFaster: false")
+            && !taskBase.Contains("await MoveTo(nearestPoint, MovementConfig.Everything);"));
+        Check("issue #53: FateGrind lands before engaging if already airborne inside an active FATE",
+            grind.Contains("FateNavCompat.ShouldLandBeforeEngaging("));
+
+        // Behavioral tests for FateNavCompat (issue #53).
+        var providerCalled = false;
+        Check("issue #53: ResolveTolerance prefers configured positive tolerance without calling IPC",
+            FateNavCompat.ResolveTolerance(3f, () => { providerCalled = true; return 0.5f; }) == 3f && !providerCalled);
+        Check("issue #53: ResolveTolerance falls back to 0.25f when Path.GetTolerance throws (MTR /mtr vnavipc)",
+            FateNavCompat.ResolveTolerance(null, () => throw new InvalidOperationException("IPC channel not ready")) == FateNavCompat.DefaultWaypointTolerance);
+        Check("issue #53: ResolveTolerance never returns 0f, negative, or NaN (avoids impossible WithinRange)",
+            FateNavCompat.ResolveTolerance(null, () => 0f) == FateNavCompat.DefaultWaypointTolerance
+            && FateNavCompat.ResolveTolerance(null, () => -1f) == FateNavCompat.DefaultWaypointTolerance
+            && FateNavCompat.ResolveTolerance(null, () => float.NaN) == FateNavCompat.DefaultWaypointTolerance);
+        Check("issue #53: ResolveTolerance preserves valid positive provider tolerance",
+            FateNavCompat.ResolveTolerance(null, () => 0.4f) == 0.4f);
+
+        var stopCalled = false;
+        FateNavCompat.SafeStopAndCancel(() => throw new InvalidOperationException("PathfindCancelAll missing"), () => stopCalled = true);
+        Check("issue #53: SafeStopAndCancel still runs Path.Stop when Nav.PathfindCancelAll throws", stopCalled);
+
+        var setAllowedOk = true;
+        try {
+            FateNavCompat.SafeSetMovementAllowed(_ => throw new InvalidOperationException("SetMovementAllowed missing"), true);
+        } catch {
+            setAllowedOk = false;
+        }
+        Check("issue #53: SafeSetMovementAllowed swallows missing-channel exception so MoveTo reaches Dismount()", setAllowedOk);
+
+        Check("issue #53: ShouldEndDismountDescent ends when unmounted or grounded",
+            FateNavCompat.ShouldEndDismountDescent(mounted: false, inFlight: false, isAirDismountable: false, withinTarget: false, isRunning: true, isPathfinding: false, idleMs: 0, elapsedMs: 0)
+            && FateNavCompat.ShouldEndDismountDescent(mounted: true, inFlight: false, isAirDismountable: false, withinTarget: false, isRunning: true, isPathfinding: false, idleMs: 0, elapsedMs: 0));
+        Check("issue #53: ShouldEndDismountDescent ends when air-dismountable within target",
+            FateNavCompat.ShouldEndDismountDescent(mounted: true, inFlight: true, isAirDismountable: true, withinTarget: true, isRunning: true, isPathfinding: false, idleMs: 0, elapsedMs: 200));
+        Check("issue #53: ShouldEndDismountDescent stays active while flying down toward ground",
+            !FateNavCompat.ShouldEndDismountDescent(mounted: true, inFlight: true, isAirDismountable: false, withinTarget: false, isRunning: true, isPathfinding: false, idleMs: 0, elapsedMs: 2000)
+            && !FateNavCompat.ShouldEndDismountDescent(mounted: true, inFlight: true, isAirDismountable: false, withinTarget: false, isRunning: false, isPathfinding: true, idleMs: 0, elapsedMs: 2000));
+        Check("issue #53: ShouldEndDismountDescent exits when idle >= 1500ms (empty route or 0.25y hover) or elapsed >= 15s",
+            FateNavCompat.ShouldEndDismountDescent(mounted: true, inFlight: true, isAirDismountable: false, withinTarget: false, isRunning: false, isPathfinding: false, idleMs: 1500, elapsedMs: 2000)
+            && FateNavCompat.ShouldEndDismountDescent(mounted: true, inFlight: true, isAirDismountable: false, withinTarget: false, isRunning: true, isPathfinding: false, idleMs: 0, elapsedMs: 15000));
+
+        Check("issue #53: ShouldUseMtrLandAndDismount requires MTR available, v2 support, and Dismount option",
+            FateNavCompat.ShouldUseMtrLandAndDismount(true, true, true)
+            && !FateNavCompat.ShouldUseMtrLandAndDismount(false, true, true)
+            && !FateNavCompat.ShouldUseMtrLandAndDismount(true, false, true)
+            && !FateNavCompat.ShouldUseMtrLandAndDismount(true, true, false));
+
+        Check("issue #53: ShouldLandBeforeEngaging lands only while airborne inside an unfinished FATE",
+            FateNavCompat.ShouldLandBeforeEngaging(inFate: true, fateProgress: 0, inFlight: true)
+            && FateNavCompat.ShouldLandBeforeEngaging(inFate: true, fateProgress: 99, inFlight: true)
+            && !FateNavCompat.ShouldLandBeforeEngaging(inFate: true, fateProgress: 100, inFlight: true)
+            && !FateNavCompat.ShouldLandBeforeEngaging(inFate: true, fateProgress: 50, inFlight: false)
+            && !FateNavCompat.ShouldLandBeforeEngaging(inFate: false, fateProgress: 0, inFlight: true));
     }
 
     private static string FindSource(string file) {

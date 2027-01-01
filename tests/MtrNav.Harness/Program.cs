@@ -243,6 +243,32 @@ Check("territory: MTR absent -> refused (legacy path)", !absent.Begin(new MtrTer
         navPath == null ? "MtrNav.cs not found" : "missing v2 endpoint probe");
 }
 
+{
+    var b2 = new FakeBackend { Api = 1, HasV2Endpoint = true };
+    var t2 = new MtrTrip(b2);
+    Check("SupportsV2: true for MTR 2.0+ (Api=1 + v2 endpoint)", t2.SupportsV2());
+
+    var b1 = new FakeBackend { Api = 6, HasV2Endpoint = false };
+    var t1 = new MtrTrip(b1);
+    Check("SupportsV2: false for MTR 1.x (Api=6 without v2 endpoint)", !t1.SupportsV2());
+
+    var bOff = new FakeBackend { Loaded = false };
+    Check("SupportsV2: false when unloaded", !new MtrTrip(bOff).SupportsV2());
+
+    var bErr = new FakeBackend { ProbeThrows = true };
+    Check("SupportsV2: false when probe throws", !new MtrTrip(bErr).SupportsV2());
+
+    var areaReq = new MtrAreaRequest(1188, new Vector3(10, 20, 30), 3f, IncludeHeight: false, LandAndDismount: true);
+    var began = t2.Begin(areaReq);
+    Check("MtrAreaRequest with LandAndDismount starts cleanly and forwards request",
+        began.Started && t2.Phase == MtrPhase.Planning && b2.LastRequest is MtrAreaRequest { LandAndDismount: true, Radius: 3f });
+    t2.Poll(progressed: true);
+    Check("MtrAreaRequest moves Planning -> Travelling", t2.Phase == MtrPhase.Travelling);
+    b2.Complete();
+    t2.Poll(progressed: true);
+    Check("MtrAreaRequest completes as Arrived", t2.Phase == MtrPhase.Arrived);
+}
+
 Console.WriteLine($"MtrNav.Harness: {pass} pass, {fail} fail");
 return fail == 0 ? 0 : 1;
 
@@ -255,6 +281,7 @@ sealed class FakeBackend : IMtrBackend
     public bool ProbeThrows;
     public bool StartThrows;
     public int Starts;
+    public MtrRequest? LastRequest;
     public int Stops;
     private TaskCompletionSource? _tcs;
 
@@ -272,6 +299,7 @@ sealed class FakeBackend : IMtrBackend
     {
         if (StartThrows) throw new InvalidOperationException("nope");
         Starts++;
+        LastRequest = request;
         _tcs = new TaskCompletionSource();
         return _tcs.Task;
     }

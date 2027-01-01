@@ -82,7 +82,7 @@ public class FateToolKit : IFateGrindRunState {
                 CurrentState = "Idle";
                 FateBossModControl.Release(); // clears BossMod's active preset only if it is the grind's own
                 try { Service.Gluttony?.Release(); } catch (Exception ex) { Svc.Log.PrintWarning($"Failed to release Gluttony Combo: {ex.Message}"); }
-                try { Svc.Navmesh.PathfindCancelAll(); Svc.Navmesh.Stop(); } catch (Exception ex) { Svc.Log.PrintWarning($"Failed to stop vnavmesh: {ex.Message}"); }
+                try { Svc.Navmesh.StopAndCancel(); } catch (Exception ex) { Svc.Log.PrintWarning($"Failed to stop vnavmesh: {ex.Message}"); }
                 Service.Automation.Stop();
                 RunUntilCompleted = null;
             }

@@ -23,7 +23,7 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
         _focusPoolSnapshot = null;
         FateBossModControl.ResetForRun();
         using var stop = new OnDispose(() => {
-            try { Svc.Navmesh.PathfindCancelAll(); Svc.Navmesh.Stop(); } catch { }
+            try { Svc.Navmesh.StopAndCancel(); } catch { }
             try { Svc.TextAdvance.DisableExternalControl(tweak.Name); } catch { }
         });
         try {
@@ -75,6 +75,13 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
                         await HandleNoFates();
                         break;
                     default:
+                        if (FateNavCompat.ShouldLandBeforeEngaging(
+                                PublicEvent.CurrentFate is not null,
+                                PublicEvent.CurrentFate?.Progress ?? 100,
+                                Svc.Condition[ConditionFlag.InFlight])) {
+                            await Dismount();
+                            break;
+                        }
                         await HandleCombatStuckDetection();
                         await NextFrame();
                         break;
@@ -309,6 +316,10 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
         _focusedEmptyZones.Clear(); // the pool found something to run: the next empty stretch starts a fresh lap
 
         if (Player.DistanceTo(NextFate.Position) <= NextFate.Radius * 0.5f) {
+            if (NextFate.State == FateState.Running && Svc.Condition[ConditionFlag.InFlight]) {
+                await Dismount();
+                return;
+            }
             if (NextFate is { State: FateState.Preparing, MotivationNpcId: not 0xE0000000 } && PublicEvent.Fates.Any(f => f.Id == NextFate.Id)) {
                 await ActivateFate();
             } else {
@@ -645,7 +656,7 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
     /// </summary>
     private void PauseForDuty() {
         NextFate = null;
-        try { Svc.Navmesh.PathfindCancelAll(); Svc.Navmesh.Stop(); } catch (Exception ex) { Log($"Failed to stop vnavmesh: {ex.Message}"); }
+        try { Svc.Navmesh.StopAndCancel(); } catch (Exception ex) { Log($"Failed to stop vnavmesh: {ex.Message}"); }
 
         // Only our own preset is cleared: AutoDuty sets its preset on duty entry and must keep it.
         FateBossModControl.ClearAllTransient();

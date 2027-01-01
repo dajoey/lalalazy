@@ -179,14 +179,24 @@ public abstract class TaskBase : AutoTask {
     protected async Task MoveTo(Vector3 dest, MovementConfig config, bool allowTeleportIfFaster = true, Func<bool>? stopCondition = null, Func<Task>? onStopReached = null) {
         using var scope = BeginScope("MoveTo");
         await WaitUntil(() => Player.Available, "WaitingForPlayer");
-        var tolerance = config.Tolerance ?? Svc.Navmesh.GetTolerance();
-        if (Player.WithinRange(dest, tolerance))
+        var tolerance = FateNavCompat.ResolveTolerance(config.Tolerance, Svc.Navmesh.GetTolerance);
+        if (Player.WithinRange(dest, tolerance)) {
+            if (config.Movement.HasFlag(MovementOptions.Dismount) && Player.Mounted)
+                await Dismount();
             return;
+        }
 
         var farLeg = allowTeleportIfFaster && Coords.IsTeleportingFaster(dest);
         if (FateZoneLogic.RouteFarLegViaMtr(allowTeleportIfFaster, farLeg, FateZones.MtrOn)) {
             // A long leg: MTR's shortest-route planner decides walk / fly / teleport instead of the fixed aetheryte rule.
-            var leg = await MtrTravel((mtr, fail) => mtr.NavigateTo(Svc.ClientState.TerritoryType, dest, fail), stopCondition);
+            // On MTR 2.0+, request LandAndDismount via PathToArea when this move wants to dismount (issue #53).
+            var useAreaLand = FateNavCompat.ShouldUseMtrLandAndDismount(
+                FateZones.MtrOn,
+                Plugin.Mtr?.SupportsV2 == true,
+                config.Movement.HasFlag(MovementOptions.Dismount));
+            var leg = await MtrTravel((mtr, fail) => useAreaLand
+                ? mtr.NavigateToArea(Svc.ClientState.TerritoryType, dest, MathF.Max(tolerance, 1f), includeHeight: false, landAndDismount: true, fail)
+                : mtr.NavigateTo(Svc.ClientState.TerritoryType, dest, fail), stopCondition);
             if (leg == MtrLeg.Stopped) {
                 Svc.Navmesh.Stop();
                 if (onStopReached is not null)
@@ -195,8 +205,8 @@ public abstract class TaskBase : AutoTask {
             }
             if (leg == MtrLeg.Arrived) {
                 farLeg = false; // vnavmesh finishes the last stretch (usually nothing)
-                if (Player.WithinRange(dest, tolerance)) {
-                    if (config.Movement.HasFlag(MovementOptions.Dismount))
+                if (Player.WithinRange(dest, tolerance) || (!Player.Mounted && Player.FlatDistanceTo(dest) <= tolerance)) {
+                    if (config.Movement.HasFlag(MovementOptions.Dismount) && Player.Mounted)
                         await Dismount();
                     return;
                 }
@@ -520,28 +530,68 @@ public abstract class TaskBase : AutoTask {
         using var scope = BeginScope("Dismount");
         if (Player is null || !Player.Mounted) return;
 
-        if (Svc.Navmesh.NearestPointReachable(Player.Position) is { } nearestPoint)
-            await MoveTo(nearestPoint, MovementConfig.Everything);
-        else
-            Warning($"No nearest landable point found from {Player.Position}. Dismounting may fail");
+        // If airborne and MTR 2.0+ is enabled & available, let MTR land on verified ground and dismount natively (issue #53).
+        if (Player.InFlight && FateNavCompat.ShouldUseMtrLandAndDismount(FateZones.MtrOn, Plugin.Mtr?.SupportsV2 == true, wantsDismount: true)) {
+            Status = "Landing (Mapping the Realm)";
+            var anchor = Player.Position;
+            var leg = await MtrTravel((mtr, fail) =>
+                mtr.NavigateToArea(Svc.ClientState.TerritoryType, anchor, 8f, includeHeight: false, landAndDismount: true, fail));
+            if (Player is null || !Player.Mounted)
+                return;
+            Log($"MTR landing leg ended as {leg} (mounted={Player.Mounted}, inFlight={Player.InFlight}); falling back to local dismount.");
+        }
+
+        // Descend to ground while airborne: check NearestPointReachable first, then PointOnFloor for hovers > 5y above ground.
+        // Run without MovementOptions.Dismount (no recursion), without teleporting, and with a bounded stopCondition.
+        if (Player.InFlight) {
+            var landingPoint = Svc.Navmesh.NearestPointReachable(Player.Position)
+                ?? Svc.Navmesh.PointOnFloor(Player.Position, allowUnlandable: false, halfExtentXZ: 5f);
+            if (landingPoint is { } nearestPoint) {
+                var startedAt = Environment.TickCount64;
+                var lastActiveAt = startedAt;
+                var landingTol = FateNavCompat.ResolveTolerance(null, Svc.Navmesh.GetTolerance);
+                await MoveTo(nearestPoint,
+                    new MovementConfig(landingTol, MovementOptions.Mount | MovementOptions.Fly, PathingStrategy.Auto),
+                    allowTeleportIfFaster: false,
+                    stopCondition: () => {
+                        if (Player is null) return true;
+                        var now = Environment.TickCount64;
+                        var running = Svc.Navmesh.IsRunning();
+                        var pathing = Svc.Navmesh.PathfindingInProgress;
+                        if (running || pathing) lastActiveAt = now;
+                        return FateNavCompat.ShouldEndDismountDescent(
+                            Player.Mounted, Player.InFlight, Player.IsAirDismountable,
+                            Player.WithinRange(nearestPoint, MathF.Max(landingTol, 1.5f)),
+                            running, pathing, now - lastActiveAt, now - startedAt);
+                    });
+            }
+            else
+                Warning($"No nearest landable point found from {Player.Position}. Dismounting may fail");
+        }
 
         Status = "Dismounting";
-        while (Player.Mounted) {
-            // we are assuming from here on out that you cannot possibly be above ground that is unlandable
-            if (Player.InFlight && !Player.IsAirDismountable) {
-                Log($"Descending");
-                ActionManager.UseAction(ActionType.GeneralAction, 23); // TODO: find a force ground function
-                // await WaitWhile(() => Player.InFlight || !Player.IsAirDismountable, "WaitForGround");
+        var dismountStart = Environment.TickCount64;
+        var nextActionAt = 0L;
+        while (Player is not null && Player.Mounted) {
+            var now = Environment.TickCount64;
+            if (now - dismountStart >= FateNavCompat.DismountLoopTimeoutMs) {
+                Warning($"Dismount timed out after {FateNavCompat.DismountLoopTimeoutMs / 1000}s (inFlight={Player.InFlight}, airDismountable={Player.IsAirDismountable}, pos={Player.Position})");
+                break;
             }
-            else if (Player.InFlight && Player.IsAirDismountable) {
-                Log($"Air Dismount");
-                GameMain.ExecuteLocationCommand(LocationCommandFlag.Dismount, Player.Position, (int)Player.PackedRotation);
-                //await WaitWhile(() => Player.Mounted, "WaitForDismount");
-            }
-            else if (Player.Mounted && !Player.InFlight) {
-                Log($"Ground Dismount");
-                GameMain.ExecuteCommand(CommandFlag.Dismount, 1);
-                //await WaitWhile(() => Player.Mounted, "WaitForDismount");
+            if (now >= nextActionAt) {
+                nextActionAt = now + 250;
+                if (Player.InFlight && !Player.IsAirDismountable) {
+                    Log("Descending");
+                    ActionManager.UseAction(ActionType.GeneralAction, 23);
+                }
+                else if (Player.InFlight && Player.IsAirDismountable) {
+                    Log("Air Dismount");
+                    GameMain.ExecuteLocationCommand(LocationCommandFlag.Dismount, Player.Position, (int)Player.PackedRotation);
+                }
+                else if (Player.Mounted && !Player.InFlight) {
+                    Log("Ground Dismount");
+                    GameMain.ExecuteCommand(CommandFlag.Dismount, 1);
+                }
             }
             await NextFrame();
         }

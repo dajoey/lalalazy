@@ -1,3 +1,4 @@
+using Dalamud.Plugin.Ipc;
 using ECommons.EzIpcManager;
 using System.Threading;
 using System.Threading.Tasks;
@@ -9,8 +10,21 @@ namespace LazyFateAutomation.Helpers.IPC;
 public class NavmeshIPC : BaseIPC {
     public override string Name => "vnavmesh";
     public override string Repo => Veyn;
-    
-    public NavmeshIPC() => EzIPC.Init(this, Name);
+
+    // Optional channels omitted by Mapping The Realm's /mtr vnavipc compatibility bridge.
+    // Checking HasFunction/HasAction avoids IpcNotReadyError crashes on flight completion, dismount, and stop (issue #53).
+    private readonly ICallGateSubscriber<float> _getToleranceSub;
+    private readonly ICallGateSubscriber<bool, object> _setMovementAllowedSub;
+    private readonly ICallGateSubscriber<object> _pathfindCancelAllSub;
+    private readonly ICallGateSubscriber<object> _stopSub;
+
+    public NavmeshIPC() {
+        EzIPC.Init(this, Name);
+        _getToleranceSub = Svc.PluginInterface.GetIpcSubscriber<float>("vnavmesh.Path.GetTolerance");
+        _setMovementAllowedSub = Svc.PluginInterface.GetIpcSubscriber<bool, object>("vnavmesh.Path.SetMovementAllowed");
+        _pathfindCancelAllSub = Svc.PluginInterface.GetIpcSubscriber<object>("vnavmesh.Nav.PathfindCancelAll");
+        _stopSub = Svc.PluginInterface.GetIpcSubscriber<object>("vnavmesh.Path.Stop");
+    }
 
     [EzIPC("Nav.IsReady")] private readonly Func<bool> IsReadyFunc;
     public bool IsReady => IsReadyFunc != null && IsReadyFunc();
@@ -26,7 +40,12 @@ public class NavmeshIPC : BaseIPC {
     [EzIPC("Nav.%m")] public readonly Func<Vector3, Vector3, bool, float, List<Vector3>> PathfindWithTolerance;
     /// <summary> Vector3 from, Vector3 to, bool fly, CancellationToken cancel </summary>
     [EzIPC("Nav.%m")] public readonly Func<Vector3, Vector3, bool, CancellationToken, List<Vector3>> PathfindCancelable;
-    [EzIPC("Nav.%m")] public readonly Action PathfindCancelAll;
+    public void PathfindCancelAll() {
+        try {
+            if (_pathfindCancelAllSub != null && _pathfindCancelAllSub.HasAction)
+                _pathfindCancelAllSub.InvokeAction();
+        } catch { }
+    }
     [EzIPC("Nav.%m")] public readonly Func<bool> NavPathfindInProgress;
     [EzIPC("Nav.%m")] public readonly Func<int> PathfindNumQueued;
     [EzIPC("Nav.%m")] public readonly Func<bool> IsAutoLoad;
@@ -50,17 +69,28 @@ public class NavmeshIPC : BaseIPC {
 
     /// <summary> List<Vector3> waypoints, bool fly </summary>
     [EzIPC("Path.%m")] public readonly Action<List<Vector3>, bool> MoveTo;
-    [EzIPC("Path.%m")] public readonly Action Stop;
+    public void Stop() {
+        try {
+            if (_stopSub != null && _stopSub.HasAction)
+                _stopSub.InvokeAction();
+        } catch { }
+    }
+    public void StopAndCancel() => FateNavCompat.SafeStopAndCancel(PathfindCancelAll, Stop);
     [EzIPC("Path.%m")] public readonly Func<bool> IsRunning;
     [EzIPC("Path.%m")] public readonly Func<int> NumWaypoints;
     [EzIPC("Path.%m")] public readonly Func<List<Vector3>> ListWaypoints;
     [EzIPC("Path.%m")] public readonly Func<bool> GetMovementAllowed;
-    [EzIPC("Path.%m")] public readonly Action<bool> SetMovementAllowed;
+    public void SetMovementAllowed(bool allowed) =>
+        FateNavCompat.SafeSetMovementAllowed(a => {
+            if (_setMovementAllowedSub != null && _setMovementAllowedSub.HasAction)
+                _setMovementAllowedSub.InvokeAction(a);
+        }, allowed);
     [EzIPC("Path.%m")] public readonly Func<bool> GetAlignCamera;
     [EzIPC("Path.%m")] public readonly Action<bool> SetAlignCamera;
 
-    [EzIPC("Path.GetTolerance")] private readonly Func<float> GetToleranceFunc;
-    public float GetTolerance() => GetToleranceFunc != null ? GetToleranceFunc() : 0f;
+    public float GetTolerance() =>
+        FateNavCompat.ResolveTolerance(null, () =>
+            _getToleranceSub != null && _getToleranceSub.HasFunction ? _getToleranceSub.InvokeFunc() : 0f);
     [EzIPC("Path.%m")] public readonly Action<float> SetTolerance;
 
     [EzIPC("SimpleMove.PathfindAndMoveTo")] private readonly Func<Vector3, bool, bool> PathfindAndMoveToFunc;

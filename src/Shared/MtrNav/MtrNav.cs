@@ -44,6 +44,9 @@ public sealed class MtrNav : IDisposable
     /// <summary>The plugin's own "use MappingTheRealm" setting is on AND MTR answers with a usable API.</summary>
     public bool IsAvailable => _enabled() && _trip.IsAvailable(out _);
 
+    /// <summary>True when MTR is enabled, loaded, and exposes MTR 2.0+ endpoints (supports LandAndDismount).</summary>
+    public bool SupportsV2 => _enabled() && _trip.SupportsV2();
+
     /// <summary>Why <see cref="IsAvailable"/> is false (setting off / MTR missing / too old); empty when available.</summary>
     public string UnavailableReason
     {
@@ -67,6 +70,10 @@ public sealed class MtrNav : IDisposable
 
     public MtrBegin NavigateTo(uint territory, Vector3 position, Action<string>? onFailed = null, Action? onArrived = null) =>
         Begin(new MtrPositionRequest(territory, position), onFailed, onArrived);
+
+    /// <summary>Travel to an area (MTR <c>PathToArea</c>); on MTR 2.0+, <paramref name="landAndDismount"/> lands and dismounts on arrival.</summary>
+    public MtrBegin NavigateToArea(uint territory, Vector3 center, float radius, bool includeHeight = false, bool landAndDismount = false, Action<string>? onFailed = null, Action? onArrived = null) =>
+        Begin(new MtrAreaRequest(territory, center, radius, includeHeight, landAndDismount), onFailed, onArrived);
 
     /// <summary>Enter a whole territory (MTR <c>PathToTerritory</c>); arrives anywhere inside it.</summary>
     public MtrBegin NavigateToTerritory(uint territory, string label = "", Action<string>? onFailed = null, Action? onArrived = null) =>
@@ -149,6 +156,8 @@ public sealed class MtrNav : IDisposable
         {
             MtrTerritoryRequest t => _ipc.PathToTerritoryAsync(t.Territory, token),
             MtrPositionRequest p => _ipc.PathToAsync(p.Territory, p.Position, token),
+            MtrAreaRequest a => _ipc.PathToAreaAsync(a.Territory, a.Center, a.Radius, a.IncludeHeight, token,
+                a.LandAndDismount ? new MappingTheRealm.Ipc.MovementOptions { LandAndDismount = true } : null),
             MtrNpcRequest n when n.Territory != 0 => _ipc.PathToInteractableAsync(n.Territory, n.NpcId, token, n.Range),
             MtrNpcRequest n => _ipc.PathToEnpcAsync(n.NpcId, token),
             MtrNearestEobjRequest e => _ipc.PathToNearestEobjAsync(e.EobjIds, token),
