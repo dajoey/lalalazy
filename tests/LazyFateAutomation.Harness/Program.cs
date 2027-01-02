@@ -121,6 +121,8 @@ internal static class Program {
         MappingTheRealmRoutingTests();
         Issue53MtrLandingAndLegacyIpcTests();
         AutoRetainerPauseResumeTests();
+        MtrStopToNavmeshHandoffTests();
+        ChainFateFollowUpTests();
 
         Console.WriteLine($"{_pass} pass, {_fail} fail");
         if (_fail == 0) Console.WriteLine("OK");
@@ -952,6 +954,302 @@ internal static class Program {
             && grind.Contains("await ReturnToFateZone(returnTerritoryId)")
             && grind.Contains("IsBellInInteractRange(")
             && !grind.Contains("AbortAllTasks"));
+    }
+
+    private static void MtrStopToNavmeshHandoffTests() {
+        Console.WriteLine("-- MTR stop-to-vnavmesh handoff race & silent-stop resilience (0.0.3.24) --");
+        var taskBase = File.ReadAllText(FindSource(Path.Combine("Helpers", "TaskSystem", "TaskBase.cs"))).Replace("\r\n", "\n");
+        var grind = File.ReadAllText(FindSource("FateGrind.cs")).Replace("\r\n", "\n");
+
+        // Regression (2027-01-02 Heritage Found 10:20:27 & 11:04:49):
+        // MtrTravel stopped MTR with fire-and-forget mtr.Stop() and immediately returned MtrLeg.Stopped
+        // on the same frame, so ActivateFate -> MoveTo called vnavmesh.SimpleMove.PathfindAndMoveTo while
+        // MTR's TravelHost.IsPathing was still true (~12 ms before routeQueue.Release), causing
+        // LegacyNavigationIpc.CanMove() to return false and killing FateGrind silently.
+        Check("MtrTravel drains MTR stop completion via StopMtrAndDrain before returning Stopped",
+            taskBase.Contains("StopMtrAndDrain(")
+            && taskBase.Contains("mtr.StopAsync()")
+            && taskBase.Contains("mtr.IsBackendPathing")
+            && taskBase.Contains("FateNavCompat.ShouldContinueMtrStopDrain("));
+
+        Check("TaskBase.MoveTo starts and resumes navmesh via guarded TryStartNavmeshMove and scopes IsNavmeshMoving",
+            taskBase.Contains("TryStartNavmeshMove(")
+            && taskBase.Contains("FateNavCompat.TryStartPathfindAsync(")
+            && taskBase.Contains("protected bool IsNavmeshMoving")
+            && taskBase.Contains("IsNavmeshMoving = true;")
+            && !taskBase.Contains("ErrorIf(!Svc.Navmesh.PathfindAndMoveTo("));
+
+        Check("TaskBase.Dismount catches NavmeshStartException so local descent start failure falls through to dismount loop",
+            taskBase.Contains("catch (NavmeshStartException"));
+
+        Check("FateGrind.MoveTracker suppresses stuck detection during MTR or pre-navmesh phases via ShouldSuppressMoveTrackerStuck",
+            grind.Contains("FateNavCompat.ShouldSuppressMoveTrackerStuck(")
+            && grind.Contains("progress.CheckStuck(Player.Position, IsNavmeshMoving)"));
+
+        Check("FateGrind.ActivateFate re-validates fate/NPC after MoveTo, preserves cancellation, and checks GetFateById before .State",
+            !grind.Contains("Error($\"Something weird happened with the activation npc")
+            && grind.Contains("PublicEvent.GetFateById(liveFate.Id) is not { } refreshedFate")
+            && grind.Contains("PublicEvent.GetFateById(refreshedFate.Id) is not { } current || current.State == FateState.Running")
+            && grind.Contains("catch (OperationCanceledException)")
+            && Regex.IsMatch(grind, @"catch \(Exception ex\)\s*\{\s*//[^\n]*\n\s*if \(PublicEvent\.GetFateById\(refreshedFate\.Id\) is not \{ \} current"));
+
+        Check("FateGrind.Execute recovers from transient NavmeshStartException up to MaxConsecutiveNavStartFailures",
+            grind.Contains("catch (NavmeshStartException")
+            && grind.Contains("FateNavCompat.MaxConsecutiveNavStartFailures"));
+
+        Check("FateGrind.Execute catch-all uses structured logging, prefixed chat error, and sets tweak.Running = false",
+            grind.Contains("Svc.Log.Error(ex, \"{Message}\", msg);")
+            && grind.Contains("IChatGuiExtensions.PrintError(Svc.Chat,")
+            && !Regex.IsMatch(grind, @"Error\(\$""Error: \{ex\}""\);\s*tweak\.Running = false;"));
+
+        // Behavioral tests for FateNavCompat MTR-stop drain, MoveTracker suppression & PathfindAndMoveTo handoff retries.
+        Check("ShouldContinueMtrStopDrain waits while stopTask is pending or MTR IsPathing is true under 3s timeout",
+            FateNavCompat.ShouldContinueMtrStopDrain(stopTaskPending: true, mtrBackendPathing: true, elapsedMs: 0)
+            && FateNavCompat.ShouldContinueMtrStopDrain(stopTaskPending: true, mtrBackendPathing: false, elapsedMs: 12)
+            && FateNavCompat.ShouldContinueMtrStopDrain(stopTaskPending: false, mtrBackendPathing: true, elapsedMs: 12)
+            && !FateNavCompat.ShouldContinueMtrStopDrain(stopTaskPending: false, mtrBackendPathing: false, elapsedMs: 12)
+            && !FateNavCompat.ShouldContinueMtrStopDrain(stopTaskPending: true, mtrBackendPathing: true, elapsedMs: FateNavCompat.MtrStopDrainTimeoutMs));
+
+        Check("ShouldWaitBeforePathfindStart waits while MTR pathing or vnavmesh pathfinding is active, bounded at 3s",
+            FateNavCompat.ShouldWaitBeforePathfindStart(mtrBackendPathing: true, pathfindingInProgress: false, elapsedMs: 0)
+            && FateNavCompat.ShouldWaitBeforePathfindStart(mtrBackendPathing: false, pathfindingInProgress: true, elapsedMs: 500)
+            && !FateNavCompat.ShouldWaitBeforePathfindStart(mtrBackendPathing: false, pathfindingInProgress: false, elapsedMs: 0)
+            && !FateNavCompat.ShouldWaitBeforePathfindStart(mtrBackendPathing: true, pathfindingInProgress: true, elapsedMs: FateNavCompat.MtrStopDrainTimeoutMs));
+
+        Check("ShouldSuppressMoveTrackerStuck stands down during MTR or pre-navmesh phases and engages during active navmesh travel",
+            FateNavCompat.ShouldSuppressMoveTrackerStuck(mtrBusy: true, mtrBackendPathing: false, isNavmeshMoving: false)
+            && FateNavCompat.ShouldSuppressMoveTrackerStuck(mtrBusy: false, mtrBackendPathing: true, isNavmeshMoving: true)
+            && FateNavCompat.ShouldSuppressMoveTrackerStuck(mtrBusy: false, mtrBackendPathing: false, isNavmeshMoving: false)
+            && !FateNavCompat.ShouldSuppressMoveTrackerStuck(mtrBusy: false, mtrBackendPathing: false, isNavmeshMoving: true));
+
+        // Simulate the exact 12ms Heritage Found handoff race: MTR IsPathing stays true for 1 tick,
+        // then PathfindAndMoveTo rejects once transiently, then succeeds on the next attempt.
+        {
+            var tick = 0;
+            var startCalls = 0;
+            var waits = 0;
+            var res = FateNavCompat.TryStartPathfindAsync(
+                isBlocked: () => tick == 0,
+                startPathfind: () => { startCalls++; return tick >= 2; },
+                stopCondition: null,
+                waitBeforeRetry: () => { waits++; tick++; return Task.CompletedTask; }).GetAwaiter().GetResult();
+            Check("TryStartPathfindAsync recovers when MTR clears on next tick and PathfindAndMoveTo succeeds on retry",
+                res == FateNavCompat.NavStartResult.Started && startCalls == 2 && waits == 2);
+        }
+
+        // Immediate success on first attempt performs zero retry waits.
+        {
+            var waits = 0;
+            var res = FateNavCompat.TryStartPathfindAsync(
+                isBlocked: () => false,
+                startPathfind: () => true,
+                stopCondition: null,
+                waitBeforeRetry: () => { waits++; return Task.CompletedTask; }).GetAwaiter().GetResult();
+            Check("TryStartPathfindAsync returns Started with zero waits when unblocked",
+                res == FateNavCompat.NavStartResult.Started && waits == 0);
+        }
+
+        // Stop condition already true on attempt 0 returns Stopped with zero start/wait calls.
+        {
+            var startCalls = 0;
+            var waits = 0;
+            var res = FateNavCompat.TryStartPathfindAsync(
+                isBlocked: () => false,
+                startPathfind: () => { startCalls++; return true; },
+                stopCondition: () => true,
+                waitBeforeRetry: () => { waits++; return Task.CompletedTask; }).GetAwaiter().GetResult();
+            Check("TryStartPathfindAsync returns Stopped immediately when stopCondition is already true on attempt 0",
+                res == FateNavCompat.NavStartResult.Stopped && startCalls == 0 && waits == 0);
+        }
+
+        // Stop condition firing mid-retry returns Stopped without exhausting retries.
+        {
+            var stopFired = false;
+            var waits = 0;
+            var res = FateNavCompat.TryStartPathfindAsync(
+                isBlocked: () => true,
+                startPathfind: () => true,
+                stopCondition: () => stopFired,
+                waitBeforeRetry: () => { waits++; stopFired = true; return Task.CompletedTask; }).GetAwaiter().GetResult();
+            Check("TryStartPathfindAsync returns Stopped early when stopCondition becomes true during retry",
+                res == FateNavCompat.NavStartResult.Stopped && waits == 1);
+        }
+
+        // Stop condition flipping to true during the final attempt's startPathfind() returns Stopped (not Exhausted).
+        {
+            var stopFired = false;
+            var res = FateNavCompat.TryStartPathfindAsync(
+                isBlocked: () => false,
+                startPathfind: () => { stopFired = true; return false; },
+                stopCondition: () => stopFired,
+                waitBeforeRetry: () => Task.CompletedTask,
+                maxAttempts: 1).GetAwaiter().GetResult();
+            Check("TryStartPathfindAsync returns Stopped when stopCondition becomes true during the final startPathfind attempt",
+                res == FateNavCompat.NavStartResult.Stopped);
+        }
+
+        // Permanently failing navigation returns Exhausted cleanly at PathfindStartMaxAttempts.
+        {
+            var startCalls = 0;
+            var waits = 0;
+            var res = FateNavCompat.TryStartPathfindAsync(
+                isBlocked: () => false,
+                startPathfind: () => { startCalls++; return false; },
+                stopCondition: null,
+                waitBeforeRetry: () => { waits++; return Task.CompletedTask; }).GetAwaiter().GetResult();
+            Check("TryStartPathfindAsync returns Exhausted after PathfindStartMaxAttempts",
+                res == FateNavCompat.NavStartResult.Exhausted
+                && startCalls == FateNavCompat.PathfindStartMaxAttempts
+                && waits == FateNavCompat.PathfindStartMaxAttempts - 1);
+        }
+    }
+
+    private static void ChainFateFollowUpTests() {
+        Console.WriteLine("-- chain FATE detection, curated table, filtering & watch state machine (0.0.3.24) --");
+
+        // Dawntrail verified chains (distinct Location IDs previously missed by same-Location check).
+        var dawntrailPairs = new (uint Prev, uint Next, string Name)[] {
+            (1950, 1951, "Domo Arigato -> Mr. Roboto"),
+            (1942, 1943, "It's Super Defective -> Running of the Katobleps"),
+            (1914, 1915, "Plumbers Don't Fear Slimes -> Slime to Die"),
+            (1917, 1918, "Scattered Memories -> Critical Corruption"),
+            (1920, 1921, "Mascot March -> Mascot Mayhem"),
+            (1867, 1868, "Serpentlord Stirs -> Speaks"),
+            (1868, 1869, "Serpentlord Speaks -> Sires"),
+            (1869, 1870, "Serpentlord Sires -> Suffers"),
+            (1889, 1890, "Gust Stop Already -> Big Storm Coming"),
+            (1891, 1892, "Salty Showdown -> A Valiant Duel"),
+            (1895, 1896, "Could've Found Something Bigger -> La Selva se lo Llevo"),
+            (1903, 1904, "Stabbing Gutward -> Trial by Firedance"),
+            (1936, 1937, "Mole Patrol -> Borne on the Backs of Burrowers"),
+            (1940, 1941, "Putting the Fun in Fungicide -> Caphunter, Mushroom Muncher"),
+        };
+        Check("KnownFollowUps covers all verified Dawntrail sequential chains",
+            dawntrailPairs.All(p => FateChainLogic.GetExpectedFollowUpIds(p.Prev, 0).SequenceEqual([p.Next])));
+
+        // Backward-RowId Shadowbringers chains & multi-step Endwalker chains.
+        Check("KnownFollowUps handles backward-RowId ShB chains and EW sequential chains",
+            FateChainLogic.GetExpectedFollowUpIds(1495, 0).SequenceEqual([1492u])
+            && FateChainLogic.GetExpectedFollowUpIds(1492, 0).SequenceEqual([1494u])
+            && FateChainLogic.GetExpectedFollowUpIds(1497, 0).SequenceEqual([1496u])
+            && FateChainLogic.GetExpectedFollowUpIds(1783, 0).SequenceEqual([1784u])
+            && FateChainLogic.GetExpectedFollowUpIds(1784, 0).SequenceEqual([1791u])
+            && FateChainLogic.GetExpectedFollowUpIds(1791, 0).SequenceEqual([1792u])
+            && FateChainLogic.GetExpectedFollowUpIds(1803, 0).SequenceEqual([1804u])
+            && FateChainLogic.GetExpectedFollowUpIds(1804, 0).SequenceEqual([1805u])
+            && FateChainLogic.GetExpectedFollowUpIds(1843, 0).SequenceEqual([1844u])
+            && FateChainLogic.GetExpectedFollowUpIds(1772, 0).SequenceEqual([1779u]));
+
+        // Branching chains return all valid immediate successors.
+        Check("KnownFollowUps returns all branching follow-up IDs (Svara, Tojil)",
+            FateChainLogic.GetExpectedFollowUpIds(502, 0).SequenceEqual([503u, 504u])
+            && FateChainLogic.GetExpectedFollowUpIds(1446, 0).SequenceEqual([1448u, 1449u, 1528u, 1529u]));
+
+        // 24-72h rare RNG world bosses and non-immediate cooldown chains must NEVER stall for 45s.
+        uint[] rareBossPredecessors = [1921, 1870, 1844, 1779, 1463, 1431, 1109, 1110, 1111, 1514];
+        uint[] rareBossIds = [1922, 1871, 1855, 1763, 1464, 1432, 1106, 1103, 1104, 1105, 506, 905];
+        var allKnownSuccessors = FateChainLogic.KnownFollowUps.Values.SelectMany(x => x).ToHashSet();
+        Check("KnownFollowUps omits 24-72h rare world-boss RNG spawns, their terminal precursors, and delayed cooldown chains",
+            rareBossPredecessors.All(id => !FateChainLogic.KnownFollowUps.ContainsKey(id))
+            && rareBossIds.All(id => !allKnownSuccessors.Contains(id)));
+
+        // Legacy ARR-DT rows (<= CuratedMaxFateRowId) must NEVER fall through to same-Location collisions
+        // (e.g. Tojil Eclipse 1450 -> duplicate 1530, ARR FATE 190 -> defunct seasonal row 649).
+        var legacyCollisionCandidates = new FateChainLogic.FateSheetCandidate[] {
+            new(RowId: 1530, Location: 7967775, Rule: 1, FateChain: 0, SpecialFate: false, AdventEvent: false, MoonFaireEvent: false),
+            new(RowId: 649,  Location: 1234567, Rule: 1, FateChain: 0, SpecialFate: false, AdventEvent: false, MoonFaireEvent: false),
+        };
+        Check("Same-Location fallback is suppressed for curated ARR-DT RowIds (no Tojil 1450->1530 or ARR crossover stalls)",
+            FateChainLogic.GetExpectedFollowUpIds(1450, 7967775, legacyCollisionCandidates).Count == 0
+            && FateChainLogic.GetExpectedFollowUpIds(190, 1234567, legacyCollisionCandidates).Count == 0
+            && FateChainLogic.GetExpectedFollowUpIds(FateChainLogic.CuratedMaxFateRowId, 7967775, [
+                new(RowId: FateChainLogic.CuratedMaxFateRowId + 1, Location: 7967775, Rule: 1, FateChain: 0, SpecialFate: false, AdventEvent: false, MoonFaireEvent: false)
+            ]).Count == 0);
+
+        // Post-curated same-Location fallback for future 8.x+ chains: excludes Location==0, seasonal, SpecialFate/FateChain, EventFate/ConcertedWorks/Fete/Cosmic.
+        var futureCandidates = new FateChainLogic.FateSheetCandidate[] {
+            new(RowId: 2500, Location: 99999, Rule: 1, FateChain: 0, SpecialFate: false, AdventEvent: false, MoonFaireEvent: false), // same RowId -> skip
+            new(RowId: 2501, Location: 99999, Rule: 1, FateChain: 0, SpecialFate: false, AdventEvent: true,  MoonFaireEvent: false), // seasonal -> skip
+            new(RowId: 2502, Location: 99999, Rule: 1, FateChain: 0, SpecialFate: false, AdventEvent: false, MoonFaireEvent: true),  // seasonal -> skip
+            new(RowId: 2503, Location: 99999, Rule: 1, FateChain: 5, SpecialFate: false, AdventEvent: false, MoonFaireEvent: false), // FateChain world boss -> skip
+            new(RowId: 2504, Location: 99999, Rule: 1, FateChain: 0, SpecialFate: true,  AdventEvent: false, MoonFaireEvent: false), // SpecialFate -> skip
+            new(RowId: 2505, Location: 99999, Rule: 5, FateChain: 0, SpecialFate: false, AdventEvent: false, MoonFaireEvent: false), // EventFate -> skip
+            new(RowId: 2506, Location: 99999, Rule: 7, FateChain: 0, SpecialFate: false, AdventEvent: false, MoonFaireEvent: false), // ConcertedWorks -> skip
+            new(RowId: 2507, Location: 99999, Rule: 8, FateChain: 0, SpecialFate: false, AdventEvent: false, MoonFaireEvent: false), // Firmament Fete -> skip
+            new(RowId: 2508, Location: 99999, Rule: 9, FateChain: 0, SpecialFate: false, AdventEvent: false, MoonFaireEvent: false), // Cosmic -> skip
+            new(RowId: 2509, Location: 88888, Rule: 1, FateChain: 0, SpecialFate: false, AdventEvent: false, MoonFaireEvent: false), // different location -> skip
+            new(RowId: 2510, Location: 99999, Rule: 1, FateChain: 0, SpecialFate: false, AdventEvent: false, MoonFaireEvent: false), // valid future chain!
+        };
+        Check("Post-curated same-Location fallback rejects Location==0, seasonal, SpecialFate/FateChain, Rules 5/7/8/9, and matches future chains",
+            FateChainLogic.GetExpectedFollowUpIds(2500, 0, futureCandidates).Count == 0
+            && FateChainLogic.GetExpectedFollowUpIds(2500, 99999, futureCandidates).SequenceEqual([2510u]));
+
+        // Completion detection when CurrentFate jumps from <100% directly to null.
+        // Small negative values (-1s..-3s) are normal server-despawn/clock-skew on timed-out FATEs and must return false!
+        Check("ShouldTreatAsCompletedForChain distinguishes real completion from timer expiry and clock-skew negative times",
+            FateChainLogic.ShouldTreatAsCompletedForChain(lastTimeRemainingSeconds: 500f, lastProgress: 92)
+            && FateChainLogic.ShouldTreatAsCompletedForChain(lastTimeRemainingSeconds: 0.5f, lastProgress: 95)
+            && FateChainLogic.ShouldTreatAsCompletedForChain(lastTimeRemainingSeconds: -1_800_000_000f, lastProgress: 0)
+            && !FateChainLogic.ShouldTreatAsCompletedForChain(lastTimeRemainingSeconds: -1f, lastProgress: 40)
+            && !FateChainLogic.ShouldTreatAsCompletedForChain(lastTimeRemainingSeconds: -2.5f, lastProgress: 80)
+            && !FateChainLogic.ShouldTreatAsCompletedForChain(lastTimeRemainingSeconds: 1.5f, lastProgress: 60)
+            && !FateChainLogic.ShouldTreatAsCompletedForChain(lastTimeRemainingSeconds: 0f, lastProgress: 80));
+
+        // User eligibility pre-filter prevents stalling for excluded/blacklisted follow-ups.
+        Check("HasEligibleFollowUp respects user rule/blacklist/level filters",
+            FateChainLogic.HasEligibleFollowUp([1951u], id => id == 1951u)
+            && !FateChainLogic.HasEligibleFollowUp([1937u], _ => false)
+            && !FateChainLogic.HasEligibleFollowUp([], _ => true));
+
+        // Watch state machine lifecycle: Idle -> Wait -> FollowUpSpawned -> Idle; and TimedOut at 45s.
+        {
+            var watch = new FateChainWatchState();
+            Check("watch starts Idle", !watch.IsActive(1_000) && watch.Step(1_000, []).Action == ChainWatchAction.Idle);
+
+            watch.Arm(completedFateId: 1950, expectedFollowUpIds: [1951u], nowMs: 10_000);
+            var wait1 = watch.Step(25_000, activeEligibleFateIds: [1945u, 1948u]);
+            Check("watch waits with accurate remaining ms while only unrelated FATEs are up",
+                watch.IsActive(25_000)
+                && wait1.Action == ChainWatchAction.Wait
+                && wait1.RemainingMs == FateChainLogic.DefaultFollowUpWaitMs - 15_000);
+
+            var spawned = watch.Step(32_000, activeEligibleFateIds: [1945u, 1951u]);
+            Check("watch immediately returns FollowUpSpawned with spawned ID and clears state",
+                spawned.Action == ChainWatchAction.FollowUpSpawned
+                && spawned.SpawnedFollowUpId == 1951u
+                && !watch.IsActive(32_000)
+                && watch.Step(32_100, [1951u]).Action == ChainWatchAction.Idle);
+
+            watch.Arm(completedFateId: 1914, expectedFollowUpIds: [1915u], nowMs: 100_000);
+            Check("watch times out cleanly at DefaultFollowUpWaitMs (45s) and clears",
+                watch.Step(144_999, []).Action == ChainWatchAction.Wait
+                && watch.Step(145_000, []).Action == ChainWatchAction.TimedOut
+                && !watch.IsActive(145_000));
+
+            watch.Arm(completedFateId: 1914, expectedFollowUpIds: [], nowMs: 200_000);
+            Check("watch stays Idle when armed with empty follow-up list", !watch.IsActive(200_000));
+        }
+
+        // Source-contract checks: FateGrind + FateExtensions wiring.
+        var grind = File.ReadAllText(FindSource("FateGrind.cs")).Replace("\r\n", "\n");
+        var fateExt = File.ReadAllText(FindSource(Path.Combine("Helpers", "Extensions", "Lumina", "FateExtensions.cs"))).Replace("\r\n", "\n");
+        var idxTrack = grind.IndexOf("UpdateChainFateTracking();", StringComparison.Ordinal);
+        var idxRetainer = grind.IndexOf("if (TryShouldStartRetainerTrip())", StringComparison.Ordinal);
+        Check("FateGrind updates chain tracking BEFORE AutoRetainer bell check, clears stale watch on engage/duty, and preserves pending priority follow-ups",
+            idxTrack > 0 && idxRetainer > idxTrack
+            && grind.Contains("_chainWatch.IsActive(now) || PriorityFollowUpFateId is not null")
+            && grind.Contains("FateChainLogic.ShouldTreatAsCompletedForChain(")
+            && grind.Contains("TryArmFollowUpWatch(")
+            && grind.Contains("PriorityFollowUpFateId is { } followUpId")
+            && grind.Contains("PriorityFollowUpFateId is not null && NextFate?.Id == PriorityFollowUpFateId")
+            && grind.Contains("PriorityFollowUpFateId is { } pendingFollowUpId")
+            && !grind.Contains("else if (_chainWatch.CompletedFateId == current.Id)")
+            && Regex.IsMatch(grind, @"private void PauseForDuty\(\)[\s\S]*?WaitForExpiryFateId = null;")
+            && Regex.IsMatch(grind, @"case GrindState\.WaitingForFollowUp:\s*await NextFrame\(15\);"));
+        Check("FateExtensions delegates follow-up lookup to FateChainLogic and guards CuratedMaxFateRowId",
+            fateExt.Contains("FateChainLogic.KnownFollowUps")
+            && fateExt.Contains("FateChainLogic.CuratedMaxFateRowId")
+            && fateExt.Contains("FateChainLogic.GetExpectedFollowUpIds("));
     }
 
     private static string FindSource(string file) {

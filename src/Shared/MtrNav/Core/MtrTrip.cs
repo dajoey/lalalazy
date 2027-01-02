@@ -63,6 +63,13 @@ public interface IMtrBackend
 
     /// <summary>Cancel the route this plugin started.</summary>
     void Stop();
+
+    /// <summary>
+    /// Cancel the route this plugin started and return MTR's completion task when available (MTR 2.0+
+    /// <c>StopAsync</c>, which completes once MTR releases the route from its queue). Defaults to
+    /// calling <see cref="Stop"/> for MTR 1.x backends and simple test doubles.
+    /// </summary>
+    Task StopAsync() { Stop(); return Task.CompletedTask; }
 }
 
 public enum MtrPhase
@@ -134,6 +141,20 @@ public sealed class MtrTrip
 
     /// <summary>True from Begin until the route ends: planning or travelling. Stuck detectors must not fire while true.</summary>
     public bool IsActive => Phase is MtrPhase.Planning or MtrPhase.Travelling;
+
+    /// <summary>
+    /// True while MappingTheRealm itself still reports an active route, including the brief (~1-2 frame)
+    /// teardown after <see cref="Stop"/> / <see cref="StopAsync"/> before MTR releases its route queue and
+    /// re-enables legacy vnavmesh IPC movement. Safe when MTR is absent or throws.
+    /// </summary>
+    public bool IsBackendPathing
+    {
+        get
+        {
+            try { return _backend.IsPathing; }
+            catch { return false; }
+        }
+    }
 
     public MtrRequest? Request => _request;
 
@@ -229,6 +250,26 @@ public sealed class MtrTrip
         try { _backend.Stop(); } catch { /* best effort */ }
         _onFailed = null; _onArrived = null;
         End(MtrPhase.Cancelled, "stopped");
+    }
+
+    /// <summary>
+    /// Plugin- or user-initiated cancel returning MTR's cancellation task when available (MTR 2.0+
+    /// <c>StopAsync</c>) or <see cref="Task.CompletedTask"/> on 1.x. Framework-thread callers should poll
+    /// <c>!stopTask.IsCompleted || IsBackendPathing</c> across framework ticks rather than awaiting the
+    /// external task directly so continuations stay on the framework thread and remain bounded.
+    /// </summary>
+    public Task StopAsync()
+    {
+        if (!IsActive) return Task.CompletedTask;
+        var stopTask = Task.CompletedTask;
+        try { stopTask = _backend.StopAsync() ?? Task.CompletedTask; }
+        catch
+        {
+            try { _backend.Stop(); } catch { /* best effort */ }
+        }
+        _onFailed = null; _onArrived = null;
+        End(MtrPhase.Cancelled, "stopped");
+        return stopTask;
     }
 
     /// <summary>One-line status for chat / UI; empty when idle.</summary>

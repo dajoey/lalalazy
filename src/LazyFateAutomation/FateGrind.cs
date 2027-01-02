@@ -27,6 +27,16 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
         _focusPoolSnapshot = null;
         _retainerCooldownUntilMs = 0;
         _lastRetainerPollMs = 0;
+        _consecutiveNavStartFailures = 0;
+        _chainWatch.Clear();
+        _chainWatchTerritoryId = 0;
+        PriorityFollowUpFateId = null;
+        _lastEngagedFateId = null;
+        _lastEngagedFateTerritoryId = 0;
+        _lastEngagedFateProgress = 0;
+        _lastEngagedFateTimeRemaining = 0f;
+        WaitForExpiryFateId = null;
+        _waitForExpiryTerritoryId = 0;
         FateBossModControl.ResetForRun();
         using var stop = new OnDispose(() => {
             try { Svc.Navmesh.StopAndCancel(); } catch { }
@@ -62,6 +72,8 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
                     Log("Back in a FATE zone - resuming.");
                 }
 
+                UpdateChainFateTracking();
+
                 if (TryShouldStartRetainerTrip()) {
                     await RunAutoRetainerTrip();
                     continue;
@@ -72,30 +84,40 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
 
                 HandleIntegrations();
 
-                switch (state) {
-                    case GrindState.Unconscious:
-                        await Revive();
-                        break;
-                    case GrindState.WaitingForFollowUp:
-                        await NextFrame(100);
-                        break;
-                    case GrindState.BetweenFates:
-                        await MoveToFate();
-                        break;
-                    case GrindState.WaitingForFates:
-                        await HandleNoFates();
-                        break;
-                    default:
-                        if (FateNavCompat.ShouldLandBeforeEngaging(
-                                PublicEvent.CurrentFate is not null,
-                                PublicEvent.CurrentFate?.Progress ?? 100,
-                                Svc.Condition[ConditionFlag.InFlight])) {
-                            await Dismount();
+                try {
+                    switch (state) {
+                        case GrindState.Unconscious:
+                            await Revive();
                             break;
-                        }
-                        await HandleCombatStuckDetection();
-                        await NextFrame();
-                        break;
+                        case GrindState.WaitingForFollowUp:
+                            await NextFrame(15);
+                            break;
+                        case GrindState.BetweenFates:
+                            await MoveToFate();
+                            break;
+                        case GrindState.WaitingForFates:
+                            await HandleNoFates();
+                            break;
+                        default:
+                            if (FateNavCompat.ShouldLandBeforeEngaging(
+                                    PublicEvent.CurrentFate is not null,
+                                    PublicEvent.CurrentFate?.Progress ?? 100,
+                                    Svc.Condition[ConditionFlag.InFlight])) {
+                                await Dismount();
+                                break;
+                            }
+                            await HandleCombatStuckDetection();
+                            await NextFrame();
+                            break;
+                    }
+                    _consecutiveNavStartFailures = 0;
+                }
+                catch (NavmeshStartException ex) {
+                    _consecutiveNavStartFailures++;
+                    if (_consecutiveNavStartFailures >= FateNavCompat.MaxConsecutiveNavStartFailures)
+                        throw;
+                    Warning($"Transient navigation start failure ({_consecutiveNavStartFailures}/{FateNavCompat.MaxConsecutiveNavStartFailures}); retrying next cycle: {ex.Message}");
+                    await NextFrame(60);
                 }
             }
         }
@@ -103,7 +125,10 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
             throw; // expected, don't log
         }
         catch (Exception ex) {
-            Error($"Error: {ex}");
+            var msg = $"[FateGrind] Stopped due to error: {ex.Message}";
+            Svc.Log.Error(ex, "{Message}", msg);
+            Svc.LogToFile("ERR", $"{msg}\n{ex}");
+            Helpers.Extensions.IChatGuiExtensions.PrintError(Svc.Chat, $"Stopped: {ex.Message}");
             tweak.Running = false;
         }
     }
@@ -112,9 +137,16 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
     private uint? ReturnToFateId { get; set; } // when we die, if the fate we were in progressed enough to not qualify, we want to return to it anyway
     private uint? LastStuckFateId { get; set; }
     private int ConsecutiveStuckRetries { get; set; }
-    private uint? FollowUpFateId { get; set; } // id to store to check if NextFate is a follow up to this
-    private long FollowUpWatchUntilMs { get; set; }
+    private int _consecutiveNavStartFailures;
+    private readonly FateChainWatchState _chainWatch = new();
+    private uint _chainWatchTerritoryId;
+    private uint? PriorityFollowUpFateId { get; set; }
+    private uint? _lastEngagedFateId;
+    private uint _lastEngagedFateTerritoryId;
+    private int _lastEngagedFateProgress;
+    private float _lastEngagedFateTimeRemaining;
     private uint? WaitForExpiryFateId { get; set; } // id for when we leave a collect fate. Stay in zone until fate is null
+    private uint _waitForExpiryTerritoryId;
     private long LastEmptyZoneSwapTimeMs { get; set; }
 
     // Currency-focus fallback bookkeeping: which focused-pool zones have been visited since the last
@@ -144,25 +176,25 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
 
     private GrindState State {
         get {
-            if (WaitForExpiryFateId is { } waitId && PublicEvent.GetFateById(waitId) is null)
-                WaitForExpiryFateId = null;
-
             if (Svc.Condition[ConditionFlag.Unconscious]) {
                 if (PublicEvent.CurrentFate is { Id: var id, Progress: < 100 })
                     ReturnToFateId = id;
-                FollowUpFateId = null;
+                _chainWatch.Clear();
+                PriorityFollowUpFateId = null;
+                _lastEngagedFateId = null;
                 return GrindState.Unconscious;
             }
 
             if (PublicEvent.CurrentFate is { } current) {
-                if (current.Progress >= 100)
-                    StartFollowUpWatch(current.Id);
-                else if (FollowUpFateId == current.Id)
-                    FollowUpFateId = null;
-
                 // treat completed collect fates as done and wait for out of combat/not busy before trying to move away
                 if (current is { Rule: FateRule.Collect, Progress: >= 100, Id: var id } && !Player.IsBusy && !Svc.Condition[ConditionFlag.InCombat]) {
                     WaitForExpiryFateId = id;
+                    _waitForExpiryTerritoryId = Svc.ClientState.TerritoryType;
+                    if (current.FateType == FateType.Normal && GetEligibleFollowUpIds(id).Count > 0) {
+                        NextFate = null;
+                        Status = "Waiting for collect FATE follow-up";
+                        return GrindState.WaitingForFollowUp;
+                    }
                     return AvailableFates.FirstOrDefault(f => f.Id != id) is { } ? GrindState.BetweenFates : GrindState.WaitingForFates;
                 }
                 Status = "Engaging";
@@ -212,11 +244,15 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
         private bool RetriedOnce { get; set; }
         private bool WasRunning { get; set; }
 
-        public MoveStopReason CheckStuck(Vector3 currentPosition) {
+        public MoveStopReason CheckStuck(Vector3 currentPosition, bool isNavmeshMoving) {
             var now = Environment.TickCount64;
 
-            // Mapping the Realm is planning or travelling (it plans 3-4 s before the first step): that is not "stuck".
-            if (Plugin.Mtr is { IsBusy: true }) {
+            // Stand down while Mapping the Realm is planning/travelling/draining OR while MoveTo is in pre-navmesh
+            // prep (Mount, TeleportTo, NavmeshReady, DrainNavHandoff, TryStartNavmeshMove, remount loop).
+            if (FateNavCompat.ShouldSuppressMoveTrackerStuck(
+                    Plugin.Mtr is { IsBusy: true },
+                    Plugin.Mtr is { IsBackendPathing: true },
+                    isNavmeshMoving)) {
                 LastProgressPosition = currentPosition;
                 LastProgressAt = now;
                 LastPathActivityAt = now;
@@ -296,6 +332,13 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
     private async Task MoveToFate() {
         using var scope = BeginScope(nameof(MoveToFate));
 
+        if (PriorityFollowUpFateId is { } pendingFollowUpId
+            && PublicEvent.GetFateById(pendingFollowUpId) is { FateType: FateType.Normal, IsPending: true }) {
+            Status = "Waiting for follow-up FATE to become active";
+            await NextFrame(5);
+            return;
+        }
+
         IEnumerable<PublicEvent> GetAvailableFates() {
             // If current is a collect at 100% we're leaving it; pick a different fate.
             if (PublicEvent.CurrentFate is { Rule: FateRule.Collect, Progress: >= 100, Id: var currentId })
@@ -313,6 +356,15 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
                 ReturnToFateId = null;
             }
 
+            if (PriorityFollowUpFateId is { } followUpId) {
+                if (PublicEvent.GetFateById(followUpId) is { FateType: FateType.Normal } followUp && tweak.FateConditions(followUp)) {
+                    selected = followUp;
+                    return true;
+                }
+
+                PriorityFollowUpFateId = null;
+            }
+
             if (GetAvailableFates().FirstOrDefault() is { } candidate) {
                 selected = candidate;
                 return true;
@@ -326,6 +378,8 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
             return;
 
         NextFate = nextFate;
+        if (_lastEngagedFateId != NextFate.Id)
+            _lastEngagedFateId = null;
         _focusedEmptyZones.Clear(); // the pool found something to run: the next empty stretch starts a fresh lap
 
         if (Player.DistanceTo(NextFate.Position) <= NextFate.Radius * 0.5f) {
@@ -362,8 +416,10 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
         }
 
         bool TrySwitchToHigherPriorityFate() {
-            // don't check if we're returning to a previous fate
-            if (ReturnToFateId is not null || NextFate is null)
+            // don't check if we're returning to a previous fate or heading to a spawned chain follow-up
+            if (ReturnToFateId is not null
+                || (PriorityFollowUpFateId is not null && NextFate?.Id == PriorityFollowUpFateId)
+                || NextFate is null)
                 return false;
 
             if (GetAvailableFates().FirstOrDefault() is not { } higherPrio || higherPrio.Id == NextFate.Id)
@@ -398,7 +454,7 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
                 return true;
             }
 
-            if (progress.CheckStuck(Player.Position) is not MoveStopReason.None and var reason) {
+            if (progress.CheckStuck(Player.Position, IsNavmeshMoving) is not MoveStopReason.None and var reason) {
                 if (reason == MoveStopReason.StuckTeleport)
                     Warning("Stuck again; teleporting instead");
                 else
@@ -464,28 +520,53 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
             return;
 
         // sometimes fates are in prep for a very long time before they're on the map. Wait until the npc is actually ready before returning/attempting anything
-        await WaitUntil(() => TryGetValidMotivationNpc(fate, out _) || fate.State is FateState.Running, "");
+        await WaitUntil(() => PublicEvent.GetFateById(fate.Id) is not { } current
+            || current.State is FateState.Running
+            || TryGetValidMotivationNpc(current, out _), "");
 
-        if (fate.State is FateState.Running) return;
+        if (PublicEvent.GetFateById(fate.Id) is not { } liveFate)
+            return;
+        NextFate = liveFate;
+        if (liveFate.State is FateState.Running) return;
 
-        if (TryGetValidMotivationNpc(fate, out var npc)) {
-            Log($"ActivateFate start: fate={NextFate.Id} npc={npc.EntityId} npcPos={npc.Position} playerPos={Player.Position} dist={Player.DistanceTo(npc.Position):F2} inRange={npc.IsInInteractRange()}");
-            await MoveTo(npc.Position, MovementConfig.InteractRange.WithOptions(MovementOptions.GetCurrent()));
-            Log($"ActivateFate after MoveTo: npc={npc.EntityId} playerPos={Player.Position} dist={Player.DistanceTo(npc.Position):F2} inRange={npc.IsInInteractRange()}");
-            try {
-                await InteractWith(npc, () => NextFate?.State == FateState.Running, skip: UiSkipOptions.Talk | UiSkipOptions.YesNo | UiSkipOptions.SelectString);
-            }
-            catch (Exception ex) {
-                // will crash if we don't catch and it's fine if interact fails because the npc/fate disappeared before we could start
-                if (NextFate is null || !TryGetValidMotivationNpc(NextFate, out _) || NextFate.State != FateState.Preparing) {
-                    Warning($"Skipping fate activation: npc/fate vanished before interact ({ex.Message})");
-                    return;
-                }
-                throw;
-            }
+        if (!TryGetValidMotivationNpc(liveFate, out var npc)) {
+            Warning($"Skipping fate activation: activation npc unavailable for [{liveFate.Id}]");
+            return;
         }
-        else
-            Error($"Something weird happened with the activation npc [{fate}]");
+
+        Log($"ActivateFate start: fate={liveFate.Id} npc={npc.EntityId} npcPos={npc.Position} playerPos={Player.Position} dist={Player.DistanceTo(npc.Position):F2} inRange={npc.IsInInteractRange()}");
+        await MoveTo(npc.Position, MovementConfig.InteractRange.WithOptions(MovementOptions.GetCurrent()));
+
+        // Re-fetch fate and NPC after MoveTo in case the FATE started or vanished while approaching.
+        if (PublicEvent.GetFateById(liveFate.Id) is not { } refreshedFate) {
+            Warning($"Skipping fate activation: fate [{liveFate.Id}] disappeared while approaching npc");
+            return;
+        }
+        NextFate = refreshedFate;
+        if (refreshedFate.State is FateState.Running)
+            return;
+        if (!TryGetValidMotivationNpc(refreshedFate, out npc)) {
+            Warning($"Skipping fate activation: activation npc vanished while approaching [{refreshedFate.Id}]");
+            return;
+        }
+
+        Log($"ActivateFate after MoveTo: npc={npc.EntityId} playerPos={Player.Position} dist={Player.DistanceTo(npc.Position):F2} inRange={npc.IsInInteractRange()}");
+        try {
+            await InteractWith(npc, () => PublicEvent.GetFateById(refreshedFate.Id) is not { } current || current.State == FateState.Running, skip: UiSkipOptions.Talk | UiSkipOptions.YesNo | UiSkipOptions.SelectString);
+        }
+        catch (OperationCanceledException) {
+            throw;
+        }
+        catch (Exception ex) {
+            // Re-fetch fresh FateContext first; reading .State on a vanished FATE's stale pointer would dereference null.
+            if (PublicEvent.GetFateById(refreshedFate.Id) is not { } current
+                || current.State != FateState.Preparing
+                || !TryGetValidMotivationNpc(current, out _)) {
+                Warning($"Skipping fate activation: npc/fate vanished before interact ({ex.Message})");
+                return;
+            }
+            throw;
+        }
     }
 
     private async Task HandleNoFates() {
@@ -669,6 +750,11 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
     /// </summary>
     private void PauseForDuty() {
         NextFate = null;
+        _chainWatch.Clear();
+        PriorityFollowUpFateId = null;
+        _lastEngagedFateId = null;
+        WaitForExpiryFateId = null;
+        _waitForExpiryTerritoryId = 0;
         try { Svc.Navmesh.StopAndCancel(); } catch (Exception ex) { Log($"Failed to stop vnavmesh: {ex.Message}"); }
 
         // Only our own preset is cleared: AutoDuty sets its preset on duty entry and must keep it.
@@ -713,7 +799,7 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
         var unconscious = Svc.Condition[ConditionFlag.Unconscious];
         var inActiveFate = PublicEvent.CurrentFate is not null;
         var waitingForCollect = WaitForExpiryFateId is not null;
-        var waitingForFollowUp = FollowUpFateId is not null && now < FollowUpWatchUntilMs;
+        var waitingForFollowUp = _chainWatch.IsActive(now) || PriorityFollowUpFateId is not null;
         var twistOfFate = HasTwistOfFate;
 
         // Avoid AutoRetainer IPC calls while busy in combat/FATEs, inside non-routable zones, or cooling down.
@@ -746,6 +832,11 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
 
     private void PauseForRetainers() {
         NextFate = null;
+        _chainWatch.Clear();
+        PriorityFollowUpFateId = null;
+        _lastEngagedFateId = null;
+        WaitForExpiryFateId = null;
+        _waitForExpiryTerritoryId = 0;
         try { Plugin.Mtr?.Stop(); } catch (Exception ex) { Log($"Failed to stop Mapping the Realm: {ex.Message}"); }
         try { Svc.Navmesh.StopAndCancel(); } catch (Exception ex) { Log($"Failed to stop vnavmesh: {ex.Message}"); }
 
@@ -1266,37 +1357,139 @@ internal sealed class FateGrind(FateToolKit tweak) : TaskBase {
         return true;
     }
 
-    // TODO: find better shit for this
-    private const int FollowUpWaitLimit = 15_000;
-    private void StartFollowUpWatch(uint completedFateId) {
-        if (!Fate.GetRow(completedFateId).HasFollowUp)
+    private void UpdateChainFateTracking() {
+        var currentTerritory = Svc.ClientState.TerritoryType;
+
+        if (WaitForExpiryFateId is { } waitId && PublicEvent.GetFateById(waitId) is null) {
+            WaitForExpiryFateId = null;
+            if (_lastEngagedFateId == waitId)
+                _lastEngagedFateId = null;
+            if (PublicEvent.CurrentFate is null && !Svc.Condition[ConditionFlag.Unconscious] && _waitForExpiryTerritoryId == currentTerritory)
+                TryArmFollowUpWatch(waitId);
+        }
+
+        if (Svc.Condition[ConditionFlag.Unconscious]) {
+            _chainWatch.Clear();
+            PriorityFollowUpFateId = null;
+            _lastEngagedFateId = null;
+            return;
+        }
+
+        if (_lastEngagedFateId is not null && _lastEngagedFateTerritoryId != currentTerritory) {
+            _lastEngagedFateId = null;
+            _chainWatch.Clear();
+            PriorityFollowUpFateId = null;
+        }
+        else if (_chainWatch.CompletedFateId is not null && _chainWatchTerritoryId != currentTerritory) {
+            _chainWatch.Clear();
+            PriorityFollowUpFateId = null;
+        }
+
+        if (PriorityFollowUpFateId is { } priorityId
+            && (PublicEvent.GetFateById(priorityId) is not { FateType: FateType.Normal } priorityFate
+                || (!tweak.FateConditions(priorityFate) && !priorityFate.IsPending))) {
+            PriorityFollowUpFateId = null;
+        }
+
+        if (PublicEvent.CurrentFate is { } current) {
+            // Track normal overworld FATEs we are actually engaging (not Preparing FATEs we fly past,
+            // not DynamicEvent/MechaEvent whose IDs belong to other sheets, and not already-left Collect FATEs).
+            if (current.FateType == FateType.Normal
+                && current.State != FateState.Preparing
+                && (NextFate is null || NextFate.Id == current.Id)
+                && !(current is { Rule: FateRule.Collect, Progress: >= 100 } && WaitForExpiryFateId == current.Id)) {
+                _lastEngagedFateId = current.Id;
+                _lastEngagedFateTerritoryId = currentTerritory;
+                _lastEngagedFateProgress = current.Progress;
+                _lastEngagedFateTimeRemaining = current.TimeRemaining;
+                if (PriorityFollowUpFateId == current.Id)
+                    PriorityFollowUpFateId = null;
+
+                if (current.Progress >= 100 && current.Rule != FateRule.Collect) {
+                    _lastEngagedFateId = null;
+                    if (_chainWatch.CompletedFateId != current.Id)
+                        _chainWatch.Clear();
+                    TryArmFollowUpWatch(current.Id);
+                }
+                else {
+                    _chainWatch.Clear();
+                }
+            }
+            return;
+        }
+
+        // Catch normal kill/boss FATEs that complete by jumping straight from <100% progress to CurrentFate == null.
+        if (_lastEngagedFateId is { } prevFateId && PublicEvent.GetFateById(prevFateId) is null) {
+            _lastEngagedFateId = null;
+            if (FateChainLogic.ShouldTreatAsCompletedForChain(_lastEngagedFateTimeRemaining, _lastEngagedFateProgress))
+                TryArmFollowUpWatch(prevFateId);
+        }
+    }
+
+    private IReadOnlyList<uint> GetEligibleFollowUpIds(uint completedFateId) {
+        if (!Svc.Data.TryGetRow<Fate>(completedFateId, out var completedRow))
+            return [];
+
+        var expectedIds = completedRow.GetFollowUpIds();
+        if (!FateChainLogic.HasEligibleFollowUp(expectedIds, IsFollowUpFateEligible))
+            return [];
+
+        return expectedIds.Where(IsFollowUpFateEligible).ToList();
+    }
+
+    private bool IsFollowUpFateEligible(uint followUpId) {
+        if (!Svc.Data.TryGetRow<Fate>(followUpId, out var row))
+            return false;
+
+        if (tweak.Config.ExcludedFateRules.Contains((FateRule)row.Rule))
+            return false;
+
+        if (tweak.Config.Blacklist.TryGetValue(FateType.Normal, out var blacklist) && blacklist.Contains(followUpId))
+            return false;
+
+        var playerLevel = FateToolKit.PlayerLevel;
+        if (playerLevel > 0 && row.ClassJobLevel > 0 && row.ClassJobLevel > playerLevel)
+            return false;
+
+        return true;
+    }
+
+    private void TryArmFollowUpWatch(uint completedFateId) {
+        var eligibleIds = GetEligibleFollowUpIds(completedFateId);
+        if (eligibleIds.Count == 0)
             return;
 
-        if (FollowUpFateId != completedFateId)
-            Log($"Watching for follow-up fate after {completedFateId} for {FollowUpWaitLimit / 1000}s");
+        if (_chainWatch.CompletedFateId != completedFateId)
+            Log($"Watching for follow-up fate(s) [{string.Join(", ", eligibleIds)}] after {completedFateId} for {FateChainLogic.DefaultFollowUpWaitMs / 1000}s");
 
-        FollowUpFateId = completedFateId;
-        FollowUpWatchUntilMs = Environment.TickCount64 + FollowUpWaitLimit;
+        _chainWatchTerritoryId = Svc.ClientState.TerritoryType;
+        _chainWatch.Arm(completedFateId, eligibleIds, Environment.TickCount64);
     }
 
     private bool ShouldWaitForFollowUp() {
-        if (FollowUpFateId is not { } fateId)
+        if (_chainWatch.CompletedFateId is not { } completedFateId)
             return false;
 
-        var row = Fate.GetRow(fateId);
-        if (PublicEvent.Fates.Any(f => f.Id > fateId && Fate.GetRow(f.Id).Location == row.Location)) {
-            Log($"Detected follow-up fate for {fateId}, resuming routing");
-            FollowUpFateId = null;
-            return false;
+        var activeNormalFates = AvailableFates
+            .Where(f => f.FateType == FateType.Normal)
+            .Select(f => f.Id)
+            .ToList();
+
+        var step = _chainWatch.Step(Environment.TickCount64, activeNormalFates);
+        switch (step.Action) {
+            case ChainWatchAction.FollowUpSpawned:
+                PriorityFollowUpFateId = step.SpawnedFollowUpId;
+                Log($"Detected follow-up fate {step.SpawnedFollowUpId} after {completedFateId}; prioritizing it.");
+                return false;
+            case ChainWatchAction.Wait:
+                Status = $"Waiting for follow-up fate ({step.RemainingMs / 1000 + 1}s)";
+                return true;
+            case ChainWatchAction.TimedOut:
+                Log($"No follow-up fate spawned for {completedFateId} within {FateChainLogic.DefaultFollowUpWaitMs / 1000}s; resuming normal routing.");
+                return false;
+            default:
+                return false;
         }
-
-        if (Environment.TickCount64 >= FollowUpWatchUntilMs) {
-            FollowUpFateId = null;
-            return false;
-        }
-
-        Status = $"Waiting for follow-up fate ({(FollowUpWatchUntilMs - Environment.TickCount64) / 1000 + 1}s)";
-        return true;
     }
 
     private unsafe uint? GetNextAchievementZone() {

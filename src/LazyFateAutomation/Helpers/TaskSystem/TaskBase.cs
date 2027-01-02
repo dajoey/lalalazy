@@ -59,6 +59,16 @@ public enum UiSkipOptions {
 }
 
 public abstract class TaskBase : AutoTask {
+    protected sealed class NavmeshStartException(string message) : Exception(message);
+
+    /// <summary>
+    /// True only while <see cref="MoveTo"/> is actively waiting inside its post-PathfindAndMoveTo travel
+    /// loop. False during pre-start phases (Mount, TeleportTo, NavmeshReady, DrainNavHandoff,
+    /// TryStartNavmeshMove, and mid-travel remounts) so stuck detectors do not count mount/teleport/drain
+    /// prep as a navmesh travel stall.
+    /// </summary>
+    protected bool IsNavmeshMoving { get; private set; }
+
     private readonly OverrideMovement movement = new();
     private static IPlayerCharacter? Player => Svc.Objects.LocalPlayer;
 
@@ -113,16 +123,78 @@ public abstract class TaskBase : AutoTask {
         while (mtr.IsBusy) {
             Status = mtr.StatusLine;
             if (stopCondition?.Invoke() == true) {
-                mtr.Stop();
+                await StopMtrAndDrain(mtr);
                 return MtrLeg.Stopped;
             }
             await NextFrame();
         }
 
+        // Ensure MTR has finished clearing TravelHost.IsPathing (e.g. after timeout cancellation or
+        // route completion) before returning so immediate vnavmesh IPC handoffs aren't rejected.
+        await DrainMtrBackend(mtr);
+
         if (mtr.Phase == Lalalazy.MtrNav.MtrPhase.Arrived)
             return MtrLeg.Arrived;
         Warning($"Mapping the Realm route ended as {mtr.Phase}: {mtr.Detail}");
         return MtrLeg.Failed;
+    }
+
+    private async Task StopMtrAndDrain(Lalalazy.MtrNav.MtrNav mtr) {
+        var stopTask = mtr.StopAsync();
+        if (!stopTask.IsCompleted)
+            _ = stopTask.ContinueWith(static t => _ = t.Exception, CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+        var startedAt = Environment.TickCount64;
+        while (FateNavCompat.ShouldContinueMtrStopDrain(!stopTask.IsCompleted, mtr.IsBackendPathing, Environment.TickCount64 - startedAt))
+            await NextFrame();
+        if (stopTask.IsFaulted)
+            _ = stopTask.Exception;
+        if (!stopTask.IsCompleted || mtr.IsBackendPathing)
+            Warning($"Mapping the Realm stop drain timed out after {FateNavCompat.MtrStopDrainTimeoutMs}ms (stopDone={stopTask.IsCompleted}, mtrPathing={mtr.IsBackendPathing}).");
+    }
+
+    private async Task DrainMtrBackend(Lalalazy.MtrNav.MtrNav mtr) {
+        var startedAt = Environment.TickCount64;
+        while (FateNavCompat.ShouldContinueMtrStopDrain(stopTaskPending: false, mtr.IsBackendPathing, Environment.TickCount64 - startedAt))
+            await NextFrame();
+    }
+
+    private async Task DrainNavHandoff(long startedAt, Func<bool>? stopCondition = null) {
+        while (FateNavCompat.ShouldWaitBeforePathfindStart(
+                   Plugin.Mtr?.IsBackendPathing == true,
+                   Svc.Navmesh.PathfindingInProgress,
+                   Environment.TickCount64 - startedAt)) {
+            if (stopCondition?.Invoke() == true)
+                return;
+            await NextFrame();
+        }
+    }
+
+    private async Task<FateNavCompat.NavStartResult> TryStartNavmeshMove(Vector3 dest, bool fly, Func<bool>? stopCondition, string failureLabel) {
+        await NavmeshReady();
+        // Share a single MtrStopDrainTimeoutMs budget across the initial drain and retry drains so a
+        // stuck external route cannot multiply the timeout across PathfindStartMaxAttempts.
+        var drainStartedAt = Environment.TickCount64;
+        await DrainNavHandoff(drainStartedAt, stopCondition);
+
+        var result = await FateNavCompat.TryStartPathfindAsync(
+            isBlocked: () => !Svc.Navmesh.IsReady || Plugin.Mtr?.IsBackendPathing == true || Svc.Navmesh.PathfindingInProgress,
+            startPathfind: () => Svc.Navmesh.PathfindAndMoveTo(dest, fly),
+            stopCondition: stopCondition,
+            waitBeforeRetry: async () => {
+                await NextFrame(FateNavCompat.PathfindStartRetryDelayFrames);
+                if (!Svc.Navmesh.IsReady)
+                    await NavmeshReady();
+                await DrainNavHandoff(drainStartedAt, stopCondition);
+            });
+
+        if (result != FateNavCompat.NavStartResult.Exhausted)
+            return result;
+
+        var detail = $"{failureLabel} (dest={dest}, fly={fly}, meshReady={Svc.Navmesh.IsReady}, mtrPathing={Plugin.Mtr?.IsBackendPathing == true}, pathfindInProgress={Svc.Navmesh.PathfindingInProgress})";
+        Warning(detail);
+        throw new NavmeshStartException(detail);
     }
 
     /// <summary>
@@ -239,18 +311,28 @@ public abstract class TaskBase : AutoTask {
         if (config.Pathing == PathingStrategy.Direct)
             await MoveToDirectly(dest, tolerance);
         else {
-            await NavmeshReady();
-            await WaitUntil(() => !Svc.Navmesh.PathfindingInProgress, "WaitingForInProgressCalls");
-            ErrorIf(!Svc.Navmesh.PathfindAndMoveTo(dest, Player.InFlight || config.Movement.HasFlag(MovementOptions.Fly) && Control.CanFly), "Failed to start pathfinding to destination");
+            var fly = Player.InFlight || config.Movement.HasFlag(MovementOptions.Fly) && Control.CanFly;
+            var startResult = await TryStartNavmeshMove(dest, fly, stopCondition, "Failed to start pathfinding to destination");
+            if (startResult == FateNavCompat.NavStartResult.Stopped) {
+                if (onStopReached is not null) {
+                    Svc.Navmesh.Stop();
+                    await onStopReached();
+                }
+                return;
+            }
             Status = $"Moving to {dest}";
             using var stop = new OnDispose(Svc.Navmesh.Stop);
             using var restoreMovement = new OnDispose(() => Svc.Navmesh.SetMovementAllowed(true));
+            var prevNavmeshMoving = IsNavmeshMoving;
+            using var restoreNavmeshFlag = new OnDispose(() => IsNavmeshMoving = prevNavmeshMoving);
+            IsNavmeshMoving = true;
 
             var wasCasting = false;
             if (stopCondition is null) {
                 while (!Player.WithinRange(dest, tolerance)) {
                     // Check if we got dismounted mid-travel and need to remount
                     if (config.Movement.HasFlag(MovementOptions.Mount) && Player.CanMount && !Player.Mounted) {
+                        IsNavmeshMoving = false;
                         Svc.Navmesh.Stop();
                         while (Player.CanMount && !Player.Mounted) {
                             if (Svc.Condition[ConditionFlag.InCombat]) {
@@ -262,7 +344,9 @@ public abstract class TaskBase : AutoTask {
                                 await NextFrame(30);
                             }
                         }
-                        ErrorIf(!Svc.Navmesh.PathfindAndMoveTo(dest, Player.InFlight || config.Movement.HasFlag(MovementOptions.Fly) && Control.CanFly), "Failed to resume pathfinding to destination");
+                        var resumeFly = Player.InFlight || config.Movement.HasFlag(MovementOptions.Fly) && Control.CanFly;
+                        await TryStartNavmeshMove(dest, resumeFly, stopCondition: null, "Failed to resume pathfinding to destination");
+                        IsNavmeshMoving = true;
                     }
 
                     var isCasting = Player?.IsCasting ?? false;
@@ -274,9 +358,11 @@ public abstract class TaskBase : AutoTask {
                 }
             }
             else {
+                var stoppedDuringResume = false;
                 while (!(Player.WithinRange(dest, tolerance) || stopCondition())) {
                     // Check if we got dismounted mid-travel and need to remount
                     if (config.Movement.HasFlag(MovementOptions.Mount) && Player.CanMount && !Player.Mounted) {
+                        IsNavmeshMoving = false;
                         Svc.Navmesh.Stop();
                         while (Player.CanMount && !Player.Mounted) {
                             if (Svc.Condition[ConditionFlag.InCombat]) {
@@ -288,7 +374,12 @@ public abstract class TaskBase : AutoTask {
                                 await NextFrame(30);
                             }
                         }
-                        ErrorIf(!Svc.Navmesh.PathfindAndMoveTo(dest, Player.InFlight || config.Movement.HasFlag(MovementOptions.Fly) && Control.CanFly), "Failed to resume pathfinding to destination");
+                        var resumeFly = Player.InFlight || config.Movement.HasFlag(MovementOptions.Fly) && Control.CanFly;
+                        if (await TryStartNavmeshMove(dest, resumeFly, stopCondition, "Failed to resume pathfinding to destination") == FateNavCompat.NavStartResult.Stopped) {
+                            stoppedDuringResume = true;
+                            break;
+                        }
+                        IsNavmeshMoving = true;
                     }
 
                     var isCasting = Player?.IsCasting ?? false;
@@ -298,7 +389,8 @@ public abstract class TaskBase : AutoTask {
                     }
                     await NextFrame();
                 }
-                if (stopCondition() && onStopReached is not null) {
+                IsNavmeshMoving = prevNavmeshMoving;
+                if ((stoppedDuringResume || stopCondition()) && onStopReached is not null) {
                     Svc.Navmesh.Stop(); // must be stopped because onStopReached's MoveTo (if present) calls !PathfindingInProgress
                     await onStopReached();
                 }
@@ -571,20 +663,25 @@ public abstract class TaskBase : AutoTask {
                 var startedAt = Environment.TickCount64;
                 var lastActiveAt = startedAt;
                 var landingTol = FateNavCompat.ResolveTolerance(null, Svc.Navmesh.GetTolerance);
-                await MoveTo(nearestPoint,
-                    new MovementConfig(landingTol, MovementOptions.Mount | MovementOptions.Fly, PathingStrategy.Auto),
-                    allowTeleportIfFaster: false,
-                    stopCondition: () => {
-                        if (Player is null) return true;
-                        var now = Environment.TickCount64;
-                        var running = Svc.Navmesh.IsRunning();
-                        var pathing = Svc.Navmesh.PathfindingInProgress;
-                        if (running || pathing) lastActiveAt = now;
-                        return FateNavCompat.ShouldEndDismountDescent(
-                            Player.Mounted, Player.InFlight, Player.IsAirDismountable,
-                            Player.WithinRange(nearestPoint, MathF.Max(landingTol, 1.5f)),
-                            running, pathing, now - lastActiveAt, now - startedAt);
-                    });
+                try {
+                    await MoveTo(nearestPoint,
+                        new MovementConfig(landingTol, MovementOptions.Mount | MovementOptions.Fly, PathingStrategy.Auto),
+                        allowTeleportIfFaster: false,
+                        stopCondition: () => {
+                            if (Player is null) return true;
+                            var now = Environment.TickCount64;
+                            var running = Svc.Navmesh.IsRunning();
+                            var pathing = Svc.Navmesh.PathfindingInProgress;
+                            if (running || pathing) lastActiveAt = now;
+                            return FateNavCompat.ShouldEndDismountDescent(
+                                Player.Mounted, Player.InFlight, Player.IsAirDismountable,
+                                Player.WithinRange(nearestPoint, MathF.Max(landingTol, 1.5f)),
+                                running, pathing, now - lastActiveAt, now - startedAt);
+                        });
+                }
+                catch (NavmeshStartException ex) {
+                    Warning($"Dismount descent could not start ({ex.Message}); proceeding to manual dismount.");
+                }
             }
             else
                 Warning($"No nearest landable point found from {Player.Position}. Dismounting may fail");

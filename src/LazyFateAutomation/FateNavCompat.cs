@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 
 namespace LazyFateAutomation;
 
@@ -25,6 +26,18 @@ public static class FateNavCompat {
 
     /// <summary>Hard upper bound (ms) on the final dismount retry loop.</summary>
     public const long DismountLoopTimeoutMs = 15_000;
+
+    /// <summary>Hard upper bound (ms) to wait for Mapping The Realm to finish cancelling a route before handing off to vnavmesh IPC.</summary>
+    public const long MtrStopDrainTimeoutMs = 3_000;
+
+    /// <summary>Maximum attempts to start a vnavmesh PathfindAndMoveTo call before treating navigation start as failed.</summary>
+    public const int PathfindStartMaxAttempts = 6;
+
+    /// <summary>Framework ticks to wait between PathfindAndMoveTo retry attempts.</summary>
+    public const int PathfindStartRetryDelayFrames = 5;
+
+    /// <summary>Consecutive MoveTo/ActivateFate navigation start failures tolerated before stopping FateGrind.</summary>
+    public const int MaxConsecutiveNavStartFailures = 3;
 
     /// <summary>
     /// Resolves arrival tolerance: prefers a finite positive caller override, otherwise queries the
@@ -109,4 +122,59 @@ public static class FateNavCompat {
     /// </summary>
     public static bool ShouldLandBeforeEngaging(bool inFate, int fateProgress, bool inFlight)
         => inFate && fateProgress < 100 && inFlight;
+
+    /// <summary>
+    /// True while the caller should keep yielding framework frames waiting for Mapping The Realm to
+    /// finish cancelling an active route before handing off to legacy vnavmesh IPC (MTR's
+    /// LegacyNavigationIpc.CanMove() returns false while TravelHost.IsPathing is true).
+    /// Bounded by <see cref="MtrStopDrainTimeoutMs"/> so an external route never stalls the task.
+    /// </summary>
+    public static bool ShouldContinueMtrStopDrain(bool stopTaskPending, bool mtrBackendPathing, long elapsedMs)
+        => (stopTaskPending || mtrBackendPathing) && elapsedMs < MtrStopDrainTimeoutMs;
+
+    /// <summary>
+    /// True while a vnavmesh PathfindAndMoveTo call should wait for Mapping The Realm route teardown
+    /// or an in-progress pathfind to clear, bounded by <see cref="MtrStopDrainTimeoutMs"/>.
+    /// </summary>
+    public static bool ShouldWaitBeforePathfindStart(bool mtrBackendPathing, bool pathfindingInProgress, long elapsedMs)
+        => (mtrBackendPathing || pathfindingInProgress) && elapsedMs < MtrStopDrainTimeoutMs;
+
+    /// <summary>Outcome of a guarded vnavmesh PathfindAndMoveTo attempt loop.</summary>
+    public enum NavStartResult {
+        Started,
+        Stopped,
+        Exhausted,
+    }
+
+    /// <summary>
+    /// Runs a bounded retry loop around vnavmesh PathfindAndMoveTo so transient 1-2 frame rejections
+    /// during Mapping The Realm route teardown or navmesh handoff recover automatically instead of
+    /// stopping FateGrind. Distinguishes stopCondition aborts from exhausted retries so callers do not
+    /// need to re-invoke stopCondition after the loop.
+    /// </summary>
+    public static async Task<NavStartResult> TryStartPathfindAsync(
+        Func<bool> isBlocked,
+        Func<bool> startPathfind,
+        Func<bool>? stopCondition,
+        Func<Task> waitBeforeRetry,
+        int maxAttempts = PathfindStartMaxAttempts) {
+        var attempts = Math.Max(1, maxAttempts);
+        for (var attempt = 0; attempt < attempts; attempt++) {
+            if (stopCondition?.Invoke() == true)
+                return NavStartResult.Stopped;
+            if (!isBlocked() && startPathfind())
+                return NavStartResult.Started;
+            if (attempt + 1 < attempts)
+                await waitBeforeRetry();
+        }
+        return stopCondition?.Invoke() == true ? NavStartResult.Stopped : NavStartResult.Exhausted;
+    }
+
+    /// <summary>
+    /// True when FateGrind's MoveTracker should stand down instead of treating zero navmesh activity
+    /// as a travel stall: during Mapping The Realm trips/teardown OR while MoveTo is still in pre-navmesh
+    /// preparation (Mount, TeleportTo, NavmeshReady, DrainNavHandoff, TryStartNavmeshMove, remount loop).
+    /// </summary>
+    public static bool ShouldSuppressMoveTrackerStuck(bool mtrBusy, bool mtrBackendPathing, bool isNavmeshMoving)
+        => mtrBusy || mtrBackendPathing || !isNavmeshMoving;
 }

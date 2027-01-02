@@ -241,6 +241,14 @@ Check("territory: MTR absent -> refused (legacy path)", !absent.Begin(new MtrTer
         navPath != null && navText.Contains("\"MappingTheRealm.IsReady\"", StringComparison.Ordinal)
         && navText.Contains("\"MappingTheRealm.StopAsync\"", StringComparison.Ordinal),
         navPath == null ? "MtrNav.cs not found" : "missing v2 endpoint probe");
+
+    Check("source: MtrNav.cs exposes IsBackendPathing and StopAsync() wired to MappingTheRealm.StopAsync",
+        navPath != null
+        && navText.Contains("public bool IsBackendPathing", StringComparison.Ordinal)
+        && navText.Contains("public Task StopAsync()", StringComparison.Ordinal)
+        && navText.Contains("_stopAsync.HasFunction", StringComparison.Ordinal)
+        && navText.Contains("_stopAsync.InvokeFunc()", StringComparison.Ordinal),
+        navPath == null ? "MtrNav.cs not found" : "missing IsBackendPathing / StopAsync wiring");
 }
 
 {
@@ -269,6 +277,53 @@ Check("territory: MTR absent -> refused (legacy path)", !absent.Begin(new MtrTer
     Check("MtrAreaRequest completes as Arrived", t2.Phase == MtrPhase.Arrived);
 }
 
+// StopAsync + IsBackendPathing: MTR 2.0+ releases TravelHost.IsPathing asynchronously on the next tick.
+{
+    var b = new FakeBackend { Api = 1, HasV2Endpoint = true, DeferStopAsync = true };
+    var t = new MtrTrip(b);
+    var failedCalled = false;
+    var arrivedCalled = false;
+    var began = t.Begin(pos, _ => failedCalled = true, () => arrivedCalled = true);
+    b.Pathing = true;
+    Check("IsBackendPathing mirrors live backend IsPathing", began.Started && t.IsBackendPathing);
+
+    var stopTask = t.StopAsync();
+    Check("StopAsync marks trip Cancelled, calls backend StopAsync, and stays pending until MTR releases route",
+        t.Phase == MtrPhase.Cancelled && !t.IsActive && b.StopAsyncCalls == 1 && !stopTask.IsCompleted && t.IsBackendPathing && !failedCalled && !arrivedCalled);
+
+    b.FinishStopAsync();
+    b.Pathing = false;
+    Check("StopAsync task and IsBackendPathing both clear once MTR finishes route teardown",
+        stopTask.IsCompletedSuccessfully && !t.IsBackendPathing);
+
+    var idleStop = t.StopAsync();
+    Check("StopAsync while inactive is a completed no-op", idleStop.IsCompletedSuccessfully && b.StopAsyncCalls == 1);
+
+    // Fallback when backend StopAsync throws: falls back to synchronous Stop() cleanly.
+    var bf = new FakeBackend { Api = 1, HasV2Endpoint = true, StopAsyncThrows = true };
+    var tf = new MtrTrip(bf);
+    tf.Begin(pos);
+    var fallbackTask = tf.StopAsync();
+    Check("StopAsync falls back to Stop() when backend StopAsync throws",
+        fallbackTask.IsCompletedSuccessfully && tf.Phase == MtrPhase.Cancelled && bf.Stops == 1);
+
+    // Faulted StopAsync task (already faulted or faulting asynchronously) is surfaced cleanly without hanging IsActive.
+    var bFault = new FakeBackend { Api = 1, HasV2Endpoint = true, DeferStopAsync = true };
+    var tFault = new MtrTrip(bFault);
+    tFault.Begin(pos);
+    bFault.Pathing = true;
+    var faultStopTask = tFault.StopAsync();
+    bFault.FaultStopAsync(new InvalidOperationException("mtr ipc fault"));
+    bFault.Pathing = false;
+    Check("StopAsync fault completes task (faulted) while trip is Cancelled and IsBackendPathing clears",
+        faultStopTask.IsFaulted && tFault.Phase == MtrPhase.Cancelled && !tFault.IsActive && !tFault.IsBackendPathing);
+    _ = faultStopTask.Exception;
+
+    // IsBackendPathing catches backend exceptions instead of throwing into MoveTo.
+    var bErr = new FakeBackend { IsPathingThrows = true };
+    Check("IsBackendPathing returns false when backend IsPathing throws", !new MtrTrip(bErr).IsBackendPathing);
+}
+
 Console.WriteLine($"MtrNav.Harness: {pass} pass, {fail} fail");
 return fail == 0 ? 0 : 1;
 
@@ -278,12 +333,17 @@ sealed class FakeBackend : IMtrBackend
     public int Api = 6;
     public bool HasV2Endpoint;
     public bool Pathing;
+    public bool IsPathingThrows;
     public bool ProbeThrows;
     public bool StartThrows;
+    public bool DeferStopAsync;
+    public bool StopAsyncThrows;
     public int Starts;
     public MtrRequest? LastRequest;
     public int Stops;
+    public int StopAsyncCalls;
     private TaskCompletionSource? _tcs;
+    private TaskCompletionSource? _stopTcs;
 
     public bool TryProbe(out int apiVersion, out bool hasV2Endpoint)
     {
@@ -293,7 +353,7 @@ sealed class FakeBackend : IMtrBackend
         return Loaded;
     }
 
-    public bool IsPathing => Pathing;
+    public bool IsPathing => IsPathingThrows ? throw new InvalidOperationException("ipc error") : Pathing;
 
     public Task Start(MtrRequest request, CancellationToken token)
     {
@@ -305,6 +365,18 @@ sealed class FakeBackend : IMtrBackend
     }
 
     public void Stop() => Stops++;
+
+    public Task StopAsync()
+    {
+        StopAsyncCalls++;
+        if (StopAsyncThrows) throw new InvalidOperationException("stopAsync failed");
+        if (!DeferStopAsync) return Task.CompletedTask;
+        _stopTcs = new TaskCompletionSource();
+        return _stopTcs.Task;
+    }
+
+    public void FinishStopAsync() => _stopTcs!.SetResult();
+    public void FaultStopAsync(Exception ex) => _stopTcs!.SetException(ex);
     public void Complete() => _tcs!.SetResult();
     public void Fault(Exception ex) => _tcs!.SetException(ex);
     public void Cancel() => _tcs!.SetCanceled();

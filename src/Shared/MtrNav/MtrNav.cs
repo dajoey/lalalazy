@@ -60,6 +60,12 @@ public sealed class MtrNav : IDisposable
     /// <summary>A trip is planning or travelling. Stuck detectors and hold gates treat this as "navigation in flight".</summary>
     public bool IsBusy => _trip.IsActive;
 
+    /// <summary>
+    /// True while MappingTheRealm still reports an active route, including the brief cancellation teardown
+    /// after <see cref="Stop"/> / <see cref="StopAsync"/> before MTR re-enables legacy vnavmesh IPC movement.
+    /// </summary>
+    public bool IsBackendPathing => _trip.IsBackendPathing;
+
     public MtrPhase Phase => _trip.Phase;
 
     /// <summary>Last failure / refusal text of the trip; empty when none.</summary>
@@ -86,6 +92,9 @@ public sealed class MtrNav : IDisposable
         Begin(new MtrNearestEobjRequest(eobjIds, label), onFailed, onArrived);
 
     public void Stop() => _trip.Stop();
+
+    /// <summary>Cancel the active trip and return MTR 2.0+'s StopAsync task when available.</summary>
+    public Task StopAsync() => _trip.StopAsync();
 
     private MtrBegin Begin(MtrRequest request, Action<string>? onFailed, Action? onArrived)
     {
@@ -165,5 +174,29 @@ public sealed class MtrNav : IDisposable
         };
 
         public void Stop() => _ipc.Stop();
+
+        public Task StopAsync()
+        {
+            try
+            {
+                if (_stopAsync.HasFunction)
+                {
+                    var task = _stopAsync.InvokeFunc();
+                    if (task is not null)
+                    {
+                        if (task.IsFaulted)
+                        {
+                            _ = task.Exception;
+                            _ipc.Stop();
+                            return Task.CompletedTask;
+                        }
+                        return task;
+                    }
+                }
+            }
+            catch { /* fall back to fire-and-forget Stop */ }
+            _ipc.Stop();
+            return Task.CompletedTask;
+        }
     }
 }
