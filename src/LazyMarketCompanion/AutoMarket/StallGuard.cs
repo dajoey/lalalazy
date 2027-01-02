@@ -247,3 +247,76 @@ public sealed class SweepProgress
     _resumeSkip = new HashSet<string>(StringComparer.Ordinal);
   }
 }
+
+/// <summary>
+/// Detects when the retainer sell list has disappeared mid-pinch (e.g. the player closed the
+/// retainer window). A single transient <c>OpenItemContextMenu</c> stall still skips that row
+/// and lets the chain continue (case 165), whereas two consecutive stalls with
+/// <c>RetainerSellList</c> closed abort the remaining queued rows cleanly instead of burning
+/// 7 seconds per remaining row.
+/// </summary>
+public sealed class MissingSellListStallGuard
+{
+  public const int ConsecutiveMissingLimit = 2;
+
+  private int _consecutive;
+
+  public int ConsecutiveCount => _consecutive;
+
+  /// <summary>
+  /// Resets the counter only when <c>OpenItemContextMenu</c> actually succeeds (meaning
+  /// <c>RetainerSellList</c> was open and ready). Skipped downstream steps on a stalled row
+  /// (<c>ClickAdjustPrice</c>, <c>DelayMarketBoard</c>, <c>ClickComparePrice</c>, <c>SetNewPrice</c>)
+  /// short-circuit to <c>Done</c> while <c>_skipCurrentItem</c> is set and must NOT clear the count.
+  /// </summary>
+  public void RecordSuccess(string stage)
+  {
+    if (string.Equals(stage, "OpenItemContextMenu", StringComparison.Ordinal))
+      _consecutive = 0;
+  }
+
+  public void Clear() => _consecutive = 0;
+
+  public bool RecordStall(string stage, bool sellListOpen)
+  {
+    if (!string.Equals(stage, "OpenItemContextMenu", StringComparison.Ordinal) || sellListOpen)
+    {
+      _consecutive = 0;
+      return false;
+    }
+
+    _consecutive++;
+    return _consecutive >= ConsecutiveMissingLimit;
+  }
+}
+
+/// <summary>
+/// Formats one concise <c>Information</c>-level summary for per-rule planner notes
+/// ("no stock in ...", "stack size N clamped...") so detailed per-rule notes stay
+/// at <c>Debug</c> instead of emitting tens of thousands of <c>INF</c> lines per week.
+/// </summary>
+public static class PlanNoteSummary
+{
+  public static string? Format(IReadOnlyList<string>? notes)
+  {
+    if (notes is null || notes.Count == 0)
+      return null;
+
+    int noStock = 0, clamped = 0, other = 0;
+    foreach (var note in notes)
+    {
+      if (note?.Contains("no stock in ", StringComparison.OrdinalIgnoreCase) == true)
+        noStock++;
+      else if (note?.Contains("clamped to the market's", StringComparison.OrdinalIgnoreCase) == true)
+        clamped++;
+      else
+        other++;
+    }
+
+    var parts = new List<string>(3);
+    if (noStock > 0) parts.Add($"{noStock} no stock");
+    if (clamped > 0) parts.Add($"{clamped} stack clamped");
+    if (other > 0) parts.Add($"{other} other");
+    return $"{notes.Count} planner note(s) ({string.Join(", ", parts)})";
+  }
+}

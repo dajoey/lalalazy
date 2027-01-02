@@ -44,6 +44,7 @@ internal static class StallCases
 
     public void Enqueue(SimStep s) => _queue.Add(s);
     public bool Busy => _queue.Count > 0;
+    public void Clear() { _queue.Clear(); _startedAt = -1; }
 
     public void Tick()
     {
@@ -372,6 +373,104 @@ internal static class StallCases
           && msgClosedDone == "Auto-Market stopped at vendoring (the stop button); every planned retainer had finished."
           && msgClosedSome == "Auto-Market stopped at listing (a step stalled). Did not run: Mimitt, Pemoti. Start the sweep again within 30 minutes and it runs only those.",
           msgClosedNone + " || " + msgClosedDone + " || " + msgClosedSome);
+        // 170-171 regressions (2027-01-02, ffxivdb):
+        //   - Planner notes (21,963 INF lines/week of "no stock" / "clamped") must log per-rule
+        //     at Debug with one concise Information summary line per pass.
+        //   - Consecutive OpenItemContextMenu stalls while RetainerSellList is closed (2027-01-01
+        //     01:20 cascade: 5 rows x 7 s each against a closed retainer) must trigger deferred abort
+        //     instead of burning 7 s per remaining row.
+        check("170 scan: per-rule plan.Notes log at Debug and summarize once at Information",
+          !src.Contains("Svc.Log.Information($\"[LMC] plan: {note}\")")
+          && src.Contains("PlanNoteSummary.Format("),
+          "per-rule plan.Notes still spam Information");
+        check("171 scan: repeated missing-sell-list stalls abort the remaining pinch chain cleanly",
+          src.Contains("MissingSellListStallGuard") && src.Contains("_deferredAbortReason")
+          && src.Contains("_missingSellListStalls.RecordSuccess(stage)"),
+          "missing sell-list stall guard not wired cleanly into MarketAutomation");
+        var beginIdx = src.IndexOf("private void BeginRetainerSession()", StringComparison.Ordinal);
+        var beginBody = beginIdx >= 0 ? src.Substring(beginIdx, Math.Min(900, src.Length - beginIdx)) : "";
+        check("171 scan: BeginRetainerSession clears _missingSellListStalls so state never leaks across retainers",
+          beginBody.Contains("_missingSellListStalls.Clear();"),
+          "BeginRetainerSession missing _missingSellListStalls.Clear()");
+
+        // 170 behavioral: PlanNoteSummary collapses verbose per-rule notes into one line.
+        check("170 summary: empty notes return null", PlanNoteSummary.Format([]) is null);
+        var sum = PlanNoteSummary.Format([
+          "2585: no stock in bags or retainer",
+          "2586 HQ: no stock in bags",
+          "2587: no stock in retainer",
+          "36210: stack size 999 clamped to the market's 99 per listing",
+          "other note",
+        ]);
+        check("170 summary: counts single- and dual-origin no-stock, stack-clamped, and other notes cleanly",
+          sum == "5 planner note(s) (3 no stock, 1 stack clamped, 1 other)", sum ?? "null");
+
+        // 171 behavioral: MissingSellListStallGuard unit invariants + full multi-row Chain/Pump
+        // simulation mirroring the real _skipCurrentItem row pipeline (where ClickAdjustPrice,
+        // ClickComparePrice, and SetNewPrice return true immediately after an OpenItemContextMenu
+        // stall and must NOT reset the missing sell-list counter).
+        var guard = new MissingSellListStallGuard();
+        check("171 guard: first missing sell list stall does not abort (allows transient recovery)",
+          !guard.RecordStall("OpenItemContextMenu", sellListOpen: false) && guard.ConsecutiveCount == 1);
+        guard.RecordSuccess("ClickAdjustPrice");
+        guard.RecordSuccess("ClickComparePrice");
+        guard.RecordSuccess("SetNewPrice");
+        check("171 guard: downstream skipped steps completing do NOT reset missing sell-list count",
+          guard.ConsecutiveCount == 1, $"count={guard.ConsecutiveCount}");
+        guard.RecordSuccess("OpenItemContextMenu");
+        check("171 guard: a real OpenItemContextMenu success resets the counter", guard.ConsecutiveCount == 0);
+        check("171 guard: SetNewPrice stall does not increment missing sell-list count",
+          !guard.RecordStall("SetNewPrice", sellListOpen: false) && guard.ConsecutiveCount == 0);
+        check("171 guard: OpenItemContextMenu stall with sell list still open does not trip abort",
+          !guard.RecordStall("OpenItemContextMenu", sellListOpen: true) && guard.ConsecutiveCount == 0);
+
+        // Full 5-row closed-retainer pipeline replay (2027-01-01 01:20 cascade shape):
+        // RetainerSellList closes before row 0. Row 0 stalls OpenItemContextMenu0 (count=1),
+        // then ClickAdjustPrice0/ClickComparePrice0/SetNewPrice0 short-circuit Done; row 1
+        // stalls OpenItemContextMenu1 (count=2) -> deferred abort fires on the next frame,
+        // stopping rows 2, 3, and 4 from burning 7 s each.
+        {
+          var wc = new World();
+          var cc = new Chain(wc);
+          var stc = new StepStall();
+          var mg = new MissingSellListStallGuard();
+          var deferredAbort = false;
+          for (var r = 0; r < 5; r++)
+          {
+            var row = r;
+            bool? SimBounded(string stage, int limit, string waitingFor, Func<bool?> step, bool lastOfRow = false)
+            {
+              var res = step();
+              var v = stc.Evaluate(stage + row, wc.Now, res, limit, out var waited);
+              if (v == StallVerdict.Pending) return false;
+              if (v == StallVerdict.Done) { mg.RecordSuccess(stage); return true; }
+              wc.Log.Add(StallLine.Skipped(stage, row, waited, waitingFor));
+              wc.Skip = !lastOfRow;
+              if (mg.RecordStall(stage, wc.Open.Contains("RetainerSellList")))
+                deferredAbort = true;
+              return true;
+            }
+            cc.Enqueue(new SimStep($"OpenItemContextMenu{row}", () => SimBounded("OpenItemContextMenu", StallPolicy.RowStepSoftMs, "the sell list",
+              () => { if (!wc.Open.Contains("RetainerSellList")) return false; wc.Open.Add("ContextMenu"); return true; }), 100));
+            cc.Enqueue(new SimStep($"ClickAdjustPrice{row}", () => SimBounded("ClickAdjustPrice", StallPolicy.RowStepSoftMs, "the item menu",
+              () => { if (wc.Skip) return true; wc.Open.Add("RetainerSell"); return true; }), 100));
+            cc.Enqueue(new SimStep($"SetNewPrice{row}", () => SimBounded("SetNewPrice", StallPolicy.PriceStepSoftMs, "a market price",
+              () => { if (wc.Skip) { wc.Skip = false; return true; } wc.Repriced[row] = 1; return true; }, lastOfRow: true), 0));
+          }
+          Pump(wc, cc, 120_000, () =>
+          {
+            if (deferredAbort)
+            {
+              deferredAbort = false;
+              cc.Aborted = true;
+              cc.Clear();
+            }
+          });
+          // Simulate exact deferred-abort stop: check log count == 2 (rows 0 and 1 only; rows 2-4 never stalled).
+          check("171 replay: 5-row closed sell-list cascade triggers deferred abort after 2 rows (rows 2-4 never stalled)",
+            cc.Aborted && wc.Log.Count == 2 && wc.Log[0].Contains("row=0") && wc.Log[1].Contains("row=1"),
+            $"aborted={cc.Aborted} logs={wc.Log.Count} ({string.Join(" | ", wc.Log)})");
+        }
         _ = prov;
       }
     }

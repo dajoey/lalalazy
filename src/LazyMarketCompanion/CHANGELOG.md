@@ -1,4 +1,13 @@
-﻿## v0.2.8.37 (2027-01-02) [testing]
+﻿## v0.2.8.38 (2027-01-02) [testing]
+### Fixed
+- **Closing the retainer sell list mid-pinch no longer stalls every remaining row for 7 seconds each.** After two consecutive `OpenItemContextMenu` stalls with `RetainerSellList` closed, the remaining pinch chain stops cleanly through deferred recovery instead of waiting out the soft budget on every remaining row; a single transient stall still skips that row and continues (AutoMarket/StallGuard.cs, MarketAutomation.cs).
+### Changed
+- **Per-rule planner notes now log at `Debug` with one `Information` summary line per pass.** Detailed "no stock in bags or retainer" and stack-clamping lines stay available at `Debug` while normal play logs a single summary count per pass, sharply cutting plugin log volume (AutoMarket/StallGuard.cs, MarketAutomation.cs).
+### Notes
+- Untried build: tested offline, not yet in the game.
+- Testing channel only; the production channel is unchanged.
+
+## v0.2.8.37 (2027-01-02) [testing]
 ### Fixed
 - The value gate and the post-Compare-Prices check now judge at most one full market listing's quantity against the gil threshold (99 units for standard items, 9,999 for crystals) instead of summing every stack in stock. Multi-stack sub-threshold items can no longer bypass the gate or bounce between the pull pass and re-listing on the next step, while higher-value multi-stack stock still stays above the threshold (AutoMarket/MarketGate.cs, AutoMarket/MarketDestined.cs, AutoMarket/AutoMarketService.cs, MarketAutomation.cs).
 - Matching another seller's price with zero undercut no longer blinds the value gate, pull pass, or post-Compare-Prices check. Pricing still treats a tied own listing as own, while the gate judges the competing non-own market price separately; a lone own listing or an underpriced own listing still never triggers a pull or vendor decision (AutoMarket/PriceMath.cs, AutoMarket/MarketGate.cs, AutoMarket/PostCompareGate.cs, MarketBoardHandler.cs, NewPriceEventArgs.cs, MarketAutomation.cs).

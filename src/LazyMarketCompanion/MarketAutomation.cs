@@ -175,6 +175,8 @@ internal sealed class MarketAutomation : Window, IDisposable
   // caught by Tick's own catch and the abort still happened - but the fix removes both the
   // exception and the inside-the-iteration teardown.
   private bool _deferredAbortRequested;
+  private string? _deferredAbortReason;
+  private readonly MissingSellListStallGuard _missingSellListStalls = new();
 
   // "Pinch only what I just listed" bookkeeping. Which listings qualify is decided from the market
   // CONTAINER since 0.1.6.0 - a slot this run listed into that is still at the placeholder price - and the
@@ -362,11 +364,20 @@ internal sealed class MarketAutomation : Window, IDisposable
       if (_deferredAbortRequested)
       {
         _deferredAbortRequested = false;
+        var customReason = _deferredAbortReason;
+        _deferredAbortReason = null;
+        var abortReason = customReason ?? $"vendoring leg failed: {_vendorStopReason}";
         if (_arRetainer != null)
         {
           // 0.2.8.14: the halt is still on purpose, but AutoRetainer is no longer handed back with
           // the sell list or the retainer inventory panel open.
-          StartRecovery($"vendoring leg failed: {_vendorStopReason}", loud: false, releaseAr: true);
+          StartRecovery(abortReason, loud: false, releaseAr: true);
+        }
+        else if (customReason != null)
+        {
+          // 0.2.8.38: a manual pinch/sweep whose sell list closed goes through recovery too so
+          // sweep-resume tracking and interrupted-sweep reporting stay intact.
+          StartRecovery(abortReason, loud: false, releaseAr: false);
         }
         else
         {
@@ -374,7 +385,7 @@ internal sealed class MarketAutomation : Window, IDisposable
           _taskManager.Abort();
           AutoRetainerIPC.Suppressed(false);
           RemoveTalkAddonListeners();
-          EndArSession($"vendoring leg failed: {_vendorStopReason}");
+          EndArSession(abortReason);
         }
       }
       ArSessionWatchdog();
@@ -1992,7 +2003,9 @@ internal sealed class MarketAutomation : Window, IDisposable
     }
 
     foreach (var note in plan.Notes)
-      Svc.Log.Information($"[LMC] plan: {note}");
+      Svc.Log.Debug($"[LMC] plan: {note}");
+    if (PlanNoteSummary.Format(plan.Notes) is { } listNotesSummary)
+      Svc.Log.Information($"[LMC] plan notes: {listNotesSummary}");
 
     if (plan.Ops.Count == 0)
     {
@@ -2091,7 +2104,9 @@ internal sealed class MarketAutomation : Window, IDisposable
     if (plan.Ops.Count == 0)
     {
       foreach (var note in plan.Notes)
-        Svc.Log.Information($"[LMC] plan: {note}");
+        Svc.Log.Debug($"[LMC] plan: {note}");
+      if (PlanNoteSummary.Format(plan.Notes) is { } vendorNotesSummary)
+        Svc.Log.Information($"[LMC] vendor plan notes: {vendorNotesSummary}");
       return;
     }
 
@@ -2708,6 +2723,8 @@ internal sealed class MarketAutomation : Window, IDisposable
     AutoRetainerIPC.Suppressed(false);
     RemoveTalkAddonListeners();
     _stall.Clear();
+    _missingSellListStalls.Clear();
+    _deferredAbortReason = null;
     CancelUniversalisPriceRequest();
     _mbHandler.AbandonRequest();
     _skipCurrentItem = false;
@@ -2951,7 +2968,10 @@ internal sealed class MarketAutomation : Window, IDisposable
     var result = step();
     var verdict = _stall.Evaluate(stage + row, Environment.TickCount64, result, limitMs, out var waited);
     if (verdict == StallVerdict.Done)
+    {
+      _missingSellListStalls.RecordSuccess(stage);
       return true;
+    }
     if (verdict == StallVerdict.Pending)
       return false;
 
@@ -2969,6 +2989,12 @@ internal sealed class MarketAutomation : Window, IDisposable
     _historyRequestItem = null;
     _historyRequestDone = false;
     _skipCurrentItem = !lastOfRow;
+    if (_missingSellListStalls.RecordStall(stage, IsDialogOpen("RetainerSellList")))
+    {
+      Svc.Log.Warning($"[LMC] sell list closed across {MissingSellListStallGuard.ConsecutiveMissingLimit} consecutive rows; stopping the remaining pinch chain cleanly.");
+      _deferredAbortReason = "sell list closed during pinch";
+      _deferredAbortRequested = true;
+    }
     return true;
   }
 
@@ -4171,6 +4197,7 @@ internal sealed class MarketAutomation : Window, IDisposable
     _postPinchPulls.Clear();
     _noPullSlots.Clear();
     _placeholderSlotsThisRetainer.Clear();
+    _missingSellListStalls.Clear();
     AutoMarketService.ResetGateHeld();
   }
 
@@ -4229,6 +4256,8 @@ internal sealed class MarketAutomation : Window, IDisposable
     _retainerCloseTicks = 0;
     _buybackConfirmed = false;
     _stall.Clear();
+    _missingSellListStalls.Clear();
+    _deferredAbortReason = null;
     _arRowsQueued = 0;
     _lastStage = "run start";
     _sweepActive = false;
