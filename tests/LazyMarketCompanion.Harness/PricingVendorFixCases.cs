@@ -525,18 +525,22 @@ internal static class PricingVendorFixCases
           other.Verdict == PostCompareVerdict.CancelPullAndVendor, other.ToString());
       }
 
-      var ownQuote = new ItemQuote(4849u, true, Now - 1000, [new QuoteListing(500, false, true), new QuoteListing(900, false, false)]);
+      var soloOwnQuote = new ItemQuote(4849u, true, Now - 1000, [new QuoteListing(500, false, true)]);
+      var mispricedOwnQuote = new ItemQuote(4849u, true, Now - 1000, [new QuoteListing(500, false, true), new QuoteListing(5000, false, false)]);
       var otherQuote = new ItemQuote(4849u, true, Now - 1000, [new QuoteListing(500, false, false), new QuoteListing(900, false, false)]);
-      var ownVerdict = MarketGate.Decide(1, ownQuote, false, true, gate1000, Now, sheetPriceLow: 4);
+      var soloOwnVerdict = MarketGate.Decide(1, soloOwnQuote, false, true, gate1000, Now, sheetPriceLow: 4);
+      var mispricedOwnVerdict = MarketGate.Decide(1, mispricedOwnQuote, false, true, gate1000, Now, sheetPriceLow: 4);
       var otherVerdict = MarketGate.Decide(1, otherQuote, false, true, gate1000, Now, sheetPriceLow: 4);
-      check("211c value gate: own listing as the reference -> List, never Vendor",
-        ownVerdict == GateVerdict.List, $"{ownVerdict}");
+      check("211c value gate: sole or underpriced own listing -> List, never Vendor",
+        soloOwnVerdict == GateVerdict.List && mispricedOwnVerdict == GateVerdict.List,
+        $"solo={soloOwnVerdict} mispriced={mispricedOwnVerdict}");
       check("211d value gate: another seller's listing -> Vendor as before",
         otherVerdict == GateVerdict.Vendor, $"{otherVerdict}");
       check("211e the reference price itself is unchanged by the flag",
-        MarketGate.CheapestUnitPrice(ownQuote, false, true) == 500);
+        MarketGate.CheapestUnitPrice(mispricedOwnQuote, false, true) == 500
+        && MarketGate.CheapestUnitPrice(soloOwnQuote, false, true) == 500);
       var ownRule = new ItemRule(4849u, false, 99, 0, 0, 0, true, true, 0, 999);
-      var sight = MarketGate.CountSight([ownRule], new Dictionary<uint, ItemQuote> { [4849u] = ownQuote }, true, Now, Fresh);
+      var sight = MarketGate.CountSight([ownRule], new Dictionary<uint, ItemQuote> { [4849u] = soloOwnQuote }, true, Now, Fresh);
       check("211f an item priced only off the own listing is not announced as checked against the threshold",
         sight.Judged == 0 && sight.Unpriceable == 1, sight.ToString());
     }
@@ -711,12 +715,13 @@ internal static class PricingVendorFixCases
       var set = MethodBody(autoSrc, "private unsafe bool? SetNewPrice()");
       check("214a scan: SetNewPrice clamps once and judges the unclamped board price",
         set.Contains("var boardPrice = _newPrice.Value;")
-        && set.Contains("unitPrice: PostComparePrice.ToJudge(boardPrice, limitedPrice),")
+        && set.Contains("PostComparePrice.PriceToJudge(boardPrice, _newPriceCompetingMarket, _newPriceIsOwnListing)")
+        && set.Contains("unitPrice: PostComparePrice.ToJudge(judgeBoardPrice, limitedPrice),")
         && set.Contains("candidateUnitPrice: unitPrice,")
-        && set.Contains("limitedUnitPrice: limitedPrice")
+        && set.Contains("limitedUnitPrice: wasLimited ? limitedPrice : 0")
         && !set.Contains("_newPrice = limitedPrice"));
       check("214b scan: SetNewPrice passes referenceIsOwnListing to the gate",
-        set.Contains("referenceIsOwnListing: _newPriceIsOwnListing"));
+        set.Contains("referenceIsOwnListing: judgeOwnOnly"));
       check("214c scan: the only price written is the one PostComparePrice.ToWrite returned",
         set.Split("AskingPrice->SetValue(").Length == 2
         && set.Contains("AskingPrice->SetValue(priceToWrite)")
@@ -753,12 +758,15 @@ internal static class PricingVendorFixCases
         MethodBody(autoSrc, "private void AddPullSteps(").Contains("onFailed?.Invoke()"));
 
       var argsSrc = File.ReadAllText(Path.Combine(root, "NewPriceEventArgs.cs"));
-      check("214l scan: the own-listing flag travels from the selected listing to SetNewPrice and the cache",
-        mbSrc.Contains("CompletePriceRequest(price, requestId, selected.Value.Listing.OwnRetainer)")
+      check("214l scan: the own-listing flag and competing market price travel from the selected listing to SetNewPrice and the cache",
+        mbSrc.Contains("CompletePriceRequest(price, requestId, selected.Value.Listing.OwnRetainer, competingPrice)")
         && argsSrc.Contains("bool OwnListing")
+        && argsSrc.Contains("int CompetingMarketPrice")
         && autoSrc.Contains("_newPriceIsOwnListing = e.OwnListing;")
+        && autoSrc.Contains("_newPriceCompetingMarket = e.CompetingMarketPrice;")
         && autoSrc.Contains("_newPriceIsOwnListing = cachedPrice.OwnListing;")
-        && set.Split("new CachedPrice(boardPrice, _newPriceFromUniversalis, _newPriceIsOwnListing)").Length == 4);
+        && autoSrc.Contains("_newPriceCompetingMarket = cachedPrice.CompetingMarketPrice;")
+        && set.Split("new CachedPrice(boardPrice, _newPriceFromUniversalis, _newPriceIsOwnListing, _newPriceCompetingMarket)").Length == 4);
       // Own listings are only recognised for retainers in SeenRetainers: every run path must fill it.
       check("214n scan: every retainer session records the character's retainers before judging own listings",
         MethodBody(autoSrc, "private void BeginRetainerSession()").Contains("_mbHandler.PopulateRetainerCache();"));
@@ -766,6 +774,277 @@ internal static class PricingVendorFixCases
         System.Text.RegularExpressions.Regex.Matches(autoSrc, @"_newPriceFromCache = [^\n]*\n\s*_newPriceIsOwnListing = ").Count
         == autoSrc.Split("_newPriceFromCache = ").Length - 1
         && autoSrc.Split("_newPriceFromCache = ").Length > 8);
+
+      // 215. Multi-stack per-listing cap (Bass Ball 2595 pull-then-relist loop & Moth Pupa 2586 bypass).
+      {
+        var bassRule = new ItemRule(2595u, false, 999, 0, 0, 0, true, true, 0, 999);
+        var bassCap = MarketGate.ListingCapFor(bassRule);
+        check("215a ListingCapFor and ThresholdQuantity cap standard 999-stack items at 99 and crystals at 9,999",
+          bassCap == 99
+          && MarketGate.ThresholdQuantity(297, bassCap) == 99
+          && MarketGate.ThresholdQuantity(45, bassCap) == 45
+          && MarketGate.ThresholdQuantity(0, bassCap) == 0
+          && MarketGate.ListingCapFor(new ItemRule(9u, false, 9999, 0, 0, 0, true, true, 0, 9999)) == 9999
+          && MarketGate.ThresholdQuantity(500, 9999) == 500,
+          $"bassCap={bassCap}");
+
+        var bassStock = new List<StockStack> { new(StockOrigin.Retainer, 10000, 4, 2595u, false, 297) };
+        var bassQuote = new ItemQuote(2595u, true, Now - 1000, [new QuoteListing(7, false, false), new QuoteListing(8, false, false)]);
+        var bassQuotes = new Dictionary<uint, ItemQuote> { [2595u] = bassQuote };
+        var bassDecide = MarketGate.Decide(297, bassQuote, false, true, gate1000, Now, sheetPriceLow: 1, listingCap: bassCap);
+        var bassKept = MarketDestined.ListVerdictRules([bassRule], bassStock, bassQuotes, true, true, 1000, Now, Fresh, _ => 1u);
+        var bassMarket = new List<MarketSlot> { new(0, 2595u, false, 99), new(1, 2595u, false, 99), new(2, 2595u, false, 99) };
+        var bassPulls = MarketPull.Plan(bassMarket, new Dictionary<int, ulong>(), [bassRule], bassQuotes, gate1000, true, Now, () => 10, () => true, _ => 1u);
+        var bassPost = PostCompareGate.Evaluate(true, 1000, true, true, true, 7, MarketGate.ThresholdQuantity(297, bassCap), 1, false, true, true);
+        check("215b Bass Ball x297 @ 7g (99-stack = 658g <= 1000): MarketGate=Vendor, MarketDestined excludes, MarketPull pulls all 3, PostCompareGate=CancelPullAndVendor",
+          bassDecide == GateVerdict.Vendor
+          && bassKept.Count == 0
+          && bassPulls.Ops.Count == 3
+          && bassPost.Verdict == PostCompareVerdict.CancelPullAndVendor,
+          $"decide={bassDecide} kept={bassKept.Count} pulls={bassPulls.Ops.Count} post={bassPost.Verdict}");
+
+        var mothRule = new ItemRule(2586u, false, 999, 0, 0, 0, true, true, 0, 999);
+        var mothStock = new List<StockStack> { new(StockOrigin.Retainer, 10000, 5, 2586u, false, 411) };
+        var mothQuote = new ItemQuote(2586u, true, Now - 1000, [new QuoteListing(8, false, false), new QuoteListing(8, false, false)]);
+        var mothQuotes = new Dictionary<uint, ItemQuote> { [2586u] = mothQuote };
+        var mothKept = MarketDestined.ListVerdictRules([mothRule], mothStock, mothQuotes, true, true, 1000, Now, Fresh, _ => 0u);
+        var mothPulls = MarketPull.Plan([new(0, 2586u, false, 99)], new Dictionary<int, ulong>(), [mothRule], mothQuotes, gate1000, true, Now, () => 10, () => true, _ => 0u);
+        var mothPostPlaceholder = PostCompareGate.Evaluate(true, 1000, true, true, true, 8, MarketGate.ThresholdQuantity(411, MarketGate.ListingCapFor(mothRule)), 0, false, true, true);
+        check("215c Moth Pupa x411 @ 8g (PriceLow=0): MarketDestined excludes, MarketPull skips existing unvendorable slot, PostCompareGate holds new placeholder",
+          mothKept.Count == 0 && mothPulls.Ops.Count == 0 && mothPostPlaceholder.Verdict == PostCompareVerdict.CancelPullAndHold,
+          $"kept={mothKept.Count} pulls={mothPulls.Ops.Count} post={mothPostPlaceholder.Verdict}");
+
+        // Controls: valuable multi-stack stock stays List / Accept even when capped at one listing.
+        var dragonflyQuote = new ItemQuote(2587u, true, Now - 1000, [new QuoteListing(100, false, false)]);
+        var case201Quote = new ItemQuote(4849u, true, Now - 1000, [new QuoteListing(500, false, false)]);
+        var crystalQuote = new ItemQuote(9u, true, Now - 1000, [new QuoteListing(10, false, false)]);
+        check("215d controls: Dragonfly x1674 @ 100g (cap 99 = 9,405g), Case 201 x500 @ 500g (cap 99 = 47,025g), and 500 crystals @ 10g (cap 9999 = 4,750g) all stay List / Accept",
+          MarketGate.Decide(1674, dragonflyQuote, false, true, gate1000, Now, sheetPriceLow: 1, listingCap: 99) == GateVerdict.List
+          && MarketGate.Decide(500, case201Quote, false, true, gate1000, Now, sheetPriceLow: 4, listingCap: 99) == GateVerdict.List
+          && PostCompareGate.Evaluate(true, 1000, true, true, true, 500, MarketGate.ThresholdQuantity(500, 99), 4, false, true, true).Verdict == PostCompareVerdict.Accept
+          && MarketGate.Decide(500, crystalQuote, false, true, gate1000, Now, sheetPriceLow: 0, listingCap: 9999) == GateVerdict.List
+          && MarketGate.Decide(50, crystalQuote, false, true, gate1000, Now, sheetPriceLow: 0, listingCap: 9999) == GateVerdict.Vendor);
+
+        var applyBody = MethodBody(svcSrc, "private static List<ItemRule> ApplyValueGate(");
+        var setBody = MethodBody(autoSrc, "private unsafe bool? SetNewPrice()");
+        var destinedSrc = File.ReadAllText(Path.Combine(root, "AutoMarket", "MarketDestined.cs"));
+        check("215e scan: ApplyValueGate, MarketDestined, and SetNewPrice cap threshold quantity at one listing (ThresholdQuantity)",
+          applyBody.Contains("MarketGate.ThresholdQuantity(")
+          && applyBody.Contains("MarketGate.ListingCapFor(")
+          && destinedSrc.Contains("MarketGate.ListingCapFor(")
+          && setBody.Contains("MarketGate.ThresholdQuantity(")
+          && setBody.Contains("MarketGate.ListingCapFor("),
+          "missing ThresholdQuantity / ListingCapFor cap");
+      }
+
+      // 216. Own-listing price tie (UndercutAmount = 0) must still judge the competing market price.
+      {
+        var tieListings = new BoardListing[] { new(7, false, true), new(7, false, false), new(8, false, false) };
+        var tiePriceRef = PriceMath.SelectReferenceListing(tieListings, hqOnly: false, undercutSelf: false);
+        var tieCompRef = PriceMath.SelectCompetingReferenceListing(tieListings, hqOnly: false);
+        var baitCompRef = PriceMath.SelectCompetingReferenceListing(
+          [new(7, false, true), new(500, false, false), new(5000, false, false)], hqOnly: false);
+        check("216a SelectCompetingReferenceListing: tie picks competitor 7 while pricing keeps own 7; competitor bait 500 vs 5000 skips bait",
+          tiePriceRef is { Listing: { PricePerUnit: 7, OwnRetainer: true } }
+          && tieCompRef is { Listing: { PricePerUnit: 7, OwnRetainer: false } }
+          && baitCompRef is { SkippedOutlier: true, Listing: { PricePerUnit: 5000, OwnRetainer: false } }
+          && PriceMath.SelectCompetingReferenceListing([new(500, false, true)], hqOnly: false) == null);
+
+        var bassRule = new ItemRule(2595u, false, 999, 0, 0, 0, true, true, 0, 999);
+        var bassTieQuote = new ItemQuote(2595u, true, Now - 1000, [new QuoteListing(7, false, true), new QuoteListing(7, false, false), new QuoteListing(8, false, false)]);
+        var bassTieVerdict = MarketGate.Decide(99, bassTieQuote, false, true, gate1000, Now, sheetPriceLow: 1);
+        var bassTiePull = MarketPull.Plan([new(0, 2595u, false, 99)], new Dictionary<int, ulong>(), [bassRule],
+          new Dictionary<uint, ItemQuote> { [2595u] = bassTieQuote }, gate1000, true, Now, () => 10, () => true, _ => 1u);
+        check("216b own-listing tied with another seller [Own 7, Other 7] x99: MarketGate=Vendor and MarketPull withdraws it",
+          bassTieVerdict == GateVerdict.Vendor && bassTiePull.Ops.Count == 1,
+          $"verdict={bassTieVerdict} pulls={bassTiePull.Ops.Count}");
+
+        var ownUndercutQuote = new ItemQuote(4849u, true, Now - 1000, [new QuoteListing(500, false, true), new QuoteListing(5000, false, false)]);
+        var soloOwnQuote = new ItemQuote(4849u, true, Now - 1000, [new QuoteListing(500, false, true)]);
+        var rule4849 = new ItemRule(4849u, false, 99, 0, 0, 0, true, true, 0, 999);
+        check("216c underpriced own [Own 500, Other 5000] and sole own [Own 500]: MarketGate=List and MarketPull skips both",
+          MarketGate.Decide(1, ownUndercutQuote, false, true, gate1000, Now, sheetPriceLow: 4) == GateVerdict.List
+          && MarketGate.Decide(1, soloOwnQuote, false, true, gate1000, Now, sheetPriceLow: 4) == GateVerdict.List
+          && MarketPull.Plan([new(0, 4849u, false, 1)], new Dictionary<int, ulong>(), [rule4849],
+               new Dictionary<uint, ItemQuote> { [4849u] = ownUndercutQuote }, gate1000, true, Now, () => 10, () => true, _ => 4u).Ops.Count == 0
+          && MarketPull.Plan([new(0, 4849u, false, 1)], new Dictionary<int, ulong>(), [rule4849],
+               new Dictionary<uint, ItemQuote> { [4849u] = soloOwnQuote }, gate1000, true, Now, () => 10, () => true, _ => 4u).Ops.Count == 0);
+
+        var (tieJudgePrice, tieOwnOnly) = PostComparePrice.PriceToJudge(7, 7, referenceIsOwnListing: true);
+        var (misJudgePrice, misOwnOnly) = PostComparePrice.PriceToJudge(500, 5000, referenceIsOwnListing: true);
+        var (soloJudgePrice, soloOwnOnly) = PostComparePrice.PriceToJudge(500, -1, referenceIsOwnListing: true);
+        check("216d PostComparePrice.PriceToJudge + PostCompareGate: tie -> CancelPullAndVendor, mispriced own -> Accept, sole own -> Accept",
+          tieJudgePrice == 7 && !tieOwnOnly
+          && PostCompareGate.Evaluate(true, 1000, true, false, true, tieJudgePrice, 99, 1, false, true, true, referenceIsOwnListing: tieOwnOnly).Verdict == PostCompareVerdict.CancelPullAndVendor
+          && misJudgePrice == 5000 && !misOwnOnly
+          && PostCompareGate.Evaluate(true, 1000, true, false, true, misJudgePrice, 1, 500, false, true, true, referenceIsOwnListing: misOwnOnly, limitedUnitPrice: 0).Verdict == PostCompareVerdict.Accept
+          && soloJudgePrice == 500 && soloOwnOnly
+          && PostCompareGate.Evaluate(true, 1000, true, false, true, soloJudgePrice, 1, 4, false, true, true, referenceIsOwnListing: soloOwnOnly).Verdict == PostCompareVerdict.Accept);
+
+        check("216e scan: MarketBoardHandler computes competing non-own market price separately and buffers own-heavy batches",
+          mbSrc.Contains("SelectCompetingReferenceListing(") && mbSrc.Contains("nonOwnMatchingCount"),
+          "MarketBoardHandler missing competing reference or own-heavy batch buffering");
+      }
+
+      // 217. Enrolled equippable items confirmed below threshold or vendor floor are vendored (not re-listed every 6h).
+      {
+        var corsageIds = new (uint Id, long Price)[] { (41585u, 60), (20268u, 295), (24861u, 120), (30133u, 295) };
+        var corsageRules = corsageIds.Select(c => new ItemRule(c.Id, false, 1, 0, 0, 0, true, true, 0, 1)).ToList();
+        var corsageQuotes = corsageIds.ToDictionary(c => c.Id, c => new ItemQuote(c.Id, true, Now - 1000, [new QuoteListing(c.Price, false, false)]));
+        var corsageMarket = corsageIds.Select((c, i) => new MarketSlot(i, c.Id, false, 1)).ToList();
+        var corsageStock = corsageIds.Select((c, i) => new StockStack(StockOrigin.Retainer, 10000, i, c.Id, false, 1)).ToList();
+        var corsagePrices = corsageIds.ToDictionary(c => c.Id, _ => (99_999u, 1u));
+
+        var allGateVendor = corsageIds.All(c => MarketGate.Decide(1, corsageQuotes[c.Id], false, true, gate1000, Now, sheetPriceLow: 1, listingCap: 1) == GateVerdict.Vendor);
+        var allCanVendor = corsageIds.All(c => VendorPolicy.CanAutoVendor(true, c.Price, 1, 1000, isProtectedFromVendor: false, sheetPriceLow: 1));
+        var corsagePulls = MarketPull.Plan(corsageMarket, new Dictionary<int, ulong>(), corsageRules, corsageQuotes, gate1000, true, Now, () => 10, () => true, _ => 1u, isProtectedFromVendor: null);
+        var corsageVendorPlan = VendorPlanner.Plan(corsageRules, corsageStock, corsagePrices, preferHq: true);
+        var corsagePost = PostCompareGate.Evaluate(true, 1000, true, true, true, 60, 1, 1, isEquippable: false, hasEnabledRule: true, sellFromRetainer: true);
+        check("217a enrolled sub-threshold equippable corsages (60-295g, PriceLow=1): gate=Vendor, pulled, vendored (EstGil=1 ignoring PriceMid=99,999), post-compare=CancelPullAndVendor",
+          allGateVendor && allCanVendor
+          && corsagePulls.Ops.Count == 4
+          && corsageVendorPlan.Ops.Count == 4 && corsageVendorPlan.Ops.All(o => o.EstGil == 1)
+          && corsagePost.Verdict == PostCompareVerdict.CancelPullAndVendor,
+          $"gate={allGateVendor} can={allCanVendor} pulls={corsagePulls.Ops.Count} vendor={corsageVendorPlan.Ops.Count} post={corsagePost.Verdict}");
+
+        // Controls: non-enrolled gear, valuable gear, PriceLow=0 gear, and MinPrice/FixedPrice gear remain protected.
+        var nonEnrolledPull = MarketPull.Plan([new(0, 41585u, false, 1)], new Dictionary<int, ulong>(), [], corsageQuotes, gate1000, true, Now, () => 10, () => true, _ => 1u);
+        var nonEnrolledPost = PostCompareGate.Evaluate(true, 1000, true, false, true, 60, 1, 1, isEquippable: false, hasEnabledRule: false, sellFromRetainer: false);
+        var expensiveGearQuote = new ItemQuote(41585u, true, Now - 1000, [new QuoteListing(37_000, false, false)]);
+        var zeroLowCanVendor = VendorPolicy.CanAutoVendor(true, 60, 1, 1000, isProtectedFromVendor: false, sheetPriceLow: 0);
+        var zeroLowPost = PostCompareGate.Evaluate(true, 1000, true, true, true, 60, 1, 0, isEquippable: false, hasEnabledRule: true, sellFromRetainer: true);
+        var minLimitPull = MarketPull.Plan([new(0, 41585u, false, 1)], new Dictionary<int, ulong>(), [corsageRules[0]], corsageQuotes, gate1000, true, Now, () => 10, () => true, _ => 1u, null, _ => true);
+        check("217b controls: non-enrolled gear, 37,000g gear, PriceLow=0 items, and explicit MinPrice gear are never vendored",
+          nonEnrolledPull.Ops.Count == 0
+          && nonEnrolledPost.Verdict == PostCompareVerdict.Accept
+          && MarketGate.Decide(1, expensiveGearQuote, false, true, gate1000, Now, sheetPriceLow: 1, listingCap: 1) == GateVerdict.List
+          && !zeroLowCanVendor
+          && zeroLowPost.Verdict == PostCompareVerdict.CancelPullAndHold
+          && minLimitPull.Ops.Count == 0);
+
+        var applyBody = MethodBody(svcSrc, "private static List<ItemRule> ApplyValueGate(");
+        var planPullsBody = MethodBody(svcSrc, "public static PullPlan PlanPulls(");
+        var buildVendorBody = MethodBody(autoSrc, "private void BuildVendoringSteps()");
+        var setBody = MethodBody(autoSrc, "private unsafe bool? SetNewPrice()");
+        check("217c scan: ApplyValueGate, PlanPulls, BuildVendoringSteps, and SetNewPrice allow enrolled equippable vendoring",
+          !applyBody.Contains("isProtectedFromVendor: IsEquippable(")
+          && !applyBody.Contains("equippable gear or unvendorable")
+          && !planPullsBody.Contains(", IsEquippable,")
+          && !buildVendorBody.Contains("AutoMarketService.IsEquippable(")
+          && !setBody.Contains("AutoMarketService.IsEquippable("),
+          "IsEquippable still blocks enrolled items");
+      }
+
+      // 218. Persisted live home-world Compare Prices observations and 24h unvendorable-hold cooldown.
+      {
+        const uint Hyperion = 95u;
+        const uint Lamia = 55u;
+        var mem = new LiveBoardQuoteMemory();
+        mem.RecordQuote(Hyperion, 41585u, hq: false, unitPrice: 60, nowUnixMs: Now - 60_000);
+        mem.RecordQuote(Hyperion, 2595u, hq: false, unitPrice: 7, nowUnixMs: Now - 60_000);
+
+        // 218a: overlays missing, stale (>6h), and DataCenterScope Universalis quotes on same world.
+        var staleAndDc = new Dictionary<uint, ItemQuote>
+        {
+          [41585u] = new(41585u, true, Now - Fresh - 60_000, [new QuoteListing(2500, false, false)]),
+          [2595u] = new(2595u, true, Now - 10_000, [new QuoteListing(50, false, false)], DataCenterScope: true),
+        };
+        var overlaid = mem.OverlayMissingOrStale(Hyperion, staleAndDc, Now, Fresh)!;
+        check("218a LiveBoardQuoteMemory overlays stale and DataCenterScope Universalis quotes on same world -> GateVerdict.Vendor",
+          !overlaid[41585u].DataCenterScope
+          && MarketGate.Decide(1, overlaid[41585u], false, true, gate1000, Now, sheetPriceLow: 1, listingCap: 1) == GateVerdict.Vendor
+          && !overlaid[2595u].DataCenterScope
+          && MarketGate.Decide(297, overlaid[2595u], false, true, gate1000, Now, sheetPriceLow: 1, listingCap: 99) == GateVerdict.Vendor);
+
+        // 218b: world isolation - Hyperion observation never crosses onto Lamia.
+        var otherWorld = mem.OverlayMissingOrStale(Lamia, null, Now, Fresh);
+        check("218b world isolation: Hyperion live quote never overlays Lamia",
+          otherWorld == null || otherWorld.Count == 0);
+
+        // 218c: newer fresh home-world Universalis wins over older live observation; newer live wins over older Universalis; expired live ignored.
+        var newerUni = new Dictionary<uint, ItemQuote>
+        {
+          [41585u] = new(41585u, true, Now - 10_000, [new QuoteListing(5000, false, false)]),
+        };
+        var olderUni = new Dictionary<uint, ItemQuote>
+        {
+          [41585u] = new(41585u, true, Now - 600_000, [new QuoteListing(5000, false, false)]),
+        };
+        var withNewerUni = mem.OverlayMissingOrStale(Hyperion, newerUni, Now, Fresh)!;
+        var withOlderUni = mem.OverlayMissingOrStale(Hyperion, olderUni, Now, Fresh)!;
+        var expiredOverlay = mem.OverlayMissingOrStale(Hyperion, null, Now + Fresh + 1, Fresh);
+        check("218c precedence & freshness: newer Universalis (5000g) wins -> List; newer live (60g) replaces older Universalis cleanly; expired live ignored",
+          MarketGate.CompetingUnitPrice(withNewerUni[41585u], false, true) == 5000
+          && MarketGate.Decide(1, withNewerUni[41585u], false, true, gate1000, Now, sheetPriceLow: 1) == GateVerdict.List
+          && MarketGate.CompetingUnitPrice(withOlderUni[41585u], false, true) == 60
+          && withOlderUni[41585u].Listings.Count == 1
+          && (expiredOverlay == null || !expiredOverlay.ContainsKey(41585u)));
+
+        // 218d: quality isolation - NQ live quote overlays NQ while keeping fresh HQ Universalis listings intact.
+        var mixedUni = new Dictionary<uint, ItemQuote>
+        {
+          [41585u] = new(41585u, true, Now - 600_000, [new QuoteListing(5000, false, false), new QuoteListing(12_000, true, false)]),
+        };
+        var mixedOverlay = mem.OverlayMissingOrStale(Hyperion, mixedUni, Now, Fresh)!;
+        check("218d quality isolation: NQ live quote replaces stale/older NQ while preserving fresh HQ listings",
+          MarketGate.CompetingUnitPrice(mixedOverlay[41585u], false, true) == 60
+          && MarketGate.CompetingUnitPrice(mixedOverlay[41585u], true, true) == 12_000);
+
+        // 218e: 24h unvendorable-hold cooldown (PriceLow == 0 only; yields to newer fresh home-world quote; expires after 24h).
+        mem.RecordUnvendorableHold(Hyperion, 2585u, hq: false, unitPrice: 1, nowUnixMs: Now);
+        mem.RecordUnvendorableHold(Hyperion, 2595u, hq: false, unitPrice: 7, nowUnixMs: Now);
+        var at8h = Now + 8L * 3_600_000L;
+        var staleAt8h = new ItemQuote(2585u, true, Now - 3_600_000L, [new QuoteListing(50, false, false)]);
+        var dcAt8h = new ItemQuote(2585u, true, at8h - 10_000, [new QuoteListing(50, false, false)], DataCenterScope: true);
+        var freshNewerAt8h = new ItemQuote(2585u, true, at8h - 10_000, [new QuoteListing(50, false, false)]);
+        var at25h = Now + LiveBoardQuoteMemory.UnvendorableHoldTtlMs + 1;
+        var lugRule = new ItemRule(2585u, false, 999, 0, 0, 0, true, true, 0, 999);
+        var lugStock = new List<StockStack> { new(StockOrigin.Retainer, 10000, 1, 2585u, false, 99) };
+        var lugDestinedHeld = MarketDestined.ListVerdictRules([lugRule], lugStock, new Dictionary<uint, ItemQuote> { [2585u] = staleAt8h },
+          true, true, 1000, at8h, Fresh, _ => 0u, null,
+          (id, hq, priceLow, q) => mem.IsHeldUnvendorable(Hyperion, id, hq, priceLow, q, true, at8h, Fresh));
+        check("218e 24h unvendorable hold: holds PriceLow=0 Lugworm past 6h freshness, ignores DC/stale, yields to newer fresh home quote, never holds PriceLow>0, expires after 24h",
+          mem.IsHeldUnvendorable(Hyperion, 2585u, false, sheetPriceLow: 0, staleAt8h, true, at8h, Fresh)
+          && mem.IsHeldUnvendorable(Hyperion, 2585u, false, sheetPriceLow: 0, dcAt8h, true, at8h, Fresh)
+          && lugDestinedHeld.Count == 0
+          && !mem.IsHeldUnvendorable(Hyperion, 2585u, false, sheetPriceLow: 0, freshNewerAt8h, true, at8h, Fresh)
+          && !mem.IsHeldUnvendorable(Hyperion, 2595u, false, sheetPriceLow: 1, staleAt8h, true, at8h, Fresh)
+          && !mem.IsHeldUnvendorable(Lamia, 2585u, false, sheetPriceLow: 0, staleAt8h, true, at8h, Fresh)
+          && !mem.IsHeldUnvendorable(Hyperion, 2585u, false, sheetPriceLow: 0, staleAt8h, true, at25h, Fresh));
+
+        // 218f: JSON persistence round-trip preserves active entries and prunes expired holds.
+        var roundTripMem = new LiveBoardQuoteMemory();
+        roundTripMem.RecordQuote(Hyperion, 41585u, false, 60, Now - 60_000);
+        roundTripMem.RecordUnvendorableHold(Hyperion, 2585u, false, 1, Now - 60_000);
+        roundTripMem.RecordUnvendorableHold(Hyperion, 2586u, false, 8, Now - LiveBoardQuoteMemory.UnvendorableHoldTtlMs - 10_000);
+        var json = roundTripMem.Serialize(Now);
+        var reloaded = new LiveBoardQuoteMemory();
+        var loadedCount = reloaded.LoadJson(json, Now);
+        check("218f JSON persistence round-trip preserves fresh quotes & active holds and prunes expired holds",
+          loadedCount == 2
+          && reloaded.QuoteCount == 1
+          && reloaded.HoldCount == 1
+          && reloaded.IsHeldUnvendorable(Hyperion, 2585u, false, 0, null, true, Now, Fresh)
+          && !reloaded.IsHeldUnvendorable(Hyperion, 2586u, false, 0, null, true, Now, Fresh));
+        reloaded.ClearUnvendorableHold(Hyperion, 2585u, false);
+        check("218f ClearUnvendorableHold removes active hold immediately",
+          !reloaded.IsHeldUnvendorable(Hyperion, 2585u, false, 0, null, true, Now, Fresh));
+
+        var setBody = MethodBody(autoSrc, "private unsafe bool? SetNewPrice()");
+        var applyBody = MethodBody(svcSrc, "private static List<ItemRule> ApplyValueGate(");
+        var planPullsBody = MethodBody(svcSrc, "public static PullPlan PlanPulls(");
+        var computeDestinedBody = MethodBody(svcSrc, "internal static HashSet<uint> ComputeMarketDestined(");
+        check("218g scan: LiveBoardQuoteMemory is loaded, recorded in SetNewPrice, and overlaid in ApplyValueGate, PlanPulls, and ComputeMarketDestined",
+          autoSrc.Contains("AutoMarketService.LoadLiveQuoteMemory();")
+          && setBody.Contains("AutoMarketService.RecordLiveBoardQuote(")
+          && setBody.Contains("AutoMarketService.RecordUnvendorableHold(")
+          && setBody.Contains("AutoMarketService.ClearUnvendorableHold(")
+          && applyBody.Contains("MergeWithLiveQuoteMemory(")
+          && applyBody.Contains("LiveQuoteMemory.IsHeldUnvendorable(")
+          && planPullsBody.Contains("MergeWithLiveQuoteMemory(")
+          && computeDestinedBody.Contains("MergeWithLiveQuoteMemory("),
+          "LiveBoardQuoteMemory wiring incomplete");
+      }
     }
   }
 }

@@ -1,4 +1,15 @@
-﻿## v0.2.8.36 (2026-12-30) [testing]
+﻿## v0.2.8.37 (2027-01-02) [testing]
+### Fixed
+- The value gate and the post-Compare-Prices check now judge at most one full market listing's quantity against the gil threshold (99 units for standard items, 9,999 for crystals) instead of summing every stack in stock. Multi-stack sub-threshold items can no longer bypass the gate or bounce between the pull pass and re-listing on the next step, while higher-value multi-stack stock still stays above the threshold (AutoMarket/MarketGate.cs, AutoMarket/MarketDestined.cs, AutoMarket/AutoMarketService.cs, MarketAutomation.cs).
+- Matching another seller's price with zero undercut no longer blinds the value gate, pull pass, or post-Compare-Prices check. Pricing still treats a tied own listing as own, while the gate judges the competing non-own market price separately; a lone own listing or an underpriced own listing still never triggers a pull or vendor decision (AutoMarket/PriceMath.cs, AutoMarket/MarketGate.cs, AutoMarket/PostCompareGate.cs, MarketBoardHandler.cs, NewPriceEventArgs.cs, MarketAutomation.cs).
+- Confirmed live home-world Compare Prices observations are now saved per home world and overlay stale, missing, or data-center Universalis quotes within the freshness window. Unvendorable items (no NPC vendor price) confirmed below threshold carry a 24-hour hold cooldown that yields immediately to any newer fresh home-world quote, stopping repeat blind-list and pull loops when Universalis goes stale (AutoMarket/LiveBoardQuoteMemory.cs, AutoMarket/AutoMarketService.cs, AutoMarket/MarketDestined.cs, MarketAutomation.cs).
+### Changed
+- Equippable items explicitly enabled on the Auto-Market list now take the retainer vendor leg (and pull pass) when confirmed at or below the value-gate threshold or the NPC sell value (`PriceLow`) on the home world, instead of cycling through listing and withdrawal. Items not on the Auto-Market list, items with `PriceLow` of 0, fixed-price entries, and explicit minimum-price overrides remain untouched (AutoMarket/AutoMarketService.cs, MarketAutomation.cs).
+### Notes
+- Untried build: tested offline, not yet in the game.
+- Testing channel only; the production channel is unchanged.
+
+## v0.2.8.36 (2026-12-30) [testing]
 ### Fixed
 - A per-item maximum price no longer sends stock to the vendor. The check after Compare Prices now judges the price on the board, and the limit only changes the price that is written. When the maximum is at or below the vendor payout and the board is above it, a new listing is priced at the maximum and an existing listing keeps its price (AutoMarket/PostCompareGate.cs, MarketAutomation.cs).
 - A listing on one of the character's own retainers is no longer treated as the market price. When the reference listing is an own listing, nothing is pulled or vendored because of it, either before listing or after Compare Prices (AutoMarket/MarketGate.cs, AutoMarket/PostCompareGate.cs, MarketBoardHandler.cs, MarketAutomation.cs).

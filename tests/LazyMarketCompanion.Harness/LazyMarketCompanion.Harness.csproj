@@ -54,6 +54,7 @@
     <Compile Include="..\..\src\LazyMarketCompanion\AutoMarket\DoneLine.cs" />
     <Compile Include="..\..\src\LazyMarketCompanion\AutoMarket\GateChunkFetch.cs" />
     <Compile Include="..\..\src\LazyMarketCompanion\AutoMarket\GatePriceCache.cs" />
+    <Compile Include="..\..\src\LazyMarketCompanion\AutoMarket\LiveBoardQuoteMemory.cs" />
     <Compile Include="..\..\src\LazyMarketCompanion\AutoMarket\DryRunFormat.cs" />
     <Compile Include="..\..\src\LazyMarketCompanion\AutoMarket\AutoMarketExecution.cs" />
     <Compile Include="..\..\src\LazyMarketCompanion\AutoMarket\GateDcFallback.cs" />

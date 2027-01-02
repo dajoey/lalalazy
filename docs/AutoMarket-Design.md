@@ -528,3 +528,32 @@ placeholder that is not being withdrawn always gets a real price: the board pric
 - **Known limitation:** a pull the game accepted but that never clears within the wait window is
   treated as before (it may only be late). It is not re-priced.
 - Cases: 209-214.
+
+**Amendment (0.2.8.37): per-listing threshold cap, competing-market judgment on own ties, enrolled equippable vendoring, and live home-world quote memory.**
+
+- **Per-listing threshold quantity (`MarketGate.ThresholdQuantity` / `ListingCapFor`):**
+  `ApplyValueGate`, `MarketDestined`, and `SetNewPrice` cap the quantity judged against
+  `ThresholdGil` at one full listing (`Math.Min(rule.StackSize, MarketListingCap.For(rule.ItemMaxStack))`,
+  i.e. 99 for standard items and 9,999 for crystals), aligning them with `MarketPull.Plan`
+  (which evaluates per slot). Owning multiple stacks of sub-threshold junk (e.g. 3×99 @ 7 gil)
+  no longer causes a pull → merge → re-list loop or lets excess stock bypass the gate, while
+  multi-stack valuable stock (e.g. 500 @ 500 gil, capped to 99 = 47,025 gil net) remains protected.
+- **Competing non-own market reference (`PriceMath.SelectCompetingReferenceListing`):**
+  Pricing (`SelectReferenceListing`) still breaks price ties to `OwnRetainer = true` when
+  `UndercutSelf` is false. Value-gate and post-Compare-Prices checks (`MarketGate.CompetingReferenceListing`,
+  `PostComparePrice.PriceToJudge`) judge other sellers' listings separately, so matching a
+  competitor at `UndercutAmount = 0` no longer suppresses pulls or vendoring, while a sole own
+  listing (`[Own P]`) or mispriced own listing (`[Own 500, Other 5000]`) still never triggers a
+  pull or vendor verdict.
+- **Enrolled equippable items:** With `ItemVendorPrice` strictly `PriceLow`-only since 0.2.8.34,
+  equippable items explicitly enabled on the Auto-Market list (`hasEnabledRule` / `BuildEnabledRules`)
+  now participate in the vendor leg and pull pass when confirmed below threshold or `PriceLow`
+  on the home world. Non-list gear, `PriceLow == 0` items, fixed prices, and explicit `MinPrice`
+  overrides remain protected.
+- **Persisted live home-world quote memory (`LiveBoardQuoteMemory`, `lmc_live_board_quotes.json`):**
+  Live competing non-own prices observed in Compare Prices are persisted per `worldId` and overlay
+  missing, stale, or data-center Universalis quotes within `freshnessMs` without crossing worlds
+  or superseding newer fresh home-world Universalis uploads. Unvendorable items (`PriceLow == 0`)
+  confirmed below threshold also record a 24 h hold cooldown that suppresses re-listing until it
+  expires or a newer fresh home-world quote arrives; the hold never applies to vendorable items.
+- Cases: 215-218.

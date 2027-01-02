@@ -148,6 +148,17 @@ public static class PostComparePrice
   /// <summary>The gate judges the market, never the player's price limit.</summary>
   public static int ToJudge(int boardPrice, int limitedPrice) => boardPrice;
 
+  /// <summary>
+  /// Resolves the price and own-only flag for <see cref="PostCompareGate.Evaluate"/> (0.2.8.37).
+  /// When a competing non-own seller exists on the board (<paramref name="competingMarketPrice"/> &gt; 0),
+  /// the gate judges that competing market price even if the player tied it (UndercutAmount = 0).
+  /// Only when NO other seller exists on the board does <c>OwnOnly</c> read true.
+  /// </summary>
+  public static (int UnitPrice, bool OwnOnly) PriceToJudge(int boardPrice, int competingMarketPrice, bool referenceIsOwnListing)
+    => competingMarketPrice > 0
+      ? (competingMarketPrice, false)
+      : (boardPrice, referenceIsOwnListing);
+
   /// <summary>The price RetainerSell is confirmed with, or null when the price update is cancelled.</summary>
   public static int? ToWrite(PostCompareVerdict verdict, int boardPrice, int limitedPrice, int limitedFloorPrice)
     => verdict switch

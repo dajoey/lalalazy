@@ -38,7 +38,8 @@ public static class MarketDestined
     long nowUnixMs,
     long freshnessMs,
     Func<uint, uint>? priceLowOf = null,
-    Func<uint, bool>? hasExplicitMinPrice = null)
+    Func<uint, bool>? hasExplicitMinPrice = null,
+    Func<uint, bool, uint, ItemQuote?, bool>? isHeldUnvendorable = null)
   {
     var gateOptions = new GateOptions(true, Math.Max(thresholdGil, 0), freshnessMs);
     var kept = new List<ItemRule>(rules.Count);
@@ -54,7 +55,10 @@ public static class MarketDestined
       quotes?.TryGetValue(rule.ItemId, out quote);
       var sellable = MarketGate.PotentialSellable(rule, stock, listPartialStacks);
       var priceLow = priceLowOf?.Invoke(rule.ItemId) ?? 0u;
-      if (MarketGate.Decide(sellable, quote, rule.HQ, preferHq, gateOptions, nowUnixMs, priceLow) == GateVerdict.List)
+      if (isHeldUnvendorable != null && sellable > 0 && isHeldUnvendorable(rule.ItemId, rule.HQ, priceLow, quote))
+        continue;
+      var listingCap = MarketGate.ListingCapFor(rule);
+      if (MarketGate.Decide(sellable, quote, rule.HQ, preferHq, gateOptions, nowUnixMs, priceLow, listingCap) == GateVerdict.List)
         kept.Add(rule);
     }
 

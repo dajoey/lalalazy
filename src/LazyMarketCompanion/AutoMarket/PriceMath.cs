@@ -117,6 +117,33 @@ public static class PriceMath
     return new ReferenceListingResult(first, false, 0);
   }
 
+  /// <summary>
+  /// Picks the reference listing among OTHER sellers only (excluding the player's own retainers),
+  /// using the same single-listing outlier guard as <see cref="SelectReferenceListing"/>.
+  /// Returns null when no other seller has a listing of the wanted quality.
+  ///
+  /// Used by the value gate and post-compare gate (0.2.8.37): matching another seller on a price
+  /// tie ([Own 7, Other 7] with UndercutAmount = 0) still judges the competing 7 gil market,
+  /// while a lone own listing ([Own 500]) or an underpriced own listing ([Own 500, Other 5000])
+  /// never triggers a pull or vendor decision.
+  /// </summary>
+  public static ReferenceListingResult? SelectCompetingReferenceListing(
+    IReadOnlyList<BoardListing> listings,
+    bool hqOnly)
+  {
+    if (listings == null || listings.Count == 0)
+      return null;
+
+    var competing = new List<BoardListing>(listings.Count);
+    for (var i = 0; i < listings.Count; i++)
+    {
+      if (!listings[i].OwnRetainer)
+        competing.Add(listings[i]);
+    }
+
+    return competing.Count == 0 ? null : SelectReferenceListing(competing, hqOnly, undercutSelf: false);
+  }
+
   /// <param name="lowestPricePerUnit">Unit price of the cheapest listing of the wanted quality on the board.</param>
   /// <param name="lowestIsOwnRetainer">True when that cheapest listing is one of the user's own retainers.</param>
   /// <param name="mode">Fixed gil below, or a percentage of, the lowest listing.</param>

@@ -89,6 +89,7 @@ namespace LazyMarketCompanion
       }
 
       var matchingCount = 0;
+      var nonOwnMatchingCount = 0;
       var firstIsMatchedOwn = false;
       foreach (var l in _bufferedOfferings)
       {
@@ -96,14 +97,19 @@ namespace LazyMarketCompanion
           continue;
         if (matchingCount == 0 && !Plugin.Configuration.UndercutSelf && l.OwnRetainer)
           firstIsMatchedOwn = true;
+        if (!l.OwnRetainer)
+          nonOwnMatchingCount++;
         matchingCount++;
       }
 
       // Offerings arrive in batches of 10. If a full batch arrived with 0 matches — or with only 1
-      // non-own match (which could be a lone HQ outlier at index 9 before batch 2 starts) — wait for
-      // the next batch; CheckPriceRequestTimeouts falls back to the buffered listing if no batch 2 arrives.
+      // non-own match (which could be a lone HQ outlier at index 9 before batch 2 starts, or a batch
+      // dominated by the player's own listings hiding competitors) — wait for the next batch;
+      // CheckPriceRequestTimeouts falls back to the buffered listings if no batch 2 arrives.
       if (currentOfferings.ItemListings.Count >= ListingsPerBatch
-          && (matchingCount == 0 || (matchingCount == 1 && !firstIsMatchedOwn)))
+          && (matchingCount == 0
+              || (matchingCount == 1 && !firstIsMatchedOwn)
+              || (firstIsMatchedOwn && nonOwnMatchingCount <= 1)))
       {
         _pendingNoMatchRequestId = currentOfferings.RequestId;
         _pendingNoMatchTimeoutAt = Environment.TickCount64 + GetMarketBoardResultTimeoutMs();
@@ -134,7 +140,15 @@ namespace LazyMarketCompanion
         Plugin.Configuration.UndercutAmount,
         Plugin.Configuration.UndercutSelf);
 
-      CompletePriceRequest(price, requestId, selected.Value.Listing.OwnRetainer);
+      // Competing non-own reference for the post-compare gate (0.2.8.37): matching another seller
+      // on a price tie breaks to OwnRetainer=true for pricing, but the gate still judges the real
+      // competing market when another seller is present.
+      var competing = PriceMath.SelectCompetingReferenceListing(_bufferedOfferings, _bufferedSkipNq);
+      var competingPrice = competing is { Listing.PricePerUnit: > 0 }
+        ? (int)Math.Min(competing.Value.Listing.PricePerUnit, int.MaxValue)
+        : -1;
+
+      CompletePriceRequest(price, requestId, selected.Value.Listing.OwnRetainer, competingPrice);
     }
 
     private void FrameworkOnUpdate(object _)
@@ -226,7 +240,7 @@ namespace LazyMarketCompanion
 
     private static int GetMarketBoardResultTimeoutMs() => Math.Max(Plugin.Configuration.MarketBoardKeepOpenMS, 1000);
 
-    private void CompletePriceRequest(int price, int requestId, bool ownListing = false)
+    private void CompletePriceRequest(int price, int requestId, bool ownListing = false, int competingMarketPrice = -1)
     {
       ClearPendingNoMatch();
       ClearPendingNoOfferings();
@@ -234,7 +248,7 @@ namespace LazyMarketCompanion
       if (requestId >= 0)
         _lastRequestId = requestId;
       _newRequest = false;
-      NewPriceReceived?.Invoke(this, new NewPriceEventArgs(price, ownListing));
+      NewPriceReceived?.Invoke(this, new NewPriceEventArgs(price, ownListing, competingMarketPrice));
     }
 
     private void ClearBufferedOfferings()

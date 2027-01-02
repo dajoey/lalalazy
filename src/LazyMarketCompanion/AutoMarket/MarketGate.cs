@@ -169,9 +169,9 @@ public static class MarketGate
       // (Decide never vendors or pulls on one), so it counts as NOT checked - otherwise a fresh
       // data-center minimum under the threshold read as "judged" and the gate announced that
       // every item was above it, the false clean bill of health this record exists to prevent.
-      // A reference that is the player's own listing is no market price either (Decide lists it).
+      // An item whose only listings are own listings is no competing market price either.
       if (UsableQuote(quote, rule.HQ, preferHq, nowUnixMs, freshnessMs) != null && quote?.DataCenterScope != true
-          && ReferenceListing(quote, rule.HQ, preferHq)?.OwnRetainer != true)
+          && CompetingReferenceListing(quote, rule.HQ, preferHq) is { PricePerUnit: > 0 })
         judged++;
     }
     return new Sight(judged, scopedRules.Count - judged);
@@ -194,6 +194,26 @@ public static class MarketGate
       return null;
     return unit;
   }
+
+  /// <summary>
+  /// Max units one market listing for <paramref name="rule"/> can hold (clamped to the server's
+  /// market cap: 99 for standard items, 9,999 for crystals).
+  /// </summary>
+  public static int ListingCapFor(ItemRule rule)
+    => Math.Min(rule.StackSize, MarketListingCap.For(rule.ItemMaxStack));
+
+  /// <summary>
+  /// Quantity judged against <see cref="GateOptions.ThresholdGil"/> (0.2.8.37): capped at one
+  /// full market listing (<paramref name="listingCap"/>). When even a full-size listing cannot
+  /// clear the threshold (e.g. 99 Bass Ball @ 7 gil = 658 gil net), owning multiple stacks in
+  /// inventory never turns a sub-threshold item into a profitable market listing, and keeps the
+  /// pre-list gate, pull pass, and post-compare gate consistent so pulled stacks are not
+  /// immediately re-listed.
+  /// </summary>
+  public static long ThresholdQuantity(long sellableQuantity, int listingCap = 0)
+    => sellableQuantity <= 0 ? 0
+      : listingCap > 0 ? Math.Min(sellableQuantity, listingCap)
+      : sellableQuantity;
 
   /// <summary>
   /// Expected net gil for a quantity at a unit price, after the market's 5% sale fee, floored to whole
@@ -268,24 +288,45 @@ public static class MarketGate
   }
 
   /// <summary>
-  /// The gate for one item AFTER the request has completed successfully: judged on its total sellable
-  /// value at the current board price, net of the 5% market fee. An item must be worth STRICTLY more
-  /// than the threshold to list - at exactly or under the threshold it is a VENDOR CANDIDATE for the
+  /// Competing reference listing from OTHER sellers only (excluding own retainers), routed through
+  /// <see cref="PriceMath.SelectCompetingReferenceListing"/> so an own-retainer price tie does not
+  /// blind the value gate while a lone or mispriced own listing still never triggers vendoring.
+  /// </summary>
+  public static BoardListing? CompetingReferenceListing(ItemQuote? quote, bool ruleIsHq, bool preferHq)
+  {
+    if (quote == null || !quote.HasData || quote.Listings.Count == 0)
+      return null;
+
+    var hqOnly = preferHq && ruleIsHq;
+    var board = new List<BoardListing>(quote.Listings.Count);
+    foreach (var listing in quote.Listings)
+      board.Add(new BoardListing(listing.PricePerUnit, listing.Hq, listing.OwnRetainer));
+
+    var selected = PriceMath.SelectCompetingReferenceListing(board, hqOnly);
+    return selected?.Listing;
+  }
+
+  /// <summary>Competing non-own unit price on the board, or null when no other seller lists the wanted quality.</summary>
+  public static long? CompetingUnitPrice(ItemQuote? quote, bool ruleIsHq, bool preferHq)
+    => CompetingReferenceListing(quote, ruleIsHq, preferHq)?.PricePerUnit;
+
+  /// <summary>
+  /// The gate for one item AFTER the request has completed successfully: judged on its sellable
+  /// value per listing (capped at <paramref name="listingCap"/> when positive) at the competing
+  /// board price, net of the 5% market fee. An item must be worth STRICTLY more than the
+  /// threshold to list - at exactly or under the threshold it is a VENDOR CANDIDATE for the
   /// bounded junk path (0.2.0.0 VendorPolicy).
   ///
   /// 0.2.8.0 - the plugin's job is to LIST what is on the Auto-Market list, so every "cannot tell"
   /// LISTS: an item whose quote is missing, stale, empty or has no listing of the quality is not
   /// known to be junk, and the listing price comes from the live board through Auto Pinch, never
-  /// from this quote. 0.2.0.0 made the same cases HOLD, which left 83 marked items unlisted in one
-  /// field session. What stays conservative is everything IRREVERSIBLE: only a fresh, positive
-  /// quote from the home world itself can produce Vendor (and so a pull). A data-center quote is
-  /// the cheapest listing on any of eight worlds, not this world's price (2026-09-28: eight stacks
-  /// vendored for about 245 gil that list at about 12,500 gil at home), so it lists and never
-  /// vendors. Nor does a reference that is the player's own listing: that is the price the plugin or
-  /// the player put there, not the market's. Caller contract: a request that fails, times out or returns no data never calls
-  /// this function - such rules take <see cref="DecideUncertain"/>, which also lists.
+  /// from this quote. Only a fresh, positive competing quote from the home world itself can
+  /// produce Vendor (and so a pull). A data-center quote is the cheapest listing on any of eight
+  /// worlds, not this world's price, so it lists and never vendors. Own-retainer listings are
+  /// excluded when judging market value (0.2.8.37), so a price tie with another seller still
+  /// reflects the competing market while a lone or mispriced own listing never vendors.
   /// </summary>
-  public static GateVerdict Decide(long sellableQuantity, ItemQuote? quote, bool ruleIsHq, bool preferHq, GateOptions options, long nowUnixMs, uint sheetPriceLow = 0)
+  public static GateVerdict Decide(long sellableQuantity, ItemQuote? quote, bool ruleIsHq, bool preferHq, GateOptions options, long nowUnixMs, uint sheetPriceLow = 0, int listingCap = 0)
   {
     if (!options.Enabled || (options.ThresholdGil <= 0 && sheetPriceLow == 0))
       return GateVerdict.List;
@@ -296,13 +337,14 @@ public static class MarketGate
     if (quote.LastUploadUnixMs <= 0 || nowUnixMs - quote.LastUploadUnixMs > options.FreshnessMs)
       return GateVerdict.List;
 
-    var reference = ReferenceListing(quote, ruleIsHq, preferHq);
-    if (reference == null || reference.Value.PricePerUnit <= 0 || reference.Value.OwnRetainer)
+    var reference = CompetingReferenceListing(quote, ruleIsHq, preferHq);
+    if (reference == null || reference.Value.PricePerUnit <= 0)
       return GateVerdict.List;
 
     var unit = reference.Value.PricePerUnit;
+    var judgedQty = ThresholdQuantity(sellableQuantity, listingCap);
     var belowVendorFloor = ItemVendorPrice.IsAtOrBelowVendorFloor(unit, sheetPriceLow);
-    var belowThreshold = options.ThresholdGil > 0 && NetRevenue(unit, sellableQuantity) <= options.ThresholdGil;
+    var belowThreshold = options.ThresholdGil > 0 && NetRevenue(unit, judgedQty) <= options.ThresholdGil;
     if (!belowVendorFloor && !belowThreshold)
       return GateVerdict.List;
 

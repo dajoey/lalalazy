@@ -46,8 +46,11 @@ internal sealed class MarketAutomation : Window, IDisposable
   // keeps the origin it was cached with), so it cannot answer "was this a cache hit" on its own.
   private bool _newPriceFromCache;
   // True when the candidate was taken from the player's own listing on the board; travels with
-  // _newPrice (and into CachedPrice) so the post-compare gate never pulls or vendors on it.
+  // _newPrice (and into CachedPrice) so the post-compare gate never pulls or vendors on an own-only price.
   private bool _newPriceIsOwnListing;
+  // Cheapest competing (non-own) reference price from Compare Prices, or -1 when no other seller exists.
+  // Travels with _newPrice (and into CachedPrice) so matching another seller on a tie still judges the market.
+  private int _newPriceCompetingMarket = -1;
   private bool _skipCurrentItem = false;
   private readonly TaskManager _taskManager;
   private Dictionary<string, CachedPrice> _cachedPrices = [];
@@ -310,6 +313,7 @@ internal sealed class MarketAutomation : Window, IDisposable
     // LoadReconcileLedger) - otherwise the first sweep after a reload re-fires every
     // quarantined move at once.
     LoadReconcileLedger();
+    AutoMarketService.LoadLiveQuoteMemory();
 
     if (AutoRetainerIPC.Instance != null)
     {
@@ -2079,11 +2083,11 @@ internal sealed class MarketAutomation : Window, IDisposable
     }
 
     // 0.2.0.0 (design §3, corrected before implementation): VendorPlanner is the ONLY constructor
-    // of vendor ops (invariant V2). The protected-class predicate (equippable gear) rides in here
-    // so the announce and the plan cannot drift apart. The keep floor is max(KeepInBags,
-    // KeepInRetainer) over bags + retainer stock inside the planner; active listings never
-    // reduce it (a listing is a pending sale, not a reserve).
-    var plan = VendorPlanner.Plan(held, stock, prices, preferHq, r => AutoMarketService.IsEquippable(r.ItemId));
+    // of vendor ops (invariant V2). The keep floor is max(KeepInBags, KeepInRetainer) over bags +
+    // retainer stock inside the planner; active listings never reduce it. Enrolled Auto-Market
+    // items (including equippable items) confirmed below threshold or PriceLow take the vendor leg
+    // (0.2.8.37); non-list stock never enters HeldBackRules.
+    var plan = VendorPlanner.Plan(held, stock, prices, preferHq);
     if (plan.Ops.Count == 0)
     {
       foreach (var note in plan.Notes)
@@ -2961,6 +2965,7 @@ internal sealed class MarketAutomation : Window, IDisposable
     _newPriceFromUniversalis = false;
     _newPriceFromCache = false;
     _newPriceIsOwnListing = false;
+    _newPriceCompetingMarket = -1;
     _historyRequestItem = null;
     _historyRequestDone = false;
     _skipCurrentItem = !lastOfRow;
@@ -3119,6 +3124,7 @@ internal sealed class MarketAutomation : Window, IDisposable
         _newPriceFromUniversalis = cachedPrice.FromUniversalis;
         _newPriceFromCache = true;
         _newPriceIsOwnListing = cachedPrice.OwnListing;
+        _newPriceCompetingMarket = cachedPrice.CompetingMarketPrice;
         return true;
       }
 
@@ -3240,6 +3246,7 @@ internal sealed class MarketAutomation : Window, IDisposable
           _newPriceFromUniversalis = false;
           _newPriceFromCache = false;
           _newPriceIsOwnListing = false;
+          _newPriceCompetingMarket = -1;
           usedDefaultAmount = true;
           Communicator.PrintUsingDefaultAmountWarning(itemName, _newPrice.Value);
         }
@@ -3253,20 +3260,21 @@ internal sealed class MarketAutomation : Window, IDisposable
           Svc.Log.Debug($"[LMC] {itemName}: price limit adjusted {boardPrice} to {limitedPrice}");
         var toWrite = PostComparePrice.ToWrite(PostCompareVerdict.Accept, boardPrice, limitedPrice, limitedPrice);
 
-        // 0.2.8.34: live-board backstop (PostCompareGate). Before confirming a home-world Compare
-        // Prices result, verify it against both the PriceLow vendor floor and the value-gate
-        // threshold. Rejected Auto-Market listings are cancelled, withdrawn after the pinch pass,
-        // and handed to the vendor leg (or held if protected/unvendorable).
+        // 0.2.8.34 / 0.2.8.37: live-board backstop (PostCompareGate). Before confirming a home-world
+        // Compare Prices result, verify the competing market price against both the PriceLow vendor
+        // floor and the per-listing-capped value-gate threshold. Rejected enrolled Auto-Market
+        // listings (including equippable items with PriceLow > 0) are cancelled, withdrawn after the
+        // pinch pass, and handed to the vendor leg (or held if unvendorable).
         var matchedRule = resolvedItemId != 0 ? AutoMarketService.FindEnabledRule(resolvedItemId, itemHq) : null;
         if (matchedRule == null || matchedRule.FixedPrice <= 0)
         {
           var isLiveHomeWorld = !_newPriceFromUniversalis && !usedDefaultAmount;
           var sheetPriceLow = resolvedItemId != 0 ? AutoMarketService.VendorPrices(resolvedItemId).PriceLow : 0u;
-          var isEquippable = resolvedItemId != 0 && AutoMarketService.IsEquippable(resolvedItemId);
           var hasExplicitMin = AutoMarketService.HasExplicitMinPrice(resolvedItemId);
-          // 0.2.8.34: thresholdGil must be judged over TOTAL sellable quantity (bags + retainer stock
-          // + active listings of this item+quality), never one partial listing alone, because
-          // CancelPullAndVendor hands the whole ItemRule to VendorPlanner.Plan.
+          // 0.2.8.37: cap threshold quantity at one full listing (MarketGate.ThresholdQuantity) so
+          // owning multiple stacks of sub-threshold junk (e.g. 3x99 Bass Ball @ 7g) cannot bypass the
+          // per-slot threshold while valuable multi-stack stock (e.g. 500 @ 500g -> capped 99 = 47k)
+          // still stays protected against mass-vendoring from a small partial listing.
           long totalSellableQty = listingQty;
           if (resolvedItemId != 0 && matchedRule != null)
           {
@@ -3278,7 +3286,9 @@ internal sealed class MarketAutomation : Window, IDisposable
               matchedRule,
               AutoMarketService.SnapshotStock(),
               Plugin.Configuration.AutoMarketListPartialStacks);
-            totalSellableQty = Math.Max(listingQty, listedTotalForItem) + unlistedSellable;
+            totalSellableQty = MarketGate.ThresholdQuantity(
+              Math.Max(listingQty, listedTotalForItem) + unlistedSellable,
+              MarketGate.ListingCapFor(matchedRule));
           }
 
           // Reserve the destination now: a price update may only be cancelled for a pull that can happen.
@@ -3304,7 +3314,7 @@ internal sealed class MarketAutomation : Window, IDisposable
             candidateUnitPrice: unitPrice,
             totalSellableQuantity: totalSellableQty,
             sheetPriceLow: sheetPriceLow,
-            isEquippable: isEquippable,
+            isEquippable: false,
             hasEnabledRule: matchedRule != null,
             sellFromRetainer: matchedRule?.SellFromRetainer ?? false,
             hasExplicitMinLimit: hasExplicitMin,
@@ -3312,27 +3322,46 @@ internal sealed class MarketAutomation : Window, IDisposable
             referenceIsOwnListing: referenceIsOwnListing,
             limitedUnitPrice: limitedUnitPrice);
 
+          var (judgeBoardPrice, judgeOwnOnly) = PostComparePrice.PriceToJudge(boardPrice, _newPriceCompetingMarket, _newPriceIsOwnListing);
           var postGate = Judge(
-            unitPrice: PostComparePrice.ToJudge(boardPrice, limitedPrice),
-            referenceIsOwnListing: _newPriceIsOwnListing,
-            limitedUnitPrice: limitedPrice);
+            unitPrice: PostComparePrice.ToJudge(judgeBoardPrice, limitedPrice),
+            referenceIsOwnListing: judgeOwnOnly,
+            limitedUnitPrice: wasLimited ? limitedPrice : 0);
           toWrite = PostComparePrice.ToWrite(postGate.Verdict, boardPrice, limitedPrice, limitedFloorPrice);
+
+          // Persist real live home-world competing prices in LiveBoardQuoteMemory (0.2.8.37) so
+          // stale Universalis uploads do not force repeat blind-listings across sessions.
+          if (isLiveHomeWorld && resolvedItemId != 0 && !judgeOwnOnly && judgeBoardPrice > 0)
+          {
+            AutoMarketService.RecordLiveBoardQuote(resolvedItemId, itemHq, judgeBoardPrice);
+            if (!ItemVendorPrice.Vendorable(sheetPriceLow) && Plugin.Configuration.AutoMarketValueGateEnabled)
+            {
+              var gateThreshold = Math.Max(Plugin.Configuration.AutoMarketValueGateThresholdGil, 0);
+              var liveBelowThreshold = gateThreshold > 0
+                && totalSellableQty > 0
+                && MarketGate.NetRevenue(judgeBoardPrice, totalSellableQty) <= gateThreshold;
+              if (postGate.Verdict == PostCompareVerdict.CancelPullAndHold || liveBelowThreshold)
+                AutoMarketService.RecordUnvendorableHold(resolvedItemId, itemHq, judgeBoardPrice);
+              else if (postGate.Verdict == PostCompareVerdict.Accept && gateThreshold > 0 && totalSellableQty > 0)
+                AutoMarketService.ClearUnvendorableHold(resolvedItemId, itemHq);
+            }
+          }
 
           // Judged on the limited price alone, ignoring whose listing it is, this would have pulled.
           var onLimitedPrice = Judge(limitedPrice, referenceIsOwnListing: false, limitedUnitPrice: 0);
           if (PostComparePrice.PreventedPull(onLimitedPrice.Verdict, postGate.Verdict))
-            Svc.Log.Information($"[LMC] post-compare gate: kept {itemName} (item {resolvedItemId}, slot #{mappedSlot}, x{listingQty}) - not pulled: board price {boardPrice:N0} gil{(_newPriceIsOwnListing ? " is taken from an own listing" : string.Empty)}, price after limits {limitedPrice:N0} gil");
+            Svc.Log.Information($"[LMC] post-compare gate: kept {itemName} (item {resolvedItemId}, slot #{mappedSlot}, x{listingQty}) - not pulled: board price {judgeBoardPrice:N0} gil{(judgeOwnOnly ? " is taken from an own listing" : string.Empty)}, price after limits {limitedPrice:N0} gil");
 
           if (postGate.Verdict == PostCompareVerdict.AcceptAtVendorFloor)
           {
             // Cache the board price, not the floor: every other listing of the item is judged on the board.
-            _cachedPrices.TryAdd(itemName, new CachedPrice(boardPrice, _newPriceFromUniversalis, _newPriceIsOwnListing));
+            _cachedPrices.TryAdd(itemName, new CachedPrice(boardPrice, _newPriceFromUniversalis, _newPriceIsOwnListing, _newPriceCompetingMarket));
             Svc.Log.Information($"[LMC] post-compare gate: {itemName} (item {resolvedItemId}, slot #{mappedSlot}, x{listingQty}) - {postGate.Reason}; placeholder is not being withdrawn, pricing it at {limitedFloorPrice:N0} gil (just above the vendor payout)");
           }
 
           if (toWrite == null)
           {
-            _cachedPrices.TryAdd(itemName, new CachedPrice(boardPrice, _newPriceFromUniversalis, _newPriceIsOwnListing));
+            _cachedPrices.TryAdd(itemName, new CachedPrice(boardPrice, _newPriceFromUniversalis, _newPriceIsOwnListing, _newPriceCompetingMarket));
             if (mappedSlot >= 0)
               _newOnlyPendingSlots.Remove(mappedSlot);
 
@@ -3387,7 +3416,7 @@ internal sealed class MarketAutomation : Window, IDisposable
           // Never cache the configured default: read back from the cache it would pass for a live board
           // price, and the post-compare gate could pull and vendor on it.
           if (!usedDefaultAmount)
-            _cachedPrices.TryAdd(itemName, new CachedPrice(boardPrice, _newPriceFromUniversalis, _newPriceIsOwnListing));
+            _cachedPrices.TryAdd(itemName, new CachedPrice(boardPrice, _newPriceFromUniversalis, _newPriceIsOwnListing, _newPriceCompetingMarket));
           retainerSell->AskingPrice->SetValue(priceToWrite);
 
           // 0.2.5.0: one unconditional Information line per price the pass actually writes -
@@ -3444,6 +3473,7 @@ internal sealed class MarketAutomation : Window, IDisposable
         _newPriceFromUniversalis = false;
         _newPriceFromCache = false;
         _newPriceIsOwnListing = false;
+        _newPriceCompetingMarket = -1;
         _skipCurrentItem = false;
       }
     }
@@ -3458,6 +3488,7 @@ internal sealed class MarketAutomation : Window, IDisposable
     _newPriceFromUniversalis = false;
     _newPriceFromCache = false;
     _newPriceIsOwnListing = e.OwnListing;
+    _newPriceCompetingMarket = e.CompetingMarketPrice;
   }
 
   private static unsafe string GetRetainerSellItemName(AddonRetainerSell* addon) => addon->ItemName->NodeText.GetText();
@@ -3484,6 +3515,7 @@ internal sealed class MarketAutomation : Window, IDisposable
     var requestId = ++_universalisPriceRequestId;
     _newPriceFromUniversalis = false;
     _newPriceIsOwnListing = false;
+    _newPriceCompetingMarket = -1;
     _universalisPriceRequestCts = new CancellationTokenSource();
     _ = CompleteUniversalisPriceRequest(itemName, rawItemName, requestId, _universalisPriceRequestCts.Token);
   }
@@ -3510,6 +3542,7 @@ internal sealed class MarketAutomation : Window, IDisposable
       _newPriceFromUniversalis = price > 0;
       _newPriceFromCache = false;
       _newPriceIsOwnListing = false;
+      _newPriceCompetingMarket = -1;
     });
   }
 
@@ -3525,6 +3558,7 @@ internal sealed class MarketAutomation : Window, IDisposable
     var requestId = ++_universalisPriceRequestId;
     _newPriceFromUniversalis = false;
     _newPriceIsOwnListing = false;
+    _newPriceCompetingMarket = -1;
     _universalisPriceRequestCts = new CancellationTokenSource();
     var token = _universalisPriceRequestCts.Token;
 
@@ -3547,6 +3581,7 @@ internal sealed class MarketAutomation : Window, IDisposable
         _newPriceFromUniversalis = price > 0;
         _newPriceFromCache = false;
         _newPriceIsOwnListing = false;
+        _newPriceCompetingMarket = -1;
         _historyRequestDone = true;
         _lastUniversalisRefusalReason = price > 0 ? null
           : UniversalisPriceProvider.LastHistoryRefusal ?? "Universalis returned no usable sale history";
@@ -4146,6 +4181,7 @@ internal sealed class MarketAutomation : Window, IDisposable
     _newPriceFromUniversalis = false;
     _newPriceFromCache = false;
     _newPriceIsOwnListing = false;
+    _newPriceCompetingMarket = -1;
     _skipCurrentItem = false;
     _listedThisRetainer.Clear();
     _expectedRowItems.Clear();
@@ -4224,6 +4260,6 @@ internal sealed class MarketAutomation : Window, IDisposable
            $"marketLoaded={AutoMarketService.IsMarketContainerLoaded()} occupied={AutoMarketService.OccupiedSlotCount()} arInstalled={AutoRetainerIPC.Installed} arSuppressed={AutoRetainerIPC.Suppressed()}";
   }
 
-  private readonly record struct CachedPrice(int Value, bool FromUniversalis, bool OwnListing);
+  private readonly record struct CachedPrice(int Value, bool FromUniversalis, bool OwnListing, int CompetingMarketPrice = -1);
 }
 

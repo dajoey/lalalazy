@@ -71,6 +71,79 @@ internal static unsafe class AutoMarketService
   /// </summary>
   internal static List<ItemRule> LastPassHeldUnpriced { get; } = new();
 
+  /// <summary>
+  /// Persisted per-world memory of live home-world Compare Prices observations and 24 h holds for
+  /// unvendorable items (0.2.8.37).
+  /// </summary>
+  internal static readonly LiveBoardQuoteMemory LiveQuoteMemory = new();
+
+  private static string LiveQuoteMemoryPath()
+    => System.IO.Path.Combine(Plugin.PluginInterface.ConfigDirectory.FullName, "lmc_live_board_quotes.json");
+
+  internal static uint CurrentHomeWorldId() => Svc.Objects.LocalPlayer?.HomeWorld.RowId ?? 0u;
+
+  internal static void LoadLiveQuoteMemory()
+  {
+    try
+    {
+      var path = LiveQuoteMemoryPath();
+      if (!System.IO.File.Exists(path))
+        return;
+      var text = System.IO.File.ReadAllText(path);
+      var loaded = LiveQuoteMemory.LoadJson(text, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+      if (loaded > 0)
+        Svc.Log.Debug($"[LMC] live-board memory: loaded {loaded} entry(ies)");
+    }
+    catch (Exception ex)
+    {
+      Svc.Log.Warning(ex, "[LMC] live-board memory: failed to load persisted quotes; starting empty");
+    }
+  }
+
+  private static void SaveLiveQuoteMemory()
+  {
+    try
+    {
+      var path = LiveQuoteMemoryPath();
+      var dir = System.IO.Path.GetDirectoryName(path);
+      if (!string.IsNullOrEmpty(dir))
+        System.IO.Directory.CreateDirectory(dir);
+      var json = LiveQuoteMemory.Serialize(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+      System.IO.File.WriteAllText(path, json);
+    }
+    catch (Exception ex)
+    {
+      Svc.Log.Warning(ex, "[LMC] live-board memory: failed to persist quotes");
+    }
+  }
+
+  internal static void RecordLiveBoardQuote(uint itemId, bool hq, int competingUnitPrice)
+  {
+    var worldId = CurrentHomeWorldId();
+    if (LiveQuoteMemory.RecordQuote(worldId, itemId, hq, competingUnitPrice, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()))
+      SaveLiveQuoteMemory();
+  }
+
+  internal static void RecordUnvendorableHold(uint itemId, bool hq, int competingUnitPrice)
+  {
+    var worldId = CurrentHomeWorldId();
+    if (LiveQuoteMemory.RecordUnvendorableHold(worldId, itemId, hq, competingUnitPrice, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()))
+      SaveLiveQuoteMemory();
+  }
+
+  internal static void ClearUnvendorableHold(uint itemId, bool hq)
+  {
+    var worldId = CurrentHomeWorldId();
+    if (LiveQuoteMemory.ClearUnvendorableHold(worldId, itemId, hq))
+      SaveLiveQuoteMemory();
+  }
+
+  private static Dictionary<uint, ItemQuote>? MergeWithLiveQuoteMemory(Dictionary<uint, ItemQuote>? quotes, long nowUnixMs, long freshnessMs)
+  {
+    var worldId = CurrentHomeWorldId();
+    return worldId == 0 ? quotes : LiveQuoteMemory.OverlayMissingOrStale(worldId, quotes, nowUnixMs, freshnessMs);
+  }
+
   internal static void ResetGateHeld()
   {
     GateHeldThisRun = 0;
@@ -294,6 +367,10 @@ internal static unsafe class AutoMarketService
     var config = Plugin.Configuration;
     var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
     var freshnessMs = (long)Math.Clamp(config.AutoMarketGateFreshnessHours, 1, 168) * 3_600_000L;
+    var worldId = CurrentHomeWorldId();
+    // 0.2.8.37: overlay fresh live home-world Compare Prices observations from LiveBoardQuoteMemory
+    // where Universalis lacks a fresh home-world quote for the same world.
+    quotes = MergeWithLiveQuoteMemory(quotes, now, freshnessMs);
 
     List<ItemRule> kept = rules;
     var vendored = new List<ItemRule>();
@@ -319,25 +396,40 @@ internal static unsafe class AutoMarketService
         quotes?.TryGetValue(rule.ItemId, out quote);
         var sellable = MarketGate.PotentialSellable(rule, stock, config.AutoMarketListPartialStacks);
         var priceLow = VendorPrices(rule.ItemId).PriceLow;
-        var verdict = MarketGate.Decide(sellable, quote, rule.HQ, config.HQ, gateOptions, now, priceLow);
+        if (sellable > 0
+            && LiveQuoteMemory.IsHeldUnvendorable(worldId, rule.ItemId, rule.HQ, priceLow, quote, config.HQ, now, freshnessMs))
+        {
+          belowThreshold.Add(rule);
+          continue;
+        }
+
+        var listingCap = MarketGate.ListingCapFor(rule);
+        var judgedQty = MarketGate.ThresholdQuantity(sellable, listingCap);
+        var verdict = MarketGate.Decide(sellable, quote, rule.HQ, config.HQ, gateOptions, now, priceLow, listingCap);
         if (verdict == GateVerdict.List)
         {
           kept.Add(rule);
           continue;
         }
 
-        // 0.2.8.34: confirmed home-world quote is either at/under the value-gate threshold or
-        // at/under the item's NPC vendor payout (PriceLow only, never PriceMid). HQ non-gear items
-        // are now eligible; equippable gear stays strictly protected and held in place.
+        // 0.2.8.37: confirmed home-world competing quote is either at/under the per-listing
+        // value-gate threshold or at/under PriceLow. Any enrolled Auto-Market item (including
+        // equippable gear, PriceLow only) with PriceLow > 0 may take the vendor leg; non-list
+        // items never enter BuildEnabledRules.
         if (verdict == GateVerdict.Vendor)
         {
-          var unit = MarketGate.UsableQuote(quote, rule.HQ, config.HQ, now, freshnessMs);
+          var homeFresh = quote != null
+            && quote.HasData
+            && !quote.DataCenterScope
+            && quote.LastUploadUnixMs > 0
+            && now - quote.LastUploadUnixMs <= freshnessMs;
+          var unit = homeFresh ? MarketGate.CompetingUnitPrice(quote, rule.HQ, config.HQ) : null;
           if (VendorPolicy.CanAutoVendor(
-                marketConfirmed: unit != null && quote?.DataCenterScope != true,
+                marketConfirmed: unit is > 0,
                 unitPrice: unit ?? 0L,
-                sellableQuantity: sellable,
+                sellableQuantity: judgedQty,
                 thresholdGil: gateOptions.ThresholdGil,
-                isProtectedFromVendor: IsEquippable(rule.ItemId),
+                isProtectedFromVendor: false,
                 sheetPriceLow: priceLow))
           {
             belowThreshold.Add(rule);
@@ -420,7 +512,7 @@ internal static unsafe class AutoMarketService
       if (heldJunkIneligible.Count > 0)
       {
         var names = string.Join(", ", heldJunkIneligible.Select(r => r.ItemId.ToString() + (r.HQ ? " HQ" : "")));
-        Svc.Log.Information($"[LMC] gate: {heldJunkIneligible.Count} below-threshold/below-vendor-floor item(s) are equippable gear or unvendorable and never take the vendor leg; held in place, not listed: {names}");
+        Svc.Log.Information($"[LMC] gate: {heldJunkIneligible.Count} below-threshold/below-vendor-floor item(s) are not eligible for the vendor leg; held in place, not listed: {names}");
       }
 
       // The clean / no-data sight announce describes a sweep the gate held NOTHING back on, so it
@@ -756,9 +848,12 @@ internal static unsafe class AutoMarketService
     var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
     var freshnessMs = (long)Math.Clamp(config.AutoMarketGateFreshnessHours, 1, 168) * 3_600_000L;
     var gateOptions = new GateOptions(true, Math.Max(config.AutoMarketValueGateThresholdGil, 0), freshnessMs);
+    var effectiveQuotes = MergeWithLiveQuoteMemory(gateQuotes, now, freshnessMs);
 
-    return MarketPull.Plan(market, prices, rules, gateQuotes, gateOptions, config.HQ, now,
-      RetainerPageFreeSlot, HasFreeBagSlot, id => VendorPrices(id).PriceLow, IsEquippable, HasExplicitMinPrice);
+    // 0.2.8.37: enrolled Auto-Market equippable items confirmed below threshold or PriceLow may be
+    // pulled and vendored; unvendorable (PriceLow == 0), FixedPrice, and explicit MinPrice stay protected.
+    return MarketPull.Plan(market, prices, rules, effectiveQuotes, gateOptions, config.HQ, now,
+      RetainerPageFreeSlot, HasFreeBagSlot, id => VendorPrices(id).PriceLow, null, HasExplicitMinPrice);
   }
 
   /// <summary>How many empty slots exist across the retainer's 7 inventory pages right now.</summary>
@@ -971,17 +1066,19 @@ internal static unsafe class AutoMarketService
     // "FAILED rc=-1; leaving the stack where it is" after the listing pass had already taken the
     // stack from the bags (2026-09-28 session, item 7488 HQ). The gate and sort below are the
     // quiet twins of ApplyValueGate's kept-branch, in MarketDestined (harness case 153).
+    var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+    var freshnessMs = (long)Math.Clamp(config.AutoMarketGateFreshnessHours, 1, 168) * 3_600_000L;
+    var worldId = CurrentHomeWorldId();
+    var effectiveQuotes = MergeWithLiveQuoteMemory(gateQuotes, now, freshnessMs);
     if (config.AutoMarketValueGateEnabled)
     {
-      var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-      var freshnessMs = (long)Math.Clamp(config.AutoMarketGateFreshnessHours, 1, 168) * 3_600_000L;
-      eligibleRules = MarketDestined.ListVerdictRules(eligibleRules, stockList, gateQuotes,
+      eligibleRules = MarketDestined.ListVerdictRules(eligibleRules, stockList, effectiveQuotes,
         config.HQ, config.AutoMarketListPartialStacks, config.AutoMarketValueGateThresholdGil, now, freshnessMs,
-        id => VendorPrices(id).PriceLow, HasExplicitMinPrice);
+        id => VendorPrices(id).PriceLow, HasExplicitMinPrice,
+        (id, hq, priceLow, q) => LiveQuoteMemory.IsHeldUnvendorable(worldId, id, hq, priceLow, q, config.HQ, now, freshnessMs));
     }
     eligibleRules = MarketGate.SortRules(eligibleRules,
-      MarketGate.RuleQuotes(eligibleRules, gateQuotes, config.HQ, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-        (long)Math.Clamp(config.AutoMarketGateFreshnessHours, 1, 168) * 3_600_000L),
+      MarketGate.RuleQuotes(eligibleRules, effectiveQuotes, config.HQ, now, freshnessMs),
       config.AutoMarketSortMode);
     var options = new PlannerOptions(MarketSlotCount, config.AutoMarketReserveSlots, config.AutoMarketPreferRetainerStockFirst, config.AutoMarketListPartialStacks);
     return MarketDestined.BagsOriginItemIds(eligibleRules, stockList, market, options);
