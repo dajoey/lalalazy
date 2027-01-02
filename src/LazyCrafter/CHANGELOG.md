@@ -1,4 +1,10 @@
-﻿## v0.1.7.26 (2026-12-29) [testing]
+﻿## v0.1.7.27 (2027-01-02) [testing]
+### Fixed
+- **Unloading LazyCrafter no longer warns on `vnavmesh.Path.Stop` when the vendor walk spike was never active.** `VendorSpike.Dispose` now stops a vnavmesh path only when a spike run is actually in progress, eliminating shutdown warnings when `vnavmesh` unloads first.
+### Notes
+- Testing channel only; the production channel is unchanged. Not verified in play yet.
+
+## v0.1.7.26 (2026-12-29) [testing]
 ### Changed
 - Gathering now uses GatherBuddyReborn's automation IPC when it is available: a temporary gather list that is removed afterwards, other gather lists switched off only during the run, and per-item progress counts on the Run tab. Older GatherBuddyReborn versions continue using the previous gather hand-off, with the temporary list removed when the gather ends.
 - A dispatch is now refused with the reason when GatherBuddyReborn is already busy, instead of mixing into an active gather run.

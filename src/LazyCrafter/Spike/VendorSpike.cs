@@ -142,7 +142,8 @@ public sealed unsafe class VendorSpike : IDisposable
     {
         _framework.Update -= Tick;
         UnhookDraw();
-        TryStopPath();
+        if (SpikeTeardown.ShouldStopPathOnDispose(_state != State.Idle))
+            TryStopPath();
     }
 
     // ------------------------------------------------------------------ command surface

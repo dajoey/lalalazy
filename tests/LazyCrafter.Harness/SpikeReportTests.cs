@@ -96,6 +96,30 @@ public static class SpikeReportTests
                 var text = SpikeReport.Render(V, AllFive);
                 return !text.Contains("[LazyCrafter") && !text.Contains('\r') && text.Split('\n').Length == 1 + 10 + 1;
             });
+
+            // Regression (2027-01-02, ffxivdb 27 WRNs across 20 days): VendorSpike.Dispose()
+            // called TryStopPath() unconditionally even when the spike was Idle (never run),
+            // emitting "[spike] IPC vnavmesh.Path.Stop failed" on game shutdown when vnavmesh
+            // had already unloaded.
+            yield return ("VendorSpike.Dispose guards TryStopPath behind active spike state", () =>
+            {
+                var path = new[]
+                {
+                    Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "LazyCrafter", "Spike", "VendorSpike.cs"),
+                    Path.Combine("..", "..", "..", "..", "..", "src", "LazyCrafter", "Spike", "VendorSpike.cs"),
+                    Path.Combine("src", "LazyCrafter", "Spike", "VendorSpike.cs"),
+                }.FirstOrDefault(File.Exists);
+                if (path is null) return false;
+                var src = File.ReadAllText(path);
+                var idx = src.IndexOf("public void Dispose()", StringComparison.Ordinal);
+                if (idx < 0) return false;
+                var block = src.Substring(idx, Math.Min(300, src.Length - idx));
+                return block.Contains("ShouldStopPathOnDispose(") && !block.Contains("\n        TryStopPath();");
+            });
+
+            yield return ("SpikeTeardown only stops vnavmesh path when spike is active", () =>
+                !SpikeTeardown.ShouldStopPathOnDispose(spikeActive: false)
+                && SpikeTeardown.ShouldStopPathOnDispose(spikeActive: true));
         }
     }
 }

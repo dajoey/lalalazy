@@ -74,3 +74,13 @@ public static class SpikeReport
 
     private static string Fmt(double seconds) => seconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
 }
+
+public static class SpikeTeardown
+{
+    /// <summary>
+    ///     VendorSpike only owns a vnavmesh path while a spike run is active (not Idle). Calling
+    ///     <c>vnavmesh.Path.Stop</c> unconditionally on unload logs a warning whenever vnavmesh
+    ///     unloads first, even in sessions where <c>/lcraft spike</c> was never used.
+    /// </summary>
+    public static bool ShouldStopPathOnDispose(bool spikeActive) => spikeActive;
+}
