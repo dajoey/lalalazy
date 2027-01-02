@@ -111,3 +111,62 @@ internal static class FightBrainForecastCore
         return entries;
     }
 }
+
+/// <summary>
+///     Tracks active status ids per party member keyed by stable <c>GameObjectId</c> so
+///     <see cref="FightBrainParty"/> logs each watched mitigation once on gain, re-logs after
+///     it drops and is reapplied, and forgets departed members without wiping active ones.
+/// </summary>
+internal sealed class FightBrainPartyTracker
+{
+    private readonly Dictionary<ulong, HashSet<uint>> _seen = new();
+    private readonly HashSet<ulong> _active = new();
+
+    internal int TrackedMemberCount => _seen.Count;
+
+    internal void BeginTick() => _active.Clear();
+
+    internal List<uint> DiffMember(ulong objectId, IReadOnlySet<uint> currentStatusIds)
+    {
+        _active.Add(objectId);
+        if (!_seen.TryGetValue(objectId, out var known))
+            _seen[objectId] = known = new HashSet<uint>();
+
+        List<uint> gained = [];
+        foreach (var id in currentStatusIds)
+        {
+            if (id == 0)
+                continue;
+            if (known.Add(id))
+                gained.Add(id);
+        }
+
+        known.RemoveWhere(id => !currentStatusIds.Contains(id));
+        return gained;
+    }
+
+    internal void EndTick()
+    {
+        if (_seen.Count == _active.Count)
+        {
+            var allActive = true;
+            foreach (var k in _seen.Keys)
+            {
+                if (!_active.Contains(k))
+                {
+                    allActive = false;
+                    break;
+                }
+            }
+            if (allActive)
+                return;
+        }
+
+        List<ulong> gone = [];
+        foreach (var k in _seen.Keys)
+            if (!_active.Contains(k))
+                gone.Add(k);
+        foreach (var k in gone)
+            _seen.Remove(k);
+    }
+}

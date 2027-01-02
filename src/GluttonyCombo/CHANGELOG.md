@@ -1,4 +1,11 @@
-﻿## v1.0.4.353 (2027-01-01) [testing]
+﻿## v1.0.4.354 (2027-01-02) [testing]
+### Fixed
+- **Party mitigation tally no longer floods the plugin log every 500 ms.** `FightBrainParty` keyed its tracked-status map by party slot index while pruning against `GameObjectId`, which cleared the tracked set on every half-second tick and re-logged every active party mitigation for its entire duration. Tracking now keys consistently by `GameObjectId` so each mitigation logs once on gain and again only after it drops and is reapplied.
+- **BossModReborn builds without legacy `AIConfig.MaxDistanceToTarget` no longer warn on every job switch.** When BossModReborn refuses `Configuration.SetTransient` because `MaxDistanceToTarget` does not exist (replaced by native per-role `DistanceThresholds`), the refusal is now latched once per BossModReborn load instead of warning on every job or duty transition.
+### Notes
+- Testing channel only; the production channel is unchanged. Not verified in play yet.
+
+## v1.0.4.353 (2027-01-01) [testing]
 ### Changed
 - **Added BossModReborn IPCV2 (7.5.8.40+) support while preserving compatibility with earlier BossModReborn builds and original BossMod.** Crucible incoming-hit readings, Fight Brain timeline and danger-zone forecasts, dash safety checks, and conflict detection now resolve `BossModReborn.*` endpoints first and fall back to `BossMod.*` when present. Conflict checks on BossModReborn 7.5.8.40+ read automovement, custom queueing, smart targeting, and cooldown-plan execution state through the new configuration, AI, and plan endpoints instead of the removed preset surface.
 ### Notes

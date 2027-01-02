@@ -430,12 +430,13 @@ internal sealed class BossModIPC(
         if (!TryGetProviderGeneration(out var generation) || !_setTransientLatch.ShouldCall(generation))
             return;
 
-        // BMR IPCV2 (7.5.8.40+) replaced single AIConfig.MaxDistanceToTarget with native per-role
-        // DistanceThresholds; skip cleanly when the legacy field does not exist so job switches emit no warnings.
+        // BMR 7.5.8.39+ / IPCV2 replaced single AIConfig.MaxDistanceToTarget with native per-role
+        // DistanceThresholds; latch once per provider generation when the legacy field is absent so
+        // job switches stop calling SetTransient and emit no warnings.
         if (IsIpcV2 && ReadV2Config("ai.MaxDistanceToTarget") is null)
         {
-            _setTransientLatch.RecordSuccess(generation);
-            PluginLog.Debug($"[ConflictingPlugins] [{PluginName}] BMR IPCV2 uses native per-role DistanceThresholds; skipping legacy MaxDistanceToTarget override.");
+            if (_setTransientLatch.RecordMissing(generation))
+                PluginLog.Debug($"[ConflictingPlugins] [{PluginName}] BMR IPCV2 uses native per-role DistanceThresholds; skipping legacy MaxDistanceToTarget override.");
             return;
         }
 
@@ -447,6 +448,14 @@ internal sealed class BossModIPC(
             var problems = _v2SetTransient.HasFunction
                 ? IpcStallTrace.Time("Configuration.SetTransient", () => _v2SetTransient.InvokeFunc(args))
                 : IpcStallTrace.Time("Configuration.SetTransient", () => _setTransient(args));
+            if (BossModRebornState.IsMissingFieldRefusal(problems, "MaxDistanceToTarget"))
+            {
+                if (_setTransientLatch.RecordMissing(generation))
+                    PluginLog.Information($"[ConflictingPlugins] [{PluginName}] BossMod Reborn ({generation.Split('#')[0]}) " +
+                                          $"does not expose AIConfig.MaxDistanceToTarget (native per-role DistanceThresholds active); " +
+                                          $"skipping legacy distance override.");
+                return;
+            }
             _setTransientLatch.RecordSuccess(generation);
             if (problems is { Count: > 0 })
                 PluginLog.Warning($"[ConflictingPlugins] [{PluginName}] `Configuration.SetTransient` " +

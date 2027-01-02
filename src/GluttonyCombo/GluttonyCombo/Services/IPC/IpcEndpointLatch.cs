@@ -41,6 +41,19 @@ internal sealed class IpcEndpointLatch
     }
 
     /// <summary>
+    ///     Marks the endpoint (or requested config field) unsupported for this provider generation,
+    ///     stopping further calls until the provider reloads or updates.
+    /// </summary>
+    /// <returns><c>true</c> exactly when this call newly latched the generation (the caller logs once).</returns>
+    internal bool RecordMissing(string generation)
+    {
+        var newly = StateFor(generation) != State.Missing;
+        _generation = generation;
+        _state = State.Missing;
+        return newly;
+    }
+
+    /// <summary>
     ///     Records a failed call. Only an endpoint-missing error latches; anything else (an exception thrown
     ///     inside the provider, a value it could not convert) is transient and the next call goes through.
     /// </summary>

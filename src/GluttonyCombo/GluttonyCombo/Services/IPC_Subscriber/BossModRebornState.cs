@@ -168,6 +168,27 @@ internal static class BossModRebornState
         ["AIConfig", "MaxDistanceToTarget", distance.ToString(culture)];
 
     /// <summary>
+    ///     Whether <c>Configuration.SetTransient</c> refused <paramref name="fieldName"/> because that BMR
+    ///     build removed or renamed the field (e.g. BMR 7.5.8.39+ replaced <c>AIConfig.MaxDistanceToTarget</c>
+    ///     with per-role <c>DistanceThresholds</c>, replying <c>"Field 'MaxDistanceToTarget' not found in ai."</c>
+    ///     or <c>"Field not found MaxDistanceToTarget, Valid fields: ..."</c>).
+    /// </summary>
+    internal static bool IsMissingFieldRefusal(IReadOnlyList<string>? problems, string fieldName)
+    {
+        if (problems is null || problems.Count == 0 || string.IsNullOrEmpty(fieldName))
+            return false;
+        foreach (var line in problems)
+        {
+            if (line is null)
+                continue;
+            if (line.Contains("not found", StringComparison.OrdinalIgnoreCase)
+                && line.Contains(fieldName, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
     ///     A boolean read back through BMR IPCV2 <c>BossModReborn.Config.Get(path)</c>: returns
     ///     "True" / "False" (formatted by BMR <c>ConfigValues.Format</c>), or null when absent/unreadable.
     /// </summary>

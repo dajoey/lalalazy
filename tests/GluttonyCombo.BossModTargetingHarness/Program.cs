@@ -139,6 +139,13 @@ Check("latch: a wrapped IpcNotReadyError is recognised",
 Check("latch: IpcValueNullError is not 'missing' (the endpoint answered)", false,
     IpcEndpointLatch.IsMissingEndpointError(new Dalamud.Plugin.Ipc.Exceptions.IpcValueNullError()));
 
+// RecordMissing: latches a field-not-found refusal once per generation and re-arms on reload.
+var fieldLatch = new IpcEndpointLatch();
+Check("RecordMissing: first call newly latches", true, fieldLatch.RecordMissing(Gen7534));
+Check("RecordMissing: subsequent job switches in same generation skip call", false, fieldLatch.ShouldCall(Gen7534));
+Check("RecordMissing: second call in same generation is not newly latched", false, fieldLatch.RecordMissing(Gen7534));
+Check("RecordMissing: BMR reload re-arms", true, fieldLatch.ShouldCall(Gen7534Reloaded));
+
 // Re-check throttle (review finding 4). A caller that re-checks at most once a second: the first
 // ask must go through. The shipped field started at long.MinValue, so now - last overflowed
 // negative, the throttle never passed.

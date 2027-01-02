@@ -37,9 +37,8 @@ internal static class FightBrainParty
         "Expedient", "Sacred Soil", "Panhoisma", "Kerachole", "Ixochole", "Holos", "Pneuma",
     };
 
-    /// <summary> Per member: the status ids already seen, so only gains log. Keyed by member index. </summary>
-    private static readonly Dictionary<int, HashSet<uint>> Seen = new();
-    private static readonly Dictionary<int, string> Labels = new();
+    /// <summary> Per member: active status ids keyed by GameObjectId, so only gains log. </summary>
+    private static readonly FightBrainPartyTracker PartyMitTracker = new();
 
     private static long _nextMitMs;
     private static long _nextPosMs;
@@ -73,16 +72,14 @@ internal static class FightBrainParty
         {
             if (Svc.Party is not { } party || party.Count == 0)
                 return;
-            var seenIds = new HashSet<int>();
+            PartyMitTracker.BeginTick();
             for (var i = 0; i < party.Count; i++)
             {
                 if (party[i].GameObject is not IBattleChara a)
                     continue;
-                seenIds.Add((int)a.GameObjectId);
                 var label = MemberLabel(a, i);
-                if (!Seen.TryGetValue(i, out var known))
-                    Seen[i] = known = [];
                 var current = new HashSet<uint>();
+                Dictionary<uint, float>? remaining = null;
                 var statuses = a.SafeStatusList;
                 if (statuses != null)
                 {
@@ -91,21 +88,22 @@ internal static class FightBrainParty
                         if (status.StatusId == 0)
                             continue;
                         current.Add(status.StatusId);
-                        if (!known.Add(status.StatusId))
-                            continue;
-                        // A new status on this member: log it only when it is a watched mitigation.
-                        var name = StatusName(status.StatusId);
-                        if (name is null || !MitNames.Contains(name))
-                            continue;
-                        FightBrain.Log($"party-mit member={label} status={name} ends_in={status.RemainingTime:F0}s");
+                        remaining ??= new Dictionary<uint, float>();
+                        if (!remaining.TryGetValue(status.StatusId, out var prev) || status.RemainingTime > prev)
+                            remaining[status.StatusId] = status.RemainingTime;
                     }
                 }
-                // Statuses that ended drop out of the seen set so a re-use logs again.
-                known.RemoveWhere(id => !current.Contains(id));
+                foreach (var statusId in PartyMitTracker.DiffMember(a.GameObjectId, current))
+                {
+                    // A new status on this member: log it only when it is a watched mitigation.
+                    var name = StatusName(statusId);
+                    if (name is null || !MitNames.Contains(name))
+                        continue;
+                    var rem = remaining != null && remaining.TryGetValue(statusId, out var sec) ? sec : 0f;
+                    FightBrain.Log($"party-mit member={label} status={name} ends_in={rem:F0}s");
+                }
             }
-            // Members that left: forget their sets.
-            foreach (var gone in Seen.Keys.Where(k => !seenIds.Contains(k)).ToList())
-                Seen.Remove(gone);
+            PartyMitTracker.EndTick();
         }
         catch (Exception e)
         {

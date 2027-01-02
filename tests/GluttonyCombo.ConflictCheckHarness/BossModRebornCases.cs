@@ -189,6 +189,37 @@ internal static class BossModRebornCases
         var odd = BossModRebornState.MaxDistanceTransientArgs(2.6f, de);
         check("SetTransient args round-trip through float.Parse in the caller's culture",
             float.Parse(odd[2], de) == 2.6f, odd[2]);
+
+        // Regression (2027-01-02, ffxivdb 41 WRNs across 13 days on BMR 7.5.8.39): non-IPCV2 BMR
+        // builds that already replaced AIConfig.MaxDistanceToTarget with DistanceThresholds refuse
+        // SetTransient with "Field 'MaxDistanceToTarget' not found in ai." (or "Field not found
+        // MaxDistanceToTarget, Valid fields: ..."). BossMod.SetMaxDistanceToTargetTransient must
+        // latch missing-field refusals once per provider generation instead of warning every switch.
+        var bmPath = new[]
+        {
+            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "GluttonyCombo", "GluttonyCombo", "Services", "IPC_Subscriber", "BossMod.cs"),
+            Path.Combine("..", "..", "..", "..", "..", "src", "GluttonyCombo", "GluttonyCombo", "Services", "IPC_Subscriber", "BossMod.cs"),
+            Path.Combine("src", "GluttonyCombo", "GluttonyCombo", "Services", "IPC_Subscriber", "BossMod.cs"),
+        }.FirstOrDefault(File.Exists);
+        check("SetTransient scan: BossMod.cs found", bmPath is not null, bmPath ?? "missing");
+        if (bmPath is not null)
+        {
+            var bmSrc = File.ReadAllText(bmPath);
+            check("SetTransient scan: missing-field refusals are detected and latched per generation",
+                bmSrc.Contains("IsMissingFieldRefusal(") && bmSrc.Contains("RecordMissing("),
+                "missing-field refusal still warns on every job switch");
+        }
+
+        // Behavioral tests on real logged BMR refusal formats (2026-12-23 & 2027-01-02):
+        check("missing-field refusal matches BMR 7.5.8.39 'ai' format",
+            BossModRebornState.IsMissingFieldRefusal(["Field 'MaxDistanceToTarget' not found in ai."], "MaxDistanceToTarget"), "");
+        check("missing-field refusal matches legacy Valid-fields format",
+            BossModRebornState.IsMissingFieldRefusal(["Field not found MaxDistanceToTarget, Valid fields:", "- PreferredDistance"], "MaxDistanceToTarget"), "");
+        check("missing-field refusal does not swallow unrelated value errors",
+            !BossModRebornState.IsMissingFieldRefusal(["Invalid float value for MaxDistanceToTarget"], "MaxDistanceToTarget"), "");
+        check("missing-field refusal ignores empty/null problem lists",
+            !BossModRebornState.IsMissingFieldRefusal(null, "MaxDistanceToTarget")
+            && !BossModRebornState.IsMissingFieldRefusal([], "MaxDistanceToTarget"), "");
     }
 
     // -----------------------------------------------------------------------------------------------------------

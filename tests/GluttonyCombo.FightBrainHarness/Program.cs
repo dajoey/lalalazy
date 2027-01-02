@@ -119,6 +119,67 @@ CheckEqual("after the fight ends the kept forecast list is empty", 0, afterFight
 CheckEqual("until then the kept entry stays",
     1, FightBrainForecastCore.Merge(keptAtEnd, [], Now + 8_000).Count);
 
+// ---- party-mit diff: never wipe Seen every 500 ms via slot-vs-objectId key mismatch --
+// Regression (2027-01-02, ffxivdb 57k INF lines/week): FightBrainParty keyed Seen by party
+// slot index (0..7) while populating seenIds with (int)a.GameObjectId, wiping Seen on every
+// tick and re-logging every active Kerachole/Holos/Temperance twice per second.
+{
+    var partyPath = new[]
+    {
+        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "GluttonyCombo", "GluttonyCombo", "AutoRotation", "FightBrain", "FightBrainParty.cs"),
+        Path.Combine("..", "..", "..", "..", "..", "src", "GluttonyCombo", "GluttonyCombo", "AutoRotation", "FightBrain", "FightBrainParty.cs"),
+        Path.Combine("src", "GluttonyCombo", "GluttonyCombo", "AutoRotation", "FightBrain", "FightBrainParty.cs"),
+    }.FirstOrDefault(File.Exists);
+    Check("party-mit scan: FightBrainParty.cs found", true, partyPath is not null);
+    if (partyPath is not null)
+    {
+        var partySrc = File.ReadAllText(partyPath);
+        Check("party-mit scan: Seen is not wiped by GameObjectId-vs-slot-index mismatch",
+            false, partySrc.Contains("seenIds.Add((int)a.GameObjectId)"));
+        Check("party-mit scan: FightBrainParty delegates diffing to pure FightBrainPartyTracker",
+            true, partySrc.Contains("FightBrainPartyTracker"));
+    }
+
+    // Behavioral proof on FightBrainPartyTracker: 8 party members with realistic high GameObjectIds
+    // (the bug's exact trigger: 0x1000_0001 != slot index 0). A 15 s Kerachole held across 30 ticks
+    // (500 ms each) must emit ONCE on gain, never repeat while active, re-emit after dropping and
+    // being reapplied, and prune departed members without affecting remaining ones.
+    var tracker = new FightBrainPartyTracker();
+    const ulong sgeId = 0x1000_0001UL;
+    const ulong drkId = 0x1000_0002UL;
+    const uint kerachole = 2618u;
+    const uint holos = 3003u;
+
+    int emissions = 0;
+    for (var tick = 0; tick < 30; tick++)
+    {
+        tracker.BeginTick();
+        emissions += tracker.DiffMember(sgeId, new HashSet<uint> { kerachole }).Count;
+        emissions += tracker.DiffMember(drkId, new HashSet<uint> { kerachole, holos }).Count;
+        tracker.EndTick();
+    }
+    CheckEqual("party-mit tracker: 30 ticks of sustained Kerachole+Holos emit 3 gains total (not 90)", 3, emissions);
+    CheckEqual("party-mit tracker: both active members stay tracked", 2, tracker.TrackedMemberCount);
+
+    // Status drops on tick 30, then is reapplied on tick 31 -> emits once again.
+    tracker.BeginTick();
+    CheckEqual("party-mit tracker: status drop emits nothing", 0, tracker.DiffMember(sgeId, new HashSet<uint>()).Count);
+    CheckEqual("party-mit tracker: drk unchanged emits nothing", 0, tracker.DiffMember(drkId, new HashSet<uint> { kerachole, holos }).Count);
+    tracker.EndTick();
+
+    tracker.BeginTick();
+    var reapplied = tracker.DiffMember(sgeId, new HashSet<uint> { kerachole });
+    CheckEqual("party-mit tracker: reapplied status emits once", 1, reapplied.Count);
+    CheckEqual("party-mit tracker: drk still silent on sustained buffs", 0, tracker.DiffMember(drkId, new HashSet<uint> { kerachole, holos }).Count);
+    tracker.EndTick();
+
+    // drk leaves the party -> pruned, while sge remains tracked without re-emitting.
+    tracker.BeginTick();
+    CheckEqual("party-mit tracker: sge stays silent when drk leaves", 0, tracker.DiffMember(sgeId, new HashSet<uint> { kerachole }).Count);
+    tracker.EndTick();
+    CheckEqual("party-mit tracker: departed member is pruned", 1, tracker.TrackedMemberCount);
+}
+
 if (failures > 0)
 {
     Console.WriteLine($"{failures} case(s) FAILED");
