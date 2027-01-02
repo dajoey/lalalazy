@@ -1,3 +1,9 @@
+## v0.2.5.12 (2027-01-02) [testing]
+### Fixed
+- **Healthy Ninja ticks during Mudra or Ten Chi Jin no longer log false `heldmudra` near-miss entries.** The sequence gate still prevents any item use during Mudra or Ten Chi Jin above the emergency HP floor, and now records `heldmudra` telemetry only when an enabled HP, MP, deep-dungeon regen, or Echo Drops trigger actually crossed its threshold.
+### Notes
+- Testing channel only; the production channel is unchanged. Not verified in play yet.
+
 ## v0.2.5.11 (2026-12-29)
 - Fixed: Installed Plugins testing opt-in now works (packaged manifest carries RepoUrl).
 

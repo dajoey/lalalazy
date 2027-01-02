@@ -114,5 +114,75 @@ internal static class Program
             line.Length <= PotionTelemetryFormat.MaxLineLength, line.Length.ToString());
         Check("held near-miss line carries the held reason",
             line.Split('|')[12] == reason, line);
+
+        // Regression (2027-01-02, ffxivdb 90 false heldmudra lines in one NIN session at
+        // 100% HP / 100% MP): PotionService ran ItemUseGate.ShouldHold and logged heldmudra
+        // before checking whether any enabled potion/Echo Drops threshold actually wanted to
+        // fire. Healthy mudra ticks must stay silent while still holding any real trigger.
+        var svcPath = new[]
+        {
+            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "AutoPotion", "AutoPotion", "PotionService.cs"),
+            Path.Combine("..", "..", "..", "..", "..", "src", "AutoPotion", "AutoPotion", "PotionService.cs"),
+            Path.Combine("src", "AutoPotion", "AutoPotion", "PotionService.cs"),
+        }.FirstOrDefault(File.Exists);
+        Check("PotionService.cs found for source contract check", svcPath is not null, svcPath ?? "missing");
+        if (svcPath is not null)
+        {
+            var src = File.ReadAllText(svcPath);
+            Check("PotionService gates heldmudra telemetry on ItemUseGate.WantsAnyItem",
+                src.Contains("ItemUseGate.WantsAnyItem("), "ReasonHeldMudra logged unconditionally on healthy mudra ticks");
+        }
+
+        // Live replay of 2027-01-02 10:53:59 ET: NIN at 100% HP (thr 50%) / 100% MP (thr 30%),
+        // not in deep dungeon, not Silenced. Mudra is active, so ShouldHold is true, yet no item
+        // wanted to fire -> WantsAnyItem must be false so no false heldmudra near-miss is logged.
+        Check("live replay 2027-01-02: healthy NIN at 100% HP/MP during mudra does NOT want an item",
+            !ItemUseGate.WantsAnyItem(
+                hpEnabled: true, hpRatio: 1.0f, hpThresholdPct: 50f,
+                mpEnabled: true, mpRatio: 1.0f, mpThresholdPct: 30f, hasMpPool: true,
+                regenEnabled: true, inDeepDungeon: false, regenThresholdPct: 70f,
+                echoEnabled: true, silenced: false));
+        Check("HP at/below threshold during mudra DOES want an item (heldmudra recorded)",
+            ItemUseGate.WantsAnyItem(
+                hpEnabled: true, hpRatio: 0.482f, hpThresholdPct: 50f,
+                mpEnabled: true, mpRatio: 1.0f, mpThresholdPct: 30f, hasMpPool: true,
+                regenEnabled: false, inDeepDungeon: false, regenThresholdPct: 70f,
+                echoEnabled: false, silenced: false));
+        Check("MP at/below threshold during mudra DOES want an item",
+            ItemUseGate.WantsAnyItem(
+                hpEnabled: true, hpRatio: 1.0f, hpThresholdPct: 50f,
+                mpEnabled: true, mpRatio: 0.25f, mpThresholdPct: 30f, hasMpPool: true,
+                regenEnabled: false, inDeepDungeon: false, regenThresholdPct: 70f,
+                echoEnabled: false, silenced: false));
+        Check("Deep-dungeon regen at/below threshold during mudra DOES want an item",
+            ItemUseGate.WantsAnyItem(
+                hpEnabled: true, hpRatio: 0.69f, hpThresholdPct: 50f,
+                mpEnabled: false, mpRatio: 1.0f, mpThresholdPct: 30f, hasMpPool: true,
+                regenEnabled: true, inDeepDungeon: true, regenThresholdPct: 70f,
+                echoEnabled: false, silenced: false));
+        Check("Regen threshold outside deep dungeon does NOT want an item",
+            !ItemUseGate.WantsAnyItem(
+                hpEnabled: true, hpRatio: 0.69f, hpThresholdPct: 50f,
+                mpEnabled: false, mpRatio: 1.0f, mpThresholdPct: 30f, hasMpPool: true,
+                regenEnabled: true, inDeepDungeon: false, regenThresholdPct: 70f,
+                echoEnabled: false, silenced: false));
+        Check("Silenced with Echo Drops enabled during mudra DOES want an item",
+            ItemUseGate.WantsAnyItem(
+                hpEnabled: true, hpRatio: 1.0f, hpThresholdPct: 50f,
+                mpEnabled: false, mpRatio: 1.0f, mpThresholdPct: 30f, hasMpPool: true,
+                regenEnabled: false, inDeepDungeon: false, regenThresholdPct: 70f,
+                echoEnabled: true, silenced: true));
+        Check("Job with no MP pool (hasMpPool=false) does NOT want MP potion even at mpRatio=0",
+            !ItemUseGate.WantsAnyItem(
+                hpEnabled: false, hpRatio: 1.0f, hpThresholdPct: 50f,
+                mpEnabled: true, mpRatio: 0.0f, mpThresholdPct: 30f, hasMpPool: false,
+                regenEnabled: false, inDeepDungeon: false, regenThresholdPct: 70f,
+                echoEnabled: false, silenced: false));
+        Check("Exact HP threshold boundary (50.0% <= 50%) DOES want an item",
+            ItemUseGate.WantsAnyItem(
+                hpEnabled: true, hpRatio: 0.50f, hpThresholdPct: 50f,
+                mpEnabled: false, mpRatio: 1.0f, mpThresholdPct: 30f, hasMpPool: true,
+                regenEnabled: false, inDeepDungeon: false, regenThresholdPct: 70f,
+                echoEnabled: false, silenced: false));
     }
 }

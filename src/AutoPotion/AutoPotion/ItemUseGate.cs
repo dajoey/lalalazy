@@ -38,4 +38,19 @@ internal static class ItemUseGate
     /// </summary>
     public static bool ShouldHold(bool mudraSealsUp, bool tenChiJinUp, float hpRatio)
         => (mudraSealsUp || tenChiJinUp) && hpRatio > EmergencyHpFloor;
+
+    /// <summary>
+    ///     True when at least one enabled AutoPotion trigger (HP, MP, deep-dungeon regen, or Silence
+    ///     Echo Drops) crossed its threshold on this tick. Used so healthy ticks during a Mudra or
+    ///     Ten Chi Jin window stay silent instead of logging false <c>heldmudra</c> near-misses.
+    /// </summary>
+    public static bool WantsAnyItem(
+        bool hpEnabled, float hpRatio, float hpThresholdPct,
+        bool mpEnabled, float mpRatio, float mpThresholdPct, bool hasMpPool,
+        bool regenEnabled, bool inDeepDungeon, float regenThresholdPct,
+        bool echoEnabled, bool silenced)
+        => (hpEnabled && hpRatio <= hpThresholdPct / 100f)
+        || (mpEnabled && hasMpPool && mpRatio <= mpThresholdPct / 100f)
+        || (regenEnabled && inDeepDungeon && hpRatio <= regenThresholdPct / 100f)
+        || (echoEnabled && silenced);
 }

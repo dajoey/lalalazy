@@ -173,9 +173,23 @@ internal class PotionService
                                    PlayerHasStatus(ItemUseGate.TenChiJinStatusId),
                                    hpRatio))
         {
-            _lastSkipReason =
-                $"held: mudra/Ten Chi Jin in progress (HP {hpRatio:P0} > {ItemUseGate.EmergencyHpFloor:P0} emergency floor)";
-            if (tap) PotionTelemetry.RecordNearMiss(PotionTelemetryFormat.ReasonHeldMudra, snap);
+            var mpRatioNow = local.MaxMp > 0 ? (float)local.CurrentMp / local.MaxMp : 1f;
+            if (ItemUseGate.WantsAnyItem(
+                    job.HpPotionEnable, hpRatio, job.HpPotionThreshold,
+                    job.MpPotionEnable, mpRatioNow, job.MpPotionThreshold, local.MaxMp > 0,
+                    job.RegenPotionEnable, inDeepDungeon, job.RegenPotionThreshold,
+                    job.SilenceEchoDropsEnable, PlayerHasStatus(SilenceStatusId)))
+            {
+                _lastSkipReason =
+                    $"held: mudra/Ten Chi Jin in progress (HP {hpRatio:P0} > {ItemUseGate.EmergencyHpFloor:P0} emergency floor)";
+                if (tap) PotionTelemetry.RecordNearMiss(PotionTelemetryFormat.ReasonHeldMudra, snap);
+            }
+            else
+            {
+                _lastSkipReason = $"no candidate fired (HP={hpRatio:P0}/{job.HpPotionThreshold:F0}%, MP={(local.MaxMp > 0 ? mpRatioNow : 0):P0}/{job.MpPotionThreshold:F0}%, deepDungeon={inDeepDungeon})";
+                if (tap) PotionTelemetry.NoteResolved();
+                _nextAttempt = DateTime.UtcNow.AddMilliseconds(150);
+            }
             return;
         }
 
